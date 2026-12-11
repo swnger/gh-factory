@@ -191,7 +191,7 @@ func TestChainGroupAndPullConverge(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
 	repo := githubapi.Repo{Owner: "owner", Name: "repo"}
-	base := githubapi.Spec{Name: "Duplicate name", Prompt: "Full prompt", Enabled: true, ActorWrite: true}
+	base := githubapi.Spec{Name: "Duplicate name", Prompt: "First line\r\nSecond line\rLast line\n", Enabled: true, ActorWrite: true}
 	next := base
 	next.Triggers = githubapi.Triggers{"automation_completed": {"automation_ids": []any{"upstream"}}}
 	f := &ofs.Factory{Repo: repo, Type: "personal", Group: &githubapi.GroupSpec{Name: "group"}, Automations: map[string]githubapi.Spec{"downstream": next, "upstream": base}}

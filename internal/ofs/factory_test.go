@@ -85,6 +85,18 @@ func TestRejectInvalidAutomation(t *testing.T) {
 	}
 }
 
+func TestTriggerFilterOverridesInheritedWriteScope(t *testing.T) {
+	triggers, err := buildTriggers([]trigger{{
+		Provider: "github", Event: "issue_opened", Filter: githubapi.Options{"write_scope": "trigger"},
+	}}, "repository")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := triggers["issue_opened"]["write_scope"]; got != "trigger" {
+		t.Fatalf("explicit trigger write scope was overridden: got %v", got)
+	}
+}
+
 func TestWorkerFreeLayout(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "factory")
 	if err := Init(dir, githubapi.Repo{Owner: "o", Name: "r"}); err != nil {

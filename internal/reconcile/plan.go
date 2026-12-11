@@ -125,6 +125,7 @@ func equal(a, b githubapi.Spec) bool {
 
 // Field order, set-valued lists and explicit REST defaults are not drift.
 func normalize(s githubapi.Spec) githubapi.Spec {
+	s.Prompt = ofs.NormalizeLineEndings(s.Prompt)
 	s.Tools = slices.Sorted(slices.Values(s.Tools))
 	triggers := githubapi.Triggers{}
 	for event, opts := range s.Triggers {

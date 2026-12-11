@@ -92,7 +92,7 @@ func buildTriggers(ts []trigger, scope string) (githubapi.Triggers, error) {
 		if _, ok := result[event]; ok {
 			return nil, fmt.Errorf("duplicate trigger %q", event)
 		}
-		if scope != "" {
+		if _, explicit := opts["write_scope"]; !explicit && scope != "" {
 			opts["write_scope"] = scope
 		}
 		maps.Copy(opts, t.Copilot)

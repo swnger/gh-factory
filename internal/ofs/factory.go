@@ -67,6 +67,10 @@ var slugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
 func ValidSlug(s string) bool { return slugPattern.MatchString(s) && filepath.IsLocal(s) }
 
+var lineEndings = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
+func NormalizeLineEndings(text string) string { return lineEndings.Replace(text) }
+
 func readDoc(path, kind string, dst any) (string, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -75,7 +79,7 @@ func readDoc(path, kind string, dst any) (string, error) {
 	if !utf8.Valid(b) {
 		return "", fmt.Errorf("%s: expected UTF-8", path)
 	}
-	text := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(strings.TrimPrefix(string(b), "\uFEFF"))
+	text := NormalizeLineEndings(strings.TrimPrefix(string(b), "\uFEFF"))
 	header, body := text, ""
 	if kind == "automation" {
 		if !strings.HasPrefix(text, "---\n") {

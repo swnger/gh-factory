@@ -105,7 +105,7 @@ Inspect the newly opened issue, classify it as `bug`, `enhancement`, or `docs`,
 and leave a concise triage comment with suggested next steps.
 ```
 
-**Defaults:** Use the optional `defaults` block in `factory.yaml` for settings that automations share. Each automation overrides these settings directly. Omitted fields inherit; a tools list replaces the entire inherited list (`[]` clears it). The Markdown body of `automation.md` is the complete, nonblank prompt for that automation. Ownership defaults to `personal`, and actor write permission is required unless explicitly disabled.
+**Defaults:** Use the optional `defaults` block in `factory.yaml` for settings that automations share. Each automation overrides these settings directly. Omitted fields inherit; `model: null` also inherits the default model. A tools list replaces the entire inherited list (`[]` clears it). A trigger's explicit `write_scope` overrides the inherited scope. The Markdown body of `automation.md` is the complete, nonblank prompt for that automation. Ownership defaults to `personal`, and actor write permission is required unless explicitly disabled.
 
 Use `provider: github` and a public REST event ID. The `filter` mapping accepts the event's REST fields. For `automation_completed` and `automation_failed`, write local slugs in `filter.automation_ids`, e.g. `[issue-triage]`; apply resolves them to remote IDs. `event: manual` is the local spelling for **no automatic triggers**. For a schedule, use e.g. `{provider: schedule, event: cron_fired, schedule: {cron: "15 9 * * 1"}}` (Monday 09:15 UTC). Hourly schedules run on the hour; daily and weekly schedules may use a quarter-hour.
 
