@@ -1,0 +1,19 @@
+schemaVersion: "0.1"
+name: Repo Triage Factory
+description: Coordinated issue triage and PR review automations.
+repositories:
+  - owner: swnger
+    name: gh-factory
+defaults:
+  model: gpt-6.2-sol
+  x-copilot:
+    reasoning_effort: high
+    require_actor_write_permission: true
+    write_scope: trigger
+    tools:
+      - github/get_file_contents
+      - github/issue_read
+x-copilot:
+  type: shared
+  group:
+    name: example-triage
