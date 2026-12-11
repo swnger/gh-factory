@@ -12,7 +12,7 @@ import (
 )
 
 func (p *Plan) Apply(ctx context.Context, dir string) error {
-	if p.factory.Group != nil {
+	if p.managed {
 		if err := p.ensureGroup(ctx, dir); err != nil {
 			return err
 		}
@@ -26,7 +26,7 @@ func (p *Plan) Apply(ctx context.Context, dir string) error {
 	}
 	for _, slug := range p.factory.Slugs() {
 		a := p.live[slug]
-		if p.factory.Group != nil && !slices.Contains(a.Tags, p.lock.Group) {
+		if p.managed && !slices.Contains(a.Tags, p.lock.Group) {
 			if err := p.moveToGroup(ctx, a); err != nil {
 				return fmt.Errorf("%s: %w", slug, err)
 			}
@@ -87,7 +87,7 @@ func (p *Plan) ensureGroup(ctx context.Context, dir string) error {
 func (p *Plan) create(ctx context.Context, dir, slug string) error {
 	f, l := p.factory, p.lock
 	spec, resolved := resolve(f.Automations[slug], l.Automations)
-	if !resolved || f.Group != nil {
+	if !resolved || p.managed {
 		spec.Enabled = false
 	}
 	// Unlike tags, automation POST has no idempotency key. Journal before sending.
@@ -108,7 +108,7 @@ func (p *Plan) create(ctx context.Context, dir, slug string) error {
 	if err := l.Save(dir); err != nil {
 		return fmt.Errorf("created %s with ID %s but could not save lockfile: %w", slug, id, err)
 	}
-	a, err := p.client.Automation(ctx, id, f.Group != nil)
+	a, err := p.client.Automation(ctx, id, p.managed)
 	if err != nil {
 		return err
 	}

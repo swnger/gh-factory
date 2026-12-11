@@ -16,6 +16,8 @@ import (
 	"github.com/swnger/gh-factory/internal/reconcile"
 )
 
+const groupsUsage = "Enable the experimental group API (off by default; without it, group configuration is kept but not applied)"
+
 func target(value string) (githubapi.Repo, error) {
 	if value != "" {
 		return githubapi.ParseRepo(value)
@@ -46,7 +48,7 @@ func command() *cobra.Command {
 	root.CompletionOptions.DisableDefaultCmd = true
 	var initRepo, pullRepo string
 	var pull reconcile.PullOptions
-	var live bool
+	var live, groups bool
 	initCmd := &cobra.Command{Use: "init [dir]", Short: "Scaffold a manual-only factory in a new directory", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		repo, err := target(initRepo)
 		if err != nil {
@@ -73,31 +75,50 @@ func command() *cobra.Command {
 			return err
 		}
 		dir := directory(args)
+		pull.Groups = groups
 		if err := reconcile.Pull(cmd.Context(), c, repo, pull, dir); err != nil {
 			return err
+		}
+		if !groups && !pull.SkipGroups {
+			fmt.Fprintln(cmd.ErrOrStderr(), "warning: group membership was not read, so the import is ungrouped; pass --experimental-groups to import groups")
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "Imported %s into %s\n", repo, dir)
 		return nil
 	}}
 	pullCmd.Flags().StringVarP(&pullRepo, "repo", "R", "", "Source GitHub repository (OWNER/REPO)")
-	pullCmd.Flags().StringVar(&pull.Group, "group", "", "Import a single group by ID")
+	pullCmd.Flags().StringVar(&pull.Group, "group", "", "Import a single group by ID (requires --experimental-groups)")
 	pullCmd.Flags().StringVar(&pull.Type, "type", "", "Filter by personal or shared ownership")
-	pullCmd.Flags().BoolVar(&pull.Ungrouped, "ungrouped", false, "Import only ungrouped automations")
-	pullCmd.Flags().BoolVar(&pull.SkipGroups, "skip-groups", false, "Import automations without reading or managing group membership")
+	pullCmd.Flags().BoolVar(&pull.Ungrouped, "ungrouped", false, "Import only ungrouped automations (requires --experimental-groups)")
+	pullCmd.Flags().BoolVar(&pull.SkipGroups, "skip-groups", false, "Import automations without reading or managing group membership (the default unless --experimental-groups is set)")
+	pullCmd.Flags().BoolVar(&groups, "experimental-groups", false, groupsUsage)
 	pullCmd.MarkFlagsMutuallyExclusive("group", "ungrouped", "skip-groups")
+	pullCmd.MarkFlagsMutuallyExclusive("experimental-groups", "skip-groups")
 	validate := &cobra.Command{Use: "validate [dir]", Short: "Validate the local factory without credentials", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		dir := directory(args)
 		f, err := ofs.Load(dir)
 		if err != nil {
 			return err
 		}
-		if _, err := lockfile.Read(dir, f.Repo.String()); err != nil {
+		l, err := lockfile.Read(dir, f.Repo.String())
+		if err != nil {
 			return err
+		}
+		if groups && !live {
+			return fmt.Errorf("--experimental-groups only applies to --live validation")
 		}
 		if live {
 			client, err := githubapi.New(f.Repo)
 			if err != nil {
 				return err
+			}
+			if groups {
+				if f.Group != nil {
+					if err := client.CheckGroupAccess(cmd.Context()); err != nil {
+						return err
+					}
+				}
+			} else if msg := reconcile.GroupsSkipped(f, l); msg != "" {
+				fmt.Fprintln(cmd.ErrOrStderr(), "warning:", msg)
 			}
 			catalog, err := client.Catalog(cmd.Context())
 			if err != nil {
@@ -113,11 +134,14 @@ func command() *cobra.Command {
 		return nil
 	}}
 	validate.Flags().BoolVar(&live, "live", false, "Also check GitHub policy and trigger/tool catalogs")
+	validate.Flags().BoolVar(&groups, "experimental-groups", false, groupsUsage+"; with --live, also checks group API access")
 	root.AddCommand(initCmd, validate, pullCmd)
 	for _, action := range []string{"plan", "apply"} {
+		var groups bool
 		c := &cobra.Command{Use: action + " [dir]", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-			return runReconcile(cmd, directory(args), action == "apply")
+			return runReconcile(cmd, directory(args), action == "apply", groups)
 		}}
+		c.Flags().BoolVar(&groups, "experimental-groups", false, groupsUsage)
 		if action == "plan" {
 			c.Short = "Show changes without modifying GitHub or the lockfile"
 		} else {
@@ -128,7 +152,7 @@ func command() *cobra.Command {
 	return root
 }
 
-func runReconcile(cmd *cobra.Command, dir string, apply bool) (err error) {
+func runReconcile(cmd *cobra.Command, dir string, apply, groups bool) (err error) {
 	f, err := ofs.Load(dir)
 	if err != nil {
 		return err
@@ -155,7 +179,16 @@ func runReconcile(cmd *cobra.Command, dir string, apply bool) (err error) {
 	if err != nil {
 		return err
 	}
-	plan, err := reconcile.Build(cmd.Context(), api, f, l)
+	if groups {
+		if f.Group != nil {
+			if err := api.CheckGroupAccess(cmd.Context()); err != nil {
+				return err
+			}
+		}
+	} else if msg := reconcile.GroupsSkipped(f, l); msg != "" {
+		fmt.Fprintln(cmd.ErrOrStderr(), "warning:", msg)
+	}
+	plan, err := reconcile.Build(cmd.Context(), api, f, l, reconcile.Options{Groups: groups})
 	if err != nil {
 		return err
 	}

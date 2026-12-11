@@ -24,6 +24,8 @@ gh factory plan             # No changes.
 
 Commit the factory directory **including `.copilot-factory.lock.json`**. A fresh factory without those IDs creates new automations; it never adopts objects by display name. Run only one apply per factory at a time, including across checkouts or CI runs.
 
+**Groups are experimental and off by default.** The group API is not yet reliably available in GitHub's public REST API, so every command skips it unless you pass `--experimental-groups`. A configured `x-copilot.group` (and any group ID or pending `group_create_key` in the lockfile) is kept but not applied: automations are reconciled normally, the CLI warns that grouping is skipped, and existing groups, memberships and lockfile IDs are never detached, changed or deleted. See [Groups (experimental)](#groups-experimental).
+
 ## Why
 
 GitHub's Agent Automations REST API (`2026-03-10`) is imperative, allows duplicate display names, and identifies automations and groups by opaque server-generated UUIDs. `gh-factory` gives you:
@@ -41,6 +43,8 @@ gh factory validate --live examples/repo-triage
 gh factory plan examples/repo-triage
 gh factory apply examples/repo-triage
 ```
+
+By default these commands create the automations **ungrouped** and warn that `example-triage` is not applied. Add `--experimental-groups` to `validate --live`, `plan` and `apply` to manage the group as well.
 
 To use it elsewhere, copy the example and change `repositories` in `factory.yaml` before applying.
 
@@ -75,7 +79,7 @@ defaults:
       - github/issue_read
 x-copilot:
   type: shared                        # "shared" | "personal" (immutable after creation)
-  group:
+  group:                              # experimental: applied only with --experimental-groups
     name: example-triage
 ```
 
@@ -118,9 +122,19 @@ gh factory pull imported -R octo-org/octo-repo
 gh factory plan imported
 ```
 
-`pull` writes each automation’s effective settings and full prompt to its own `automation.md`. If a repository contains multiple groups or ownership types, select `--group ID`, `--ungrouped`, or `--type personal|shared`. If the group API is unavailable, `--skip-groups` explicitly imports without managing membership. Imports with references outside the selection fail rather than broadening a trigger.
+`pull` writes each automation’s effective settings and full prompt to its own `automation.md`. By default it does not read group membership or the group API, so the import is ungrouped (`--skip-groups` remains accepted and means the same). With `--experimental-groups`, `pull` also reads membership and imports the group; if a repository then contains multiple groups or ownership types, select `--group ID`, `--ungrouped`, or `--type personal|shared`. `--group` and `--ungrouped` require `--experimental-groups` and fail without it. Imports with references outside the selection fail rather than broadening a trigger.
 
-**Recovery and removal:** Apply checkpoints each confirmed ID before the next write. If an automation create response is lost, the lockfile records `pending_automation`: inspect the repository, record the confirmed ID under `automations` if created, then clear the pending entry before retrying. For groups, rerun apply with the same account and lockfile. An uncertain create keeps its idempotency key even if a replay is denied; the key is replaced only after GitHub confirms the original group was deleted. A definitive rejection on the first attempt does not leave a pending key. This version does not prune remote objects: removing a locked slug or group from the manifest stops apply. A display-name change retains the ID; for a directory rename, move the corresponding lockfile entry too.
+**Recovery and removal:** Apply checkpoints each confirmed ID before the next write. If an automation create response is lost, the lockfile records `pending_automation`: inspect the repository, record the confirmed ID under `automations` if created, then clear the pending entry before retrying. For groups (with `--experimental-groups`), rerun apply with the same account and lockfile. An uncertain create keeps its idempotency key even if a replay is denied; the key is replaced only after GitHub confirms the original group was deleted. A definitive rejection on the first attempt does not leave a pending key. This version does not prune remote objects: removing a locked slug stops apply, and with `--experimental-groups` so does removing a locked group from the manifest. A display-name change retains the ID; for a directory rename, move the corresponding lockfile entry too.
+
+## Groups (experimental)
+
+Without `--experimental-groups`, `validate --live`, `plan`, `apply` and `pull` never call the group (`automation-tags`) API and never request membership-inclusive automation reads. Regular automation reconciliation is unchanged, with these consequences:
+
+- A configured `x-copilot.group` is ignored for execution but kept in YAML, and `validate` still checks it offline. Commands print a warning that grouping is not applied.
+- Group IDs and any pending `group_create_key` in the lockfile are preserved; existing remote groups and memberships are left untouched, never detached or deleted.
+- New automations are created with their configured `enabled` state rather than being held disabled until they join a group, and they stay ungrouped. Automations that depend on shared group artifacts need `--experimental-groups`.
+
+With `--experimental-groups`, the existing group behavior applies unchanged (idempotent group creation, optimistic versions, one group per automation), after a read-only `GET automation-tags?per_page=1` preflight. A failed preflight, or any later group API error, stops the command; it never silently falls back to ungrouped behavior.
 
 ## Architecture & Reconciliation Contracts
 
@@ -130,8 +144,8 @@ Built against the public **GitHub Agent Automations REST API** (`X-GitHub-Api-Ve
 | :--- | :--- |
 | **Identity & drift** | Names are non-unique in GitHub. Directory slug (`automations/<slug>`) is the canonical ID, bound to server UUIDs in `.copilot-factory.lock.json`. |
 | **Two-phase apply** | Phase 1 creates/updates automations (and group tag) so every slug has a UUID; Phase 2 wires chained `automation_completed` / `automation_failed` `automation_ids` and group memberships. |
-| **Full-state reads** | Plan reads each locked automation by ID; pull paginates IDs and fetches each detail, including `prompt` and `continuous_history`. Membership-aware reads add `?is_tag_membership_included=true`. Ungrouped factory applies do not touch memberships. |
-| **Group (`automation-tags`) invariants** | `POST` requires `idempotency_key`; `PATCH`/`DELETE` require `expected_tag_version`; attach/detach (`PUT`/`DELETE .../automations/{id}/tags/{tag_id}`) require `expected_tag_membership_version`. Each automation belongs to at most **one** tag (detach before re-attaching), and a tag cannot mix `shared` and `personal` automations. |
+| **Full-state reads** | Plan reads each locked automation by ID; pull paginates IDs and fetches each detail, including `prompt` and `continuous_history`. Membership-aware reads add `?is_tag_membership_included=true` and happen only with `--experimental-groups` for a grouped factory (or `pull`). Default runs and ungrouped factory applies do not touch memberships. |
+| **Group (`automation-tags`) invariants** | Experimental and opt-in via `--experimental-groups`. `POST` requires `idempotency_key`; `PATCH`/`DELETE` require `expected_tag_version`; attach/detach (`PUT`/`DELETE .../automations/{id}/tags/{tag_id}`) require `expected_tag_membership_version`. Each automation belongs to at most **one** tag (detach before re-attaching), and a tag cannot mix `shared` and `personal` automations. |
 | **Profile validation** | Rejects unsupported constructs such as workers, blueprints, runners, webhooks, cloud providers and benchmarks, as well as duplicate YAML keys, symlinks and unsupported cron expressions. |
 | **Policy & catalog checks** | `validate --live` checks repository automation enablement and the actor-write policy. Fine-grained tokens need **Copilot agent settings: read** for this check in addition to **Agent tasks** access. Built-in tool IDs and explicit repository MCP allowlists are matched exactly. For a wildcard MCP server, any qualified tool name is accepted; the CLI does not connect to MCP servers or verify tool availability at runtime. |
 
@@ -139,6 +153,7 @@ Built against the public **GitHub Agent Automations REST API** (`X-GitHub-Api-Ve
 
 Tracked so the CLI fails clearly rather than silently dropping config:
 
+- **Group API availability:** Public automation-tag endpoints have separate rollout and access gates. A `404` with no response body can mean that GitHub has not enabled the public endpoint for this request, even when groups work in the Copilot app or hosted MCP. This is why groups are off by default. With `--experimental-groups`, `validate --live`, `plan`, and `apply` check the group catalog before proceeding for a grouped factory and never silently drop the group. Check public API availability and token permissions before retrying.
 - **`issue_status_changed` trigger:** Currently rejected by the public REST API (`422 unsupported public trigger`; 33 public triggers vs. 34 in UI/hosted MCP). Workaround: trigger via `issue_labeled` or a GitHub Actions workflow on `issues: types: [status_changed]` calling `POST .../automations/{id}/tasks` (`event: "manual"` + `context`).
 - **Token types for groups & revisions:** All `/automation-tags` and `/revisions` endpoints require a **user OAuth token or fine-grained PAT** — GitHub App installation tokens are not supported (unlike shared automation CRUD).
 - **Not yet in public REST:** AI credit limits (UI-only), proposed improvements review workflow (UI-only), `allowed_custom_agents`, inline custom `mcp_servers`, and non-manual trigger simulation (`POST .../tasks` supports `event: "manual"` only).
