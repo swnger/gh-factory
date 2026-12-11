@@ -1,4 +1,4 @@
-# gh-copilot-factory
+# gh-factory
 
 > **Status:** Design & specification — implementation coming next.
 
@@ -6,7 +6,7 @@ A declarative Go [`gh`](https://cli.github.com/) CLI extension for managing **Gi
 
 ## Why
 
-GitHub's Agent Automations REST API (`2026-03-10`) is imperative, allows duplicate display names, and identifies automations and groups by opaque server-generated UUIDs. `gh-copilot-factory` gives you:
+GitHub's Agent Automations REST API (`2026-03-10`) is imperative, allows duplicate display names, and identifies automations and groups by opaque server-generated UUIDs. `gh-factory` gives you:
 
 - **Git-native authoring** — YAML frontmatter + plain Markdown prompts (standard OFS v0.1 layout, no HCL string escaping).
 - **Predictable reconciliation** — `validate`, `plan`, `apply`, and `pull` backed by a tiny committed lockfile (`.copilot-factory.lock.json`) mapping stable directory slugs to GitHub UUIDs.
@@ -50,7 +50,7 @@ x-copilot:
   type: shared                        # "shared" | "personal" (immutable after creation)
   group:
     name: Repo Triage Factory
-    description: Managed by gh-copilot-factory
+    description: Managed by gh-factory
   require_actor_write_permission: true
   write_scope: trigger                # "trigger" | "repository"
 ```
@@ -87,13 +87,13 @@ and leave a concise triage comment with suggested next steps.
 ## Planned CLI
 
 ```bash
-gh extension install swnger/gh-copilot-factory
+gh extension install swnger/gh-factory
 
-gh copilot-factory init      [dir]   # Scaffold an OFS v0.1 + x-copilot factory
-gh copilot-factory validate  [dir]   # Validate OFS v0.1 + x-copilot schemas & repo trigger/tool catalogs
-gh copilot-factory plan      [dir]   # Diff desired OFS state vs live GitHub automations & group membership
-gh copilot-factory apply     [dir]   # Reconcile automations, chained triggers, group tags, and lockfile
-gh copilot-factory pull      [dir]   # Import existing repo automations & groups into OFS files + lockfile
+gh factory init      [dir]   # Scaffold an OFS v0.1 + x-copilot factory
+gh factory validate  [dir]   # Validate OFS v0.1 + x-copilot schemas & repo trigger/tool catalogs
+gh factory plan      [dir]   # Diff desired OFS state vs live GitHub automations & group membership
+gh factory apply     [dir]   # Reconcile automations, chained triggers, group tags, and lockfile
+gh factory pull      [dir]   # Import existing repo automations & groups into OFS files + lockfile
 ```
 
 ## Architecture & Reconciliation Contracts
