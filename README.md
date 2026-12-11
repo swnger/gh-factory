@@ -34,7 +34,7 @@ GitHub's Agent Automations REST API (`2026-03-10`) is imperative, allows duplica
 
 ## Copilot factory layout
 
-The [repo-triage example](examples/repo-triage) targets `swnger/gh-factory`. It runs issue triage and a PR follow-up as shared automations without requiring an automation group. Both inherit `gpt-6.2-sol` with high reasoning. From the repository root:
+The [repo-triage example](examples/repo-triage) targets `swnger/gh-factory`. It puts the shared `issue-triage` and `pr-followup` automations in the `example-triage` group. Both inherit `gpt-6.2-sol` with high reasoning. From the repository root:
 
 ```shell
 gh factory validate --live examples/repo-triage
@@ -75,6 +75,8 @@ defaults:
       - github/issue_read
 x-copilot:
   type: shared                        # "shared" | "personal" (immutable after creation)
+  group:
+    name: example-triage
 ```
 
 ### Example `automations/issue-triage/automation.md`
