@@ -34,6 +34,8 @@ GitHub's Agent Automations REST API (`2026-03-10`) is imperative, allows duplica
 
 ## Copilot factory layout
 
+The [repo-triage example](examples/repo-triage) contains the files shown below and a PR follow-up that runs after issue triage. From the repository root, run `gh factory validate examples/repo-triage` to check it offline. To use it, copy the folder to `.copilot-factory` in your repository and replace `octo-org/octo-repo` in `factory.yaml` before running `gh factory plan`.
+
 ```text
 .copilot-factory/
 ├── factory.yaml                     # Target repository, optional defaults and group
