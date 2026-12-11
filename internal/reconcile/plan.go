@@ -23,29 +23,49 @@ type remote interface {
 	Membership(context.Context, string, string, string, bool) (string, error)
 }
 
+// Options selects experimental behavior. The zero value never calls a group or
+// membership API, even when the factory and lockfile still describe a group.
+type Options struct {
+	Groups bool
+}
+
 type Plan struct {
 	client  remote
 	factory *ofs.Factory
 	lock    *lockfile.Lock
 	live    map[string]githubapi.Automation
 	group   githubapi.Group
+	managed bool
 	Changes []string
 }
 
-func Build(ctx context.Context, api remote, f *ofs.Factory, l *lockfile.Lock) (*Plan, error) {
-	p := &Plan{client: api, factory: f, lock: l, live: map[string]githubapi.Automation{}}
+// GroupsSkipped describes configured or saved group state that a run without
+// Options.Groups leaves untouched, or "" when there is none.
+func GroupsSkipped(f *ofs.Factory, l *lockfile.Lock) string {
+	if f.Group == nil && l.Group == "" && l.GroupKey == "" {
+		return ""
+	}
+	msg := "group management is experimental and off: the configured group is not being applied, and existing groups, memberships and lockfile IDs are left unchanged"
+	if l.GroupKey != "" {
+		msg += " (including the pending group_create_key)"
+	}
+	return msg + "; pass --experimental-groups to manage groups"
+}
+
+func Build(ctx context.Context, api remote, f *ofs.Factory, l *lockfile.Lock, opts Options) (*Plan, error) {
+	p := &Plan{client: api, factory: f, lock: l, live: map[string]githubapi.Automation{}, managed: opts.Groups && f.Group != nil}
 	for slug := range l.Automations {
 		if _, ok := f.Automations[slug]; !ok {
 			return nil, fmt.Errorf("locked automation %q is missing locally; refusing to prune it", slug)
 		}
 	}
-	if f.Group == nil && l.GroupKey != "" {
+	if opts.Groups && f.Group == nil && l.GroupKey != "" {
 		return nil, fmt.Errorf("group creation is unconfirmed; restore the group configuration and retry apply with the saved group_create_key")
 	}
-	if f.Group == nil && l.Group != "" {
+	if opts.Groups && f.Group == nil && l.Group != "" {
 		return nil, fmt.Errorf("locked group removed locally; refusing to delete it")
 	}
-	if f.Group != nil {
+	if p.managed {
 		if l.Group == "" {
 			p.Changes = append(p.Changes, "create group: "+f.Group.Name)
 		} else {
@@ -64,7 +84,7 @@ func Build(ctx context.Context, api remote, f *ofs.Factory, l *lockfile.Lock) (*
 		if id == "" {
 			p.Changes = append(p.Changes, "create automation: "+slug)
 		} else {
-			a, err := api.Automation(ctx, id, f.Group != nil)
+			a, err := api.Automation(ctx, id, p.managed)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", slug, err)
 			}
@@ -76,11 +96,11 @@ func Build(ctx context.Context, api remote, f *ofs.Factory, l *lockfile.Lock) (*
 			if !resolved || !equal(want, a.Spec) {
 				p.Changes = append(p.Changes, "update automation: "+slug)
 			}
-			if f.Group != nil && (len(a.UnavailableTags) > 0 || len(a.Tags) > 1) {
+			if p.managed && (len(a.UnavailableTags) > 0 || len(a.Tags) > 1) {
 				return nil, fmt.Errorf("%s: cannot manage unavailable or ambiguous group membership", slug)
 			}
 		}
-		if f.Group != nil && !slices.Contains(p.live[slug].Tags, l.Group) {
+		if p.managed && !slices.Contains(p.live[slug].Tags, l.Group) {
 			if id != "" && p.live[slug].MembershipVersion == "" {
 				return nil, fmt.Errorf("%s: missing group membership version", slug)
 			}
