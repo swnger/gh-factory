@@ -1,0 +1,777 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "interval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cadence"
+      ],
+      "properties": {
+        "cadence": {
+          "$ref": "#/$defs/cadence"
+        },
+        "hour_utc": {
+          "$ref": "#/$defs/hour_utc"
+        },
+        "day_of_week": {
+          "$ref": "#/$defs/day_of_week"
+        },
+        "minute_utc": {
+          "$ref": "#/$defs/minute_utc"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "issue_opened": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "issue_labeled": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "labels": {
+          "$ref": "#/$defs/labels"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "workflow_run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workflows",
+        "conclusions"
+      ],
+      "properties": {
+        "workflows": {
+          "$ref": "#/$defs/workflows"
+        },
+        "conclusions": {
+          "$ref": "#/$defs/conclusions"
+        },
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "pull_request_opened": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "paths": {
+          "$ref": "#/$defs/paths"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "pull_request_synchronize": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "paths": {
+          "$ref": "#/$defs/paths"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "pull_request_merged": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "paths": {
+          "$ref": "#/$defs/paths"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "issue_comment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "body_substring": {
+          "$ref": "#/$defs/body_substring"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "pull_request_comment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "comment_types"
+      ],
+      "properties": {
+        "comment_types": {
+          "$ref": "#/$defs/comment_types"
+        },
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "paths": {
+          "$ref": "#/$defs/paths"
+        },
+        "body_substring": {
+          "$ref": "#/$defs/body_substring"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "discussion_opened": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "categories": {
+          "$ref": "#/$defs/categories"
+        },
+        "body_substring": {
+          "$ref": "#/$defs/body_substring"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "discussion_updated": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "categories": {
+          "$ref": "#/$defs/categories"
+        },
+        "body_substring": {
+          "$ref": "#/$defs/body_substring"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "discussion_comment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "comment_types": {
+          "$ref": "#/$defs/discussion_comment_comment_types"
+        },
+        "categories": {
+          "$ref": "#/$defs/categories"
+        },
+        "body_substring": {
+          "$ref": "#/$defs/body_substring"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "issue_assigned": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "assignees": {
+          "$ref": "#/$defs/assignees"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "pull_request_assigned": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "paths": {
+          "$ref": "#/$defs/paths"
+        },
+        "assignees": {
+          "$ref": "#/$defs/assignees"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "sub_issue_added": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "pull_request_ready_for_review": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "paths": {
+          "$ref": "#/$defs/paths"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "pull_request_labeled": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "paths": {
+          "$ref": "#/$defs/paths"
+        },
+        "labels": {
+          "$ref": "#/$defs/labels"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "pull_request_merge_conflict": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "paths": {
+          "$ref": "#/$defs/paths"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "pull_request_review_submitted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "states"
+      ],
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "paths": {
+          "$ref": "#/$defs/paths"
+        },
+        "states": {
+          "$ref": "#/$defs/states"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "pull_request_review_requested": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "paths": {
+          "$ref": "#/$defs/paths"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "issue_closed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "issue_reopened": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "pull_request_closed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "paths": {
+          "$ref": "#/$defs/paths"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "pull_request_reopened": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "paths": {
+          "$ref": "#/$defs/paths"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "pull_request_converted_to_draft": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "paths": {
+          "$ref": "#/$defs/paths"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "pull_request_review_dismissed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "paths": {
+          "$ref": "#/$defs/paths"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "pull_request_review_thread_resolved": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "paths": {
+          "$ref": "#/$defs/paths"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "pull_request_review_thread_unresolved": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "paths": {
+          "$ref": "#/$defs/paths"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "automation_completed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "automation_ids"
+      ],
+      "properties": {
+        "automation_ids": {
+          "$ref": "#/$defs/automation_ids"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "automation_failed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "automation_ids"
+      ],
+      "properties": {
+        "automation_ids": {
+          "$ref": "#/$defs/automation_ids"
+        },
+        "reasons": {
+          "$ref": "#/$defs/reasons"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "code_scanning_alert": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "secret_scanning_alert": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    },
+    "dependabot_alert": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "write_scope": {
+          "$ref": "#/$defs/write_scope"
+        },
+        "allow_copilot_triggers": {
+          "$ref": "#/$defs/allow_copilot_triggers"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "cadence": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "hourly",
+          "daily",
+          "weekly"
+        ]
+      }
+    },
+    "hour_utc": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 23
+    },
+    "day_of_week": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 6
+    },
+    "minute_utc": {
+      "type": "integer",
+      "enum": [
+        0,
+        15,
+        30,
+        45
+      ]
+    },
+    "write_scope": {
+      "type": "string",
+      "enum": [
+        "trigger",
+        "repository"
+      ]
+    },
+    "allow_copilot_triggers": {
+      "type": "boolean"
+    },
+    "query": {
+      "type": "string",
+      "minLength": 1
+    },
+    "labels": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "workflows": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "conclusions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": {
+        "type": "string",
+        "enum": [
+          "failure"
+        ]
+      }
+    },
+    "paths": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "body_substring": {
+      "type": "string"
+    },
+    "comment_types": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "timeline_comment",
+          "review_comment"
+        ]
+      }
+    },
+    "categories": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "discussion_comment_comment_types": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "comment",
+          "reply"
+        ]
+      }
+    },
+    "assignees": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "states": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "approved",
+          "changes_requested",
+          "commented"
+        ]
+      }
+    },
+    "automation_ids": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "reasons": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "reported",
+          "crashed",
+          "timed_out"
+        ]
+      }
+    }
+  }
+}

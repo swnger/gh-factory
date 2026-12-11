@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "text": {"type":"string","pattern":"\\S"},
+    "strings": {"type":"array","uniqueItems":true,"items":{"$ref":"#/$defs/text"}},
+    "scope": {"enum":["trigger","repository"]},
+    "settings": {
+      "type":"object","additionalProperties":false,
+      "properties":{
+        "reasoning_effort":{"enum":["","none","low","medium","high","xhigh","max"]},
+        "tools":{"$ref":"#/$defs/strings"},
+        "continuous_history":{"type":"boolean"},
+        "require_actor_write_permission":{"type":"boolean"},
+        "write_scope":{"$ref":"#/$defs/scope"}
+      }
+    },
+    "defaults": {
+      "type":"object","additionalProperties":false,"patternProperties":{"^x-":{}},
+      "oneOf":[{"required":["model"]},{"required":["harness"]}],
+      "properties":{
+        "model":{"$ref":"#/$defs/text"},
+        "harness":{"type":"object","additionalProperties":false,"required":["type","model"],"properties":{"type":{"const":"github-copilot"},"model":{"type":"string"}}},
+        "x-copilot":{"$ref":"#/$defs/settings"}
+      }
+    },
+    "factory": {
+      "type":"object","additionalProperties":false,"patternProperties":{"^x-":{}},
+      "required":["schemaVersion","name","repositories","workerDefaults"],
+      "properties":{
+        "schemaVersion":{"const":"0.1"},"name":{"$ref":"#/$defs/text"},"description":{"type":["string","null"]},
+        "codeForges":{"const":["github"]},
+        "repositories":{"type":"array","minItems":1,"maxItems":1,"items":{
+          "type":"object","additionalProperties":false,"patternProperties":{"^x-":{}},"required":["owner","name"],"properties":{
+            "owner":{"$ref":"#/$defs/text"},"name":{"$ref":"#/$defs/text"},"codeForge":{"const":"github"}
+          }
+        }},
+        "workerDefaults":{"$ref":"#/$defs/defaults"},
+        "x-copilot":{
+          "type":"object","additionalProperties":false,"properties":{
+            "type":{"enum":["personal","shared"]},"require_actor_write_permission":{"type":"boolean"},"write_scope":{"$ref":"#/$defs/scope"},
+            "group":{"type":"object","required":["name"],"additionalProperties":false,"properties":{"name":{"$ref":"#/$defs/text"},"description":{"type":"string"}}}
+          }
+        }
+      }
+    },
+    "worker": {
+      "type":"object","additionalProperties":false,"patternProperties":{"^x-":{}},
+      "properties":{
+        "description":{"type":["string","null"]},"workerRole":{"enum":[null,"foreman","triage","spec","implement","review","verify","custom"]},
+        "model":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/text"}]},"x-copilot":{"$ref":"#/$defs/settings"}
+      }
+    },
+    "automation": {
+      "type":"object","required":["triggers"],"additionalProperties":false,"patternProperties":{"^x-":{}},
+      "properties":{
+        "displayName":{"$ref":"#/$defs/text"},"enabled":{"type":"boolean"},"worker":{"$ref":"#/$defs/text"},
+        "model":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/text"}]},"x-copilot":{"$ref":"#/$defs/settings"},
+        "triggers":{"type":"array","minItems":1,"items":{
+          "type":"object","required":["event","provider"],"additionalProperties":false,"patternProperties":{"^x-":{}},
+          "properties":{
+            "event":{"$ref":"#/$defs/text"},"provider":{"enum":["github","schedule"]},"filter":{"type":"object"},
+            "schedule":{"type":"object","required":["cron"],"additionalProperties":false,"patternProperties":{"^x-":{}},"properties":{"name":{"type":["string","null"]},"cron":{"$ref":"#/$defs/text"}}},
+            "x-copilot":{"type":"object","additionalProperties":false,"properties":{"write_scope":{"$ref":"#/$defs/scope"},"allow_copilot_triggers":{"type":"boolean"}}}
+          }
+        }}
+      }
+    }
+  }
+}
