@@ -49,6 +49,7 @@ func command() *cobra.Command {
 	var initRepo, pullRepo string
 	var pull reconcile.PullOptions
 	var live, groups bool
+	var confirmDelete bool
 	initCmd := &cobra.Command{Use: "init [dir]", Short: "Scaffold a manual-only factory in a new directory", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		repo, err := target(initRepo)
 		if err != nil {
@@ -135,7 +136,14 @@ func command() *cobra.Command {
 	}}
 	validate.Flags().BoolVar(&live, "live", false, "Also check GitHub policy and trigger/tool catalogs")
 	validate.Flags().BoolVar(&groups, "experimental-groups", false, groupsUsage+"; with --live, also checks group API access")
-	root.AddCommand(initCmd, validate, pullCmd)
+	deleteCmd := &cobra.Command{Use: "delete <slug> [dir]", Short: "Delete one automation by its saved ID, keeping its local definition", Args: cobra.RangeArgs(1, 2), RunE: func(cmd *cobra.Command, args []string) error {
+		if !confirmDelete {
+			return fmt.Errorf("deletion requires --yes; only the automation ID saved for this slug will be deleted")
+		}
+		return runDelete(cmd, directory(args[1:]), args[0])
+	}}
+	deleteCmd.Flags().BoolVar(&confirmDelete, "yes", false, "Confirm deletion of the remote automation and its dedicated data")
+	root.AddCommand(initCmd, validate, pullCmd, deleteCmd)
 	for _, action := range []string{"plan", "apply"} {
 		var groups bool
 		c := &cobra.Command{Use: action + " [dir]", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
@@ -158,18 +166,11 @@ func runReconcile(cmd *cobra.Command, dir string, apply, groups bool) (err error
 		return err
 	}
 	if apply {
-		path := filepath.Join(dir, ".factory-applying")
-		guard, openErr := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if os.IsExist(openErr) {
-			return fmt.Errorf("apply already in progress; remove %s only after confirming no apply is running", path)
+		unlock, lockErr := lockFactory(dir)
+		if lockErr != nil {
+			return lockErr
 		}
-		if openErr != nil {
-			return openErr
-		}
-		defer func() { err = errors.Join(err, os.Remove(path)) }()
-		if err := guard.Close(); err != nil {
-			return err
-		}
+		defer func() { err = errors.Join(err, unlock()) }()
 	}
 	l, err := lockfile.Read(dir, f.Repo.String())
 	if err != nil {
@@ -202,6 +203,48 @@ func runReconcile(cmd *cobra.Command, dir string, apply, groups bool) (err error
 	if apply {
 		return plan.Apply(cmd.Context(), dir)
 	}
+	return nil
+}
+
+func lockFactory(dir string) (func() error, error) {
+	path := filepath.Join(dir, ".factory-applying")
+	guard, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if os.IsExist(err) {
+		return nil, fmt.Errorf("factory write already in progress; remove %s only after confirming no apply or delete is running", path)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := guard.Close(); err != nil {
+		return nil, errors.Join(err, os.Remove(path))
+	}
+	return func() error { return os.Remove(path) }, nil
+}
+
+func runDelete(cmd *cobra.Command, dir, slug string) (err error) {
+	f, err := ofs.Load(dir)
+	if err != nil {
+		return err
+	}
+	unlock, err := lockFactory(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, unlock()) }()
+	l, err := lockfile.Read(dir, f.Repo.String())
+	if err != nil {
+		return err
+	}
+	api, err := githubapi.New(f.Repo)
+	if err != nil {
+		return err
+	}
+	id := l.Automations[slug]
+	if err := reconcile.Delete(cmd.Context(), api, dir, l, slug); err != nil {
+		return err
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "Deleted automation %s (ID %s) from %s\n", slug, id, f.Repo)
+	fmt.Fprintln(cmd.OutOrStdout(), "Local definitions are unchanged; apply will recreate any automation still defined locally.")
 	return nil
 }
 

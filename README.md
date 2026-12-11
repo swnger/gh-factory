@@ -124,7 +124,7 @@ gh factory plan imported
 
 `pull` writes each automation’s effective settings and full prompt to its own `automation.md`. By default it does not read group membership or the group API, so the import is ungrouped (`--skip-groups` remains accepted and means the same). With `--experimental-groups`, `pull` also reads membership and imports the group; if a repository then contains multiple groups or ownership types, select `--group ID`, `--ungrouped`, or `--type personal|shared`. `--group` and `--ungrouped` require `--experimental-groups` and fail without it. Imports with references outside the selection fail rather than broadening a trigger.
 
-**Recovery and removal:** Apply checkpoints each confirmed ID before the next write. If an automation create response is lost, the lockfile records `pending_automation`: inspect the repository, record the confirmed ID under `automations` if created, then clear the pending entry before retrying. For groups (with `--experimental-groups`), rerun apply with the same account and lockfile. An uncertain create keeps its idempotency key even if a replay is denied; the key is replaced only after GitHub confirms the original group was deleted. A definitive rejection on the first attempt does not leave a pending key. This version does not prune remote objects: removing a locked slug stops apply, and with `--experimental-groups` so does removing a locked group from the manifest. A display-name change retains the ID; for a directory rename, move the corresponding lockfile entry too.
+**Recovery and removal:** Apply checkpoints each confirmed ID before the next write. If an automation create response is lost, the lockfile records `pending_automation`: inspect the repository, record the confirmed ID under `automations` if created, then clear the pending entry before retrying. For groups (with `--experimental-groups`), rerun apply with the same account and lockfile. An uncertain create keeps its idempotency key even if a replay is denied; the key is replaced only after GitHub confirms the original group was deleted. A definitive rejection on the first attempt does not leave a pending key. Apply does not prune remote objects: removing a locked slug stops apply, and with `--experimental-groups` so does removing a locked group from the manifest. A display-name change retains the ID; for a directory rename, move the corresponding lockfile entry too.
 
 ## Groups (experimental)
 
@@ -135,6 +135,19 @@ Without `--experimental-groups`, `validate --live`, `plan`, `apply` and `pull` n
 - New automations are created with their configured `enabled` state rather than being held disabled until they join a group, and they stay ungrouped. Automations that depend on shared group artifacts need `--experimental-groups`.
 
 With `--experimental-groups`, the existing group behavior applies unchanged (idempotent group creation, optimistic versions, one group per automation), after a read-only `GET automation-tags?per_page=1` preflight. A failed preflight, or any later group API error, stops the command; it never silently falls back to ungrouped behavior.
+
+## Delete a managed automation
+
+Use the automation's directory slug and the factory directory that holds its lockfile:
+
+```shell
+gh factory delete pr-followup path/to/factory --yes
+gh factory delete issue-triage path/to/factory --yes
+```
+
+`--yes` confirms deletion of that exact remote automation and its dedicated data. The command only targets the ID recorded for the slug; it never adopts a display name or deletes a group. Delete downstream automations before their upstream dependencies. Apply and delete share the same local write guard.
+
+After GitHub confirms deletion, the command removes only that automation's lockfile entry. Local definitions are retained, so a later `apply` recreates automations still defined locally. To remove one permanently from the desired configuration, also remove its local definition and any references to it. On a failed or uncertain deletion, its ID is retained: inspect GitHub before retrying. If GitHub deleted the automation but its response was lost, retries may return `404`; this can also mean missing access and is not proof of deletion. Remove only that slug's lockfile entry manually after independently confirming that its recorded ID was deleted. If deletion succeeds but the lockfile cannot be saved, the error identifies the confirmed-deleted ID to remove manually.
 
 ## Architecture & Reconciliation Contracts
 
