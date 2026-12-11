@@ -144,6 +144,24 @@ func (c *Client) UpdateAutomation(ctx context.Context, id string, spec Spec) err
 	return c.request(ctx, "PATCH", "automations/"+url.PathEscape(id), spec, nil)
 }
 
+func (c *Client) CheckGroupAccess(ctx context.Context) error {
+	var catalog struct {
+		Tags  []Group `json:"tags"`
+		Total *int    `json:"total_count"`
+	}
+	if err := c.request(ctx, "GET", "automation-tags?per_page=1", nil, &catalog); err != nil {
+		var httpErr *api.HTTPError
+		if errors.As(err, &httpErr) && (httpErr.StatusCode == http.StatusForbidden || httpErr.StatusCode == http.StatusNotFound) {
+			return fmt.Errorf("cannot access automation groups for %s through GitHub's public REST API; check group API availability and token permissions (an empty-body 404 can indicate a public endpoint rollout gate, even when groups work in Copilot): %w", c.repo, err)
+		}
+		return err
+	}
+	if catalog.Tags == nil || catalog.Total == nil {
+		return fmt.Errorf("incomplete automation group catalog for %s", c.repo)
+	}
+	return nil
+}
+
 func (c *Client) Group(ctx context.Context, id string) (Group, error) {
 	var g Group
 	err := c.request(ctx, "GET", "automation-tags/"+url.PathEscape(id), nil, &g)

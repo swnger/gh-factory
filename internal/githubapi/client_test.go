@@ -105,6 +105,47 @@ func TestPaginatedGroupListing(t *testing.T) {
 	}
 }
 
+func TestGroupAccessPreflight(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		want   string
+	}{
+		{"empty catalog", http.StatusOK, `{"tags":[],"total_count":0}`, ""},
+		{"missing catalog", http.StatusOK, `{"total_count":0}`, "incomplete automation group catalog"},
+		{"missing total", http.StatusOK, `{"tags":[]}`, "incomplete automation group catalog"},
+		{"rollout gate", http.StatusNotFound, "", "public endpoint rollout gate"},
+		{"permission denied", http.StatusForbidden, `{"message":"not accessible"}`, "token permissions"},
+		{"storage unavailable", http.StatusServiceUnavailable, `{"message":"temporarily unavailable"}`, "temporarily unavailable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := testClientWithStatus(t, tc.status, func(req *http.Request) string {
+				if req.Method != "GET" || req.URL.Path != "/agents/repos/test/repo/automation-tags" || req.URL.Query().Get("per_page") != "1" {
+					t.Fatalf("unexpected preflight request: %s %s", req.Method, req.URL)
+				}
+				return tc.body
+			})
+			err := c.CheckGroupAccess(t.Context())
+			if tc.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected %q, got %v", tc.want, err)
+			}
+			if tc.status != http.StatusOK {
+				var httpErr *api.HTTPError
+				if !errors.As(err, &httpErr) || httpErr.StatusCode != tc.status {
+					t.Fatalf("lost original HTTP %d: %v", tc.status, err)
+				}
+			}
+		})
+	}
+}
+
 func TestVersionedMembership(t *testing.T) {
 	c := testClient(t, func(req *http.Request) string {
 		switch req.Method {
