@@ -34,7 +34,15 @@ GitHub's Agent Automations REST API (`2026-03-10`) is imperative, allows duplica
 
 ## Copilot factory layout
 
-The [repo-triage example](examples/repo-triage) contains the files shown below and a PR follow-up that runs after issue triage. From the repository root, run `gh factory validate examples/repo-triage` to check it offline. To use it, copy the folder to `.copilot-factory` in your repository and replace `octo-org/octo-repo` in `factory.yaml` before running `gh factory plan`.
+The [repo-triage example](examples/repo-triage) targets `swnger/gh-factory`. It runs issue triage and a PR follow-up as shared automations without requiring an automation group. Both inherit `gpt-6.2-sol` with high reasoning. From the repository root:
+
+```shell
+gh factory validate --live examples/repo-triage
+gh factory plan examples/repo-triage
+gh factory apply examples/repo-triage
+```
+
+To use it elsewhere, copy the example and change `repositories` in `factory.yaml` before applying.
 
 ```text
 .copilot-factory/
@@ -54,10 +62,10 @@ schemaVersion: "0.1"
 name: Repo Triage Factory
 description: Coordinated issue triage and PR review automations.
 repositories:
-  - owner: octo-org
-    name: octo-repo
+  - owner: swnger
+    name: gh-factory
 defaults:
-  model: gpt-5.4
+  model: gpt-6.2-sol
   x-copilot:
     reasoning_effort: high
     require_actor_write_permission: true
@@ -67,9 +75,6 @@ defaults:
       - github/issue_read
 x-copilot:
   type: shared                        # "shared" | "personal" (immutable after creation)
-  group:
-    name: Repo Triage Factory
-    description: Managed by gh-factory
 ```
 
 ### Example `automations/issue-triage/automation.md`

@@ -2,10 +2,10 @@ schemaVersion: "0.1"
 name: Repo Triage Factory
 description: Coordinated issue triage and PR review automations.
 repositories:
-  - owner: octo-org
-    name: octo-repo
+  - owner: swnger
+    name: gh-factory
 defaults:
-  model: gpt-5.4
+  model: gpt-6.2-sol
   x-copilot:
     reasoning_effort: high
     require_actor_write_permission: true
@@ -15,6 +15,3 @@ defaults:
       - github/issue_read
 x-copilot:
   type: shared
-  group:
-    name: Repo Triage Factory
-    description: Managed by gh-factory
