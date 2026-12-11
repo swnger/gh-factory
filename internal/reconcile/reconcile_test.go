@@ -26,15 +26,24 @@ type server struct {
 	failCreate bool
 	groupErr   error
 	groupKeys  []string
+	groupCalls []string
 }
 
-func (s *server) ListIDs(context.Context, string) ([]string, error) {
+func (s *server) ListIDs(_ context.Context, group string) ([]string, error) {
+	if group != "" {
+		s.groupCalls = append(s.groupCalls, "list group "+group)
+	}
 	return slices.Collect(maps.Keys(s.autos)), nil
 }
-func (s *server) Automation(_ context.Context, id string, _ bool) (githubapi.Automation, error) {
+func (s *server) Automation(_ context.Context, id string, membership bool) (githubapi.Automation, error) {
 	a, ok := s.autos[id]
 	if !ok {
 		return a, fmt.Errorf("unknown ID %s", id)
+	}
+	if membership {
+		s.groupCalls = append(s.groupCalls, "read membership "+id)
+	} else {
+		a.Tags, a.UnavailableTags, a.MembershipVersion = nil, nil, ""
 	}
 	// Each read returns independent JSON data, as on the wire.
 	a.Triggers = maps.Clone(a.Triggers)
@@ -64,12 +73,14 @@ func (s *server) UpdateAutomation(_ context.Context, id string, spec githubapi.S
 	return nil
 }
 func (s *server) Group(_ context.Context, id string) (githubapi.Group, error) {
+	s.groupCalls = append(s.groupCalls, "get group "+id)
 	if id != s.group.ID {
 		return githubapi.Group{}, errors.New("unknown group")
 	}
 	return s.group, nil
 }
 func (s *server) CreateGroup(_ context.Context, spec githubapi.GroupSpec, key string) (githubapi.Group, error) {
+	s.groupCalls = append(s.groupCalls, "create group")
 	s.groupKeys = append(s.groupKeys, key)
 	if s.groupErr != nil {
 		return githubapi.Group{}, s.groupErr
@@ -82,6 +93,7 @@ func (s *server) CreateGroup(_ context.Context, spec githubapi.GroupSpec, key st
 	return s.group, nil
 }
 func (s *server) UpdateGroup(_ context.Context, g githubapi.Group, spec githubapi.GroupSpec) error {
+	s.groupCalls = append(s.groupCalls, "update group")
 	if g.Version != s.group.Version {
 		return errors.New("stale tag version")
 	}
@@ -91,6 +103,7 @@ func (s *server) UpdateGroup(_ context.Context, g githubapi.Group, spec githubap
 	return nil
 }
 func (s *server) Membership(_ context.Context, id, tag, version string, attach bool) (string, error) {
+	s.groupCalls = append(s.groupCalls, fmt.Sprintf("membership %s %s attach=%t", id, tag, attach))
 	a := s.autos[id]
 	if a.MembershipVersion != version {
 		return "", errors.New("stale membership version")
@@ -150,7 +163,7 @@ func TestRejectedGroupCreateCanBeReplanned(t *testing.T) {
 			if tt.deleted {
 				s.groupErr = errors.Join(githubapi.ErrGroupDeleted, s.groupErr)
 			}
-			p, err := Build(t.Context(), s, f, l)
+			p, err := Build(t.Context(), s, f, l, groupsOn)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -168,12 +181,12 @@ func TestRejectedGroupCreateCanBeReplanned(t *testing.T) {
 			if len(s.groupKeys) != 1 || s.groupKeys[0] == "" || (tt.replay && s.groupKeys[0] != "earlier-unknown-outcome") {
 				t.Fatalf("unexpected initial create keys: %v", s.groupKeys)
 			}
-			_, err = Build(t.Context(), s, &ofs.Factory{Repo: repo}, got)
+			_, err = Build(t.Context(), s, &ofs.Factory{Repo: repo}, got, groupsOn)
 			if (err != nil) != tt.retainsKey {
 				t.Fatalf("group removal with pending key %q: %v", got.GroupKey, err)
 			}
 			s.groupErr = nil
-			retry, err := Build(t.Context(), s, f, got)
+			retry, err := Build(t.Context(), s, f, got, groupsOn)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -197,7 +210,7 @@ func TestChainGroupAndPullConverge(t *testing.T) {
 	f := &ofs.Factory{Repo: repo, Type: "personal", Group: &githubapi.GroupSpec{Name: "group"}, Automations: map[string]githubapi.Spec{"downstream": next, "upstream": base}}
 	l := lockfile.New(repo.String())
 	s := &server{autos: map[string]githubapi.Automation{}}
-	p, err := Build(ctx, s, f, l)
+	p, err := Build(ctx, s, f, l, groupsOn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +231,7 @@ func TestChainGroupAndPullConverge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err = Build(ctx, s, f, l)
+	p, err = Build(ctx, s, f, l, groupsOn)
 	if err != nil || len(p.Changes) > 0 {
 		t.Fatalf("second plan: %+v, %v", p, err)
 	}
@@ -229,7 +242,7 @@ func TestChainGroupAndPullConverge(t *testing.T) {
 	s.autos["id-2"] = a
 	f.Group.Name = "renamed"
 	s.writes = nil
-	p, err = Build(ctx, s, f, l)
+	p, err = Build(ctx, s, f, l, groupsOn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +254,7 @@ func TestChainGroupAndPullConverge(t *testing.T) {
 	}
 
 	pulled := filepath.Join(t.TempDir(), "import")
-	if err := Pull(ctx, s, repo, PullOptions{}, pulled); err != nil {
+	if err := Pull(ctx, s, repo, PullOptions{Groups: true}, pulled); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(pulled, "workers")); !os.IsNotExist(err) {
@@ -258,7 +271,7 @@ func TestChainGroupAndPullConverge(t *testing.T) {
 	if len(l.Automations) != 2 || l.Group != "target" {
 		t.Fatalf("lost imported identities: %+v", l)
 	}
-	p, err = Build(ctx, s, f, l)
+	p, err = Build(ctx, s, f, l, groupsOn)
 	if err != nil || len(p.Changes) > 0 {
 		t.Fatalf("import plan: %+v, %v", p, err)
 	}
@@ -269,7 +282,7 @@ func TestAmbiguousCreateIsNotRetried(t *testing.T) {
 	repo := githubapi.Repo{Owner: "o", Name: "r"}
 	f := &ofs.Factory{Repo: repo, Type: "personal", Automations: map[string]githubapi.Spec{"one": {Name: "demo", Prompt: "prompt"}}}
 	s := &server{autos: map[string]githubapi.Automation{}, failCreate: true}
-	p, err := Build(t.Context(), s, f, lockfile.New(repo.String()))
+	p, err := Build(t.Context(), s, f, lockfile.New(repo.String()), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,5 +327,147 @@ func TestScheduleDefaultsDoNotCreateDrift(t *testing.T) {
 	live.Triggers = githubapi.Triggers{"interval": {"cadence": []any{"daily"}, "hour_utc": 3, "minute_utc": 15, "write_scope": "repository"}}
 	if !equal(local, live) {
 		t.Fatal("schedule write_scope has no effect and should not produce drift")
+	}
+}
+
+var groupsOn = Options{Groups: true}
+
+func TestGroupsAreOffByDefault(t *testing.T) {
+	ctx, dir := t.Context(), t.TempDir()
+	repo := githubapi.Repo{Owner: "o", Name: "r"}
+	base := githubapi.Spec{Name: "Automation", Prompt: "current", Enabled: true}
+	stale := base
+	stale.Prompt = "old"
+	chained := base
+	chained.Triggers = githubapi.Triggers{"automation_completed": {"automation_ids": []any{"upstream"}}}
+	f := &ofs.Factory{Repo: repo, Type: "shared", Group: &githubapi.GroupSpec{Name: "renamed"}, Automations: map[string]githubapi.Spec{"downstream": chained, "locked": base, "upstream": base}}
+	l := lockfile.New(repo.String())
+	l.Group, l.GroupKey, l.Automations["locked"] = "target", "pending-key", "id-1"
+	s := &server{autos: map[string]githubapi.Automation{
+		"id-1": {Create: githubapi.Create{Spec: stale, Type: "shared"}, ID: "id-1", Tags: []string{"other"}, MembershipVersion: "v1"},
+	}}
+	p, err := Build(ctx, s, f, l, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"create automation: downstream", "update automation: locked", "create automation: upstream"}; !slices.Equal(p.Changes, want) {
+		t.Fatalf("changes: %v", p.Changes)
+	}
+	if err := p.Apply(ctx, dir); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"create id-2", "create id-3", "update id-2", "update id-1"}; !slices.Equal(s.writes, want) {
+		t.Fatalf("writes: %v", s.writes)
+	}
+	if len(s.groupCalls) > 0 || len(s.groupKeys) > 0 {
+		t.Fatalf("group API used without opt-in: %v", s.groupCalls)
+	}
+	if !s.autos["id-3"].Enabled || !slices.Equal(s.autos["id-1"].Tags, []string{"other"}) {
+		t.Fatalf("unexpected remote state: %+v", s.autos)
+	}
+	got, err := lockfile.Read(dir, repo.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Group != "target" || got.GroupKey != "pending-key" || len(got.Automations) != 3 {
+		t.Fatalf("lockfile changed group state: %+v", got)
+	}
+	if p, err = Build(ctx, s, f, got, Options{}); err != nil || len(p.Changes) > 0 || len(s.groupCalls) > 0 {
+		t.Fatalf("second plan: %+v, %v, group calls %v", p, err, s.groupCalls)
+	}
+}
+
+func TestRemovedGroupConfigOnlyBlocksOptIn(t *testing.T) {
+	repo := githubapi.Repo{Owner: "o", Name: "r"}
+	for name, set := range map[string]func(*lockfile.Lock){
+		"locked group": func(l *lockfile.Lock) { l.Group = "target" },
+		"pending key":  func(l *lockfile.Lock) { l.GroupKey = "pending-key" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := &ofs.Factory{Repo: repo, Type: "personal", Automations: map[string]githubapi.Spec{}}
+			l := lockfile.New(repo.String())
+			set(l)
+			s := &server{autos: map[string]githubapi.Automation{}}
+			if _, err := Build(t.Context(), s, f, l, Options{}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Build(t.Context(), s, f, l, groupsOn); err == nil {
+				t.Fatal("opt-in must still refuse to drop saved group state")
+			}
+		})
+	}
+}
+
+func TestGroupsSkippedWarning(t *testing.T) {
+	repo := githubapi.Repo{Owner: "o", Name: "r"}
+	grouped := &ofs.Factory{Repo: repo, Group: &githubapi.GroupSpec{Name: "g"}}
+	plain := &ofs.Factory{Repo: repo}
+	locked, pending := lockfile.New(repo.String()), lockfile.New(repo.String())
+	locked.Group, pending.GroupKey = "target", "pending-key"
+	if msg := GroupsSkipped(plain, lockfile.New(repo.String())); msg != "" {
+		t.Fatalf("unexpected warning: %q", msg)
+	}
+	for name, got := range map[string]string{
+		"configured": GroupsSkipped(grouped, lockfile.New(repo.String())),
+		"locked":     GroupsSkipped(plain, locked),
+		"pending":    GroupsSkipped(plain, pending),
+	} {
+		if !strings.Contains(got, "--experimental-groups") || strings.Contains(got, "pending group_create_key") != (name == "pending") {
+			t.Fatalf("%s warning: %q", name, got)
+		}
+	}
+}
+
+func TestPullDoesNotReadGroupsByDefault(t *testing.T) {
+	ctx := t.Context()
+	repo := githubapi.Repo{Owner: "o", Name: "r"}
+	s := &server{
+		autos: map[string]githubapi.Automation{"id-1": {Create: githubapi.Create{Spec: githubapi.Spec{Name: "Grouped", Prompt: "prompt"}, Type: "shared"}, ID: "id-1", Tags: []string{"target"}, MembershipVersion: "v1"}},
+		group: githubapi.Group{GroupSpec: githubapi.GroupSpec{Name: "pulled"}, ID: "target", Version: "v1"},
+	}
+	pull := func(opts PullOptions) (string, error) {
+		dir := filepath.Join(t.TempDir(), "import")
+		return dir, Pull(ctx, s, repo, opts, dir)
+	}
+	for name, opts := range map[string]PullOptions{
+		"default": {}, "skip groups": {SkipGroups: true}, "skip wins over opt-in": {Groups: true, SkipGroups: true},
+	} {
+		dir, err := pull(opts)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		f, err := ofs.Load(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		l, err := lockfile.Read(dir, repo.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.Group != nil || l.Group != "" || len(l.Automations) != 1 {
+			t.Fatalf("%s imported group state: %+v %+v", name, f.Group, l)
+		}
+	}
+	for name, opts := range map[string]PullOptions{
+		"group": {Group: "target"}, "ungrouped": {Ungrouped: true}, "group with skip": {Group: "target", SkipGroups: true},
+	} {
+		dir, err := pull(opts)
+		if err == nil || !strings.Contains(err.Error(), "--experimental-groups") {
+			t.Fatalf("%s: expected opt-in error, got %v", name, err)
+		}
+		if _, statErr := os.Stat(dir); !os.IsNotExist(statErr) {
+			t.Fatalf("%s created %s: %v", name, dir, statErr)
+		}
+	}
+	if len(s.groupCalls) > 0 {
+		t.Fatalf("group API used without opt-in: %v", s.groupCalls)
+	}
+
+	dir, err := pull(PullOptions{Groups: true, Group: "target"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l, err := lockfile.Read(dir, repo.String()); err != nil || l.Group != "target" || len(s.groupCalls) == 0 {
+		t.Fatalf("opt-in pull: %+v, %v, group calls %v", l, err, s.groupCalls)
 	}
 }
