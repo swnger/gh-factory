@@ -147,7 +147,7 @@ gh factory delete issue-triage path/to/factory --yes
 
 `--yes` confirms deletion of that exact remote automation and its dedicated data. The command only targets the ID recorded for the slug; it never adopts a display name or deletes a group. Delete downstream automations before their upstream dependencies. Apply and delete share the same local write guard.
 
-After GitHub confirms deletion, the command removes only that automation's lockfile entry. Local definitions are retained, so a later `apply` recreates automations still defined locally. To remove one permanently from the desired configuration, also remove its local definition and any references to it. On a failed or uncertain deletion, its ID is retained: inspect GitHub before retrying. If deletion succeeds but the lockfile cannot be saved, the error identifies the confirmed-deleted ID to remove manually.
+After GitHub confirms deletion, the command removes only that automation's lockfile entry. Local definitions are retained, so a later `apply` recreates automations still defined locally. To remove one permanently from the desired configuration, also remove its local definition and any references to it. On a failed or uncertain deletion, its ID is retained: inspect GitHub before retrying. If GitHub deleted the automation but its response was lost, retries may return `404`; this can also mean missing access and is not proof of deletion. Remove only that slug's lockfile entry manually after independently confirming that its recorded ID was deleted. If deletion succeeds but the lockfile cannot be saved, the error identifies the confirmed-deleted ID to remove manually.
 
 ## Architecture & Reconciliation Contracts
 

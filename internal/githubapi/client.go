@@ -148,7 +148,13 @@ func (c *Client) UpdateAutomation(ctx context.Context, id string, spec Spec) err
 }
 
 func (c *Client) DeleteAutomation(ctx context.Context, id string) error {
-	return c.request(ctx, "DELETE", "automations/"+url.PathEscape(id), nil, nil)
+	httpClient := *c.http
+	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	client := *c
+	client.http = &httpClient
+	return client.request(ctx, "DELETE", "automations/"+url.PathEscape(id), nil, nil)
 }
 
 func (c *Client) CheckGroupAccess(ctx context.Context) error {

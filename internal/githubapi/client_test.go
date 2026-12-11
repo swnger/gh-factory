@@ -213,6 +213,45 @@ func TestDeleteAutomationResponse(t *testing.T) {
 	}
 }
 
+func TestDeleteAutomationRejectsRedirects(t *testing.T) {
+	for _, status := range []int{http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			var requests []string
+			client, err := api.NewHTTPClient(api.ClientOptions{
+				Host: "github.com", AuthToken: "test", Transport: transport(func(req *http.Request) (*http.Response, error) {
+					requests = append(requests, req.Method+" "+req.URL.Path)
+					response := &http.Response{StatusCode: http.StatusNoContent, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("")), Request: req}
+					if req.URL.Path == "/agents/repos/test/repo/automations/locked-id" {
+						response.StatusCode = status
+						response.Header.Set("Location", "/redirected")
+					}
+					return response, nil
+				}),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := &Client{http: client, repo: Repo{Owner: "test", Name: "repo"}}
+			err = c.DeleteAutomation(t.Context(), "locked-id")
+			var httpErr *api.HTTPError
+			if !errors.As(err, &httpErr) || httpErr.StatusCode != status {
+				t.Fatalf("redirect must not confirm deletion: err=%v requests=%v", err, requests)
+			}
+			if !reflect.DeepEqual(requests, []string{"DELETE /agents/repos/test/repo/automations/locked-id"}) {
+				t.Fatalf("deletion followed a redirect: %v", requests)
+			}
+
+			requests = nil
+			if err := c.request(t.Context(), http.MethodGet, "automations/locked-id", nil, nil); err != nil {
+				t.Fatalf("ordinary request redirect behavior changed: %v", err)
+			}
+			if !reflect.DeepEqual(requests, []string{"GET /agents/repos/test/repo/automations/locked-id", "GET /redirected"}) {
+				t.Fatalf("ordinary request did not follow its redirect: %v", requests)
+			}
+		})
+	}
+}
+
 func TestGroupConflictUsesTopLevelCode(t *testing.T) {
 	for _, tc := range []struct {
 		body    string
