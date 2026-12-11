@@ -57,6 +57,9 @@ func (c *Client) do(ctx context.Context, method, endpoint string, input, result 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("%s %s: %w", method, endpoint, responseError(resp))
 	}
+	if method == http.MethodDelete && result == nil && resp.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("%s %s: deletion not confirmed (expected HTTP 204, got %d)", method, endpoint, resp.StatusCode)
+	}
 	if result != nil && resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusResetContent {
 		if err := json.NewDecoder(resp.Body).Decode(result); err != nil {
 			return fmt.Errorf("%s %s: %w", method, endpoint, err)
@@ -142,6 +145,16 @@ func (c *Client) CreateAutomation(ctx context.Context, a Create) (string, error)
 
 func (c *Client) UpdateAutomation(ctx context.Context, id string, spec Spec) error {
 	return c.request(ctx, "PATCH", "automations/"+url.PathEscape(id), spec, nil)
+}
+
+func (c *Client) DeleteAutomation(ctx context.Context, id string) error {
+	httpClient := *c.http
+	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	client := *c
+	client.http = &httpClient
+	return client.request(ctx, "DELETE", "automations/"+url.PathEscape(id), nil, nil)
 }
 
 func (c *Client) CheckGroupAccess(ctx context.Context) error {

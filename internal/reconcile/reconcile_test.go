@@ -24,6 +24,7 @@ type server struct {
 	group      githubapi.Group
 	writes     []string
 	failCreate bool
+	deleteErr  error
 	groupErr   error
 	groupKeys  []string
 	groupCalls []string
@@ -70,6 +71,17 @@ func (s *server) UpdateAutomation(_ context.Context, id string, spec githubapi.S
 	a.Spec = spec
 	s.autos[id] = a
 	s.writes = append(s.writes, "update "+id)
+	return nil
+}
+func (s *server) DeleteAutomation(_ context.Context, id string) error {
+	s.writes = append(s.writes, "delete "+id)
+	if s.deleteErr != nil {
+		return s.deleteErr
+	}
+	if _, ok := s.autos[id]; !ok {
+		return fmt.Errorf("unknown ID %s", id)
+	}
+	delete(s.autos, id)
 	return nil
 }
 func (s *server) Group(_ context.Context, id string) (githubapi.Group, error) {
@@ -469,5 +481,77 @@ func TestPullDoesNotReadGroupsByDefault(t *testing.T) {
 	}
 	if l, err := lockfile.Read(dir, repo.String()); err != nil || l.Group != "target" || len(s.groupCalls) == 0 {
 		t.Fatalf("opt-in pull: %+v, %v, group calls %v", l, err, s.groupCalls)
+	}
+}
+
+func TestDeleteOnlyCheckpointsConfirmedTarget(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		err  error
+	}{
+		{"confirmed", nil},
+		{"inaccessible", &api.HTTPError{StatusCode: 403}},
+		{"missing", &api.HTTPError{StatusCode: 404}},
+		{"response lost", errors.New("response lost")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			l := lockfile.New("o/r")
+			l.Automations = map[string]string{"target": "id-1", "other": "id-2"}
+			l.Group, l.GroupKey = "saved-group", "pending-group"
+			if err := l.Save(dir); err != nil {
+				t.Fatal(err)
+			}
+			s := &server{autos: map[string]githubapi.Automation{"id-1": {}, "id-2": {}}, deleteErr: tt.err}
+			err := Delete(t.Context(), s, dir, l, "target")
+			if !errors.Is(err, tt.err) {
+				t.Fatalf("unexpected deletion result: %v", err)
+			}
+			got, err := lockfile.Read(dir, "o/r")
+			if err != nil {
+				t.Fatal(err)
+			}
+			retained := tt.err != nil
+			if (got.Automations["target"] != "") != retained || (l.Automations["target"] != "") != retained {
+				t.Fatalf("incorrect target checkpoint: disk=%v memory=%v", got.Automations, l.Automations)
+			}
+			if got.Automations["other"] != "id-2" || got.Group != "saved-group" || got.GroupKey != "pending-group" {
+				t.Fatalf("unrelated saved state changed: %+v", got)
+			}
+			if len(s.groupCalls) != 0 {
+				t.Fatalf("deletion used the group API: %v", s.groupCalls)
+			}
+			if _, ok := s.autos["id-2"]; !ok || !slices.Equal(s.writes, []string{"delete id-1"}) {
+				t.Fatalf("deletion affected another resource: %v", s.writes)
+			}
+			if _, ok := s.autos["id-1"]; ok != retained {
+				t.Fatalf("incorrect remote deletion state: %v", s.autos)
+			}
+		})
+	}
+}
+
+func TestDeleteRequiresLockedID(t *testing.T) {
+	s := &server{autos: map[string]githubapi.Automation{"unmanaged": {}}}
+	err := Delete(t.Context(), s, t.TempDir(), lockfile.New("o/r"), "unmanaged")
+	if err == nil || !strings.Contains(err.Error(), "no ID in the lockfile") || len(s.writes) != 0 {
+		t.Fatalf("unlocked automation should not be deleted: %v, writes=%v", err, s.writes)
+	}
+}
+
+func TestDeleteReportsCheckpointFailure(t *testing.T) {
+	dir := t.TempDir()
+	l := lockfile.New("o/r")
+	l.Automations["target"] = "id-1"
+	if err := os.Mkdir(filepath.Join(dir, lockfile.Name), 0755); err != nil {
+		t.Fatal(err)
+	}
+	s := &server{autos: map[string]githubapi.Automation{"id-1": {}}}
+	err := Delete(t.Context(), s, dir, l, "target")
+	if err == nil || !strings.Contains(err.Error(), "deleted \"target\" (ID id-1), but could not save") {
+		t.Fatalf("expected confirmed deletion with checkpoint recovery guidance: %v", err)
+	}
+	if len(s.autos) != 0 || l.Automations["target"] != "id-1" {
+		t.Fatal("confirmed deletion or recovery ID was lost")
 	}
 }
