@@ -1,6 +1,6 @@
 # gh-factory
 
-A [`gh`](https://cli.github.com/) extension for managing **GitHub Copilot Cloud Automations** and **Automation Groups** from Git. Each factory targets one GitHub.com repository, one ownership type, and optionally one group. The Copilot profile is based on [Open Factory Spec v0.1](https://github.com/warpdotdev/open-factory-spec), but is not a strict OFS tree: it has no workers or foreman.
+A [`gh`](https://cli.github.com/) extension for managing **GitHub Copilot Cloud Automations** and **Automation Groups** from Git. Each factory targets one GitHub.com repository, one ownership type, and optionally one group. [Open Factory Spec (OFS) v0.1](https://github.com/warpdotdev/open-factory-spec) is the model for our format: we aim to stay as close to OFS as possible while supporting a GitHub Copilot-specific subset. Factories are not strict OFS trees; for example, this profile omits workers and the foreman.
 
 ## Get started
 
