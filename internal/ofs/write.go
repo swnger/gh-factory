@@ -53,12 +53,8 @@ func writeDoc(path string, header any, markdown bool, body string) error {
 
 func Write(dir string, f *Factory) error {
 	m := manifest{Version: "0.1", Name: f.Repo.Name + " factory", Repos: []githubapi.Repo{f.Repo}}
-	m.Defaults.Harness = &harness{Type: "github-copilot"} // Empty model selects GitHub's default.
 	m.Copilot.Type, m.Copilot.Group = f.Type, f.Group
 	if err := writeDoc(filepath.Join(dir, "factory.yaml"), m, false, ""); err != nil {
-		return err
-	}
-	if err := writeDoc(filepath.Join(dir, "workers", "foreman", "worker.md"), worker{Role: "foreman"}, true, ""); err != nil {
 		return err
 	}
 	for _, slug := range f.Slugs() {

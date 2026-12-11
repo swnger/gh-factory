@@ -47,7 +47,7 @@ type manifest struct {
 	Defaults struct {
 		layer   `yaml:",inline"`
 		Harness *harness `json:"harness" yaml:"harness,omitempty"`
-	} `json:"workerDefaults" yaml:"workerDefaults"`
+	} `json:"defaults" yaml:"defaults,omitempty"`
 	Copilot struct {
 		Type  string               `json:"type" yaml:"type"`
 		Group *githubapi.GroupSpec `json:"group" yaml:"group,omitempty"`
@@ -56,17 +56,10 @@ type manifest struct {
 	} `json:"x-copilot" yaml:"x-copilot"`
 }
 
-type worker struct {
-	layer `yaml:",inline"`
-	Role  string `json:"workerRole" yaml:"workerRole"`
-	body  string
-}
-
 type automation struct {
 	layer    `yaml:",inline"`
 	Name     string    `json:"displayName" yaml:"displayName,omitempty"`
 	Enabled  *bool     `json:"enabled" yaml:"enabled,omitempty"`
-	Worker   string    `json:"worker" yaml:"worker,omitempty"`
 	Triggers []trigger `json:"triggers" yaml:"triggers"`
 }
 
@@ -84,7 +77,7 @@ func readDoc(path, kind string, dst any) (string, error) {
 	}
 	text := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(strings.TrimPrefix(string(b), "\uFEFF"))
 	header, body := text, ""
-	if kind != "factory" {
+	if kind == "automation" {
 		if !strings.HasPrefix(text, "---\n") {
 			return "", fmt.Errorf("%s: missing frontmatter", path)
 		}
@@ -116,36 +109,12 @@ func checkTree(dir string) error {
 		}
 		if filepath.Dir(path) == filepath.Clean(dir) {
 			switch d.Name() {
-			case "runners", "webhooks", "benchmarks", "blueprint", "stages", "scorers", "skills":
-				return fmt.Errorf("%s: unsupported OFS construct", path)
+			case "workers", "runners", "webhooks", "benchmarks", "blueprint", "stages", "scorers", "skills":
+				return fmt.Errorf("%s: not supported in the Copilot factory profile", path)
 			}
-		}
-		if d.Name() == "skills" && filepath.Dir(filepath.Dir(path)) == filepath.Join(dir, "workers") {
-			return fmt.Errorf("%s: worker skills are not supported", path)
 		}
 		return nil
 	})
-}
-
-func documents(dir, collection, file string, optional bool, visit func(string, string) error) error {
-	root := filepath.Join(dir, collection)
-	entries, err := os.ReadDir(root)
-	if optional && os.IsNotExist(err) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		slug := entry.Name()
-		if !entry.IsDir() || !ValidSlug(slug) {
-			return fmt.Errorf("%s: expected slug directory, got %q", root, slug)
-		}
-		if err := visit(slug, filepath.Join(root, slug, file)); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func Load(dir string) (*Factory, error) {
@@ -167,52 +136,30 @@ func Load(dir string) (*Factory, error) {
 	if m.Defaults.Harness != nil {
 		m.Defaults.Model = m.Defaults.Harness.Model
 	}
-	workers := map[string]worker{}
-	foreman := ""
-	err = documents(dir, "workers", "worker.md", false, func(slug, path string) error {
-		var w worker
-		body, err := readDoc(path, "worker", &w)
-		if err != nil {
-			return err
-		}
-		w.body = body
-		workers[slug] = w
-		if w.Role == "foreman" {
-			if foreman != "" {
-				return fmt.Errorf("multiple foreman workers: %s and %s", foreman, slug)
-			}
-			foreman = slug
-		}
-		return nil
-	})
+	root := filepath.Join(dir, "automations")
+	entries, err := os.ReadDir(root)
+	if os.IsNotExist(err) {
+		return f, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	if foreman == "" {
-		return nil, fmt.Errorf("expected exactly one worker with workerRole: foreman")
-	}
-	err = documents(dir, "automations", "automation.md", true, func(slug, path string) error {
+	for _, entry := range entries {
+		slug := entry.Name()
+		if !entry.IsDir() || !ValidSlug(slug) {
+			return nil, fmt.Errorf("%s: expected slug directory, got %q", root, slug)
+		}
+		path := filepath.Join(root, slug, "automation.md")
 		var a automation
 		body, err := readDoc(path, "automation", &a)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if a.Worker == "" {
-			a.Worker = foreman
-		}
-		w, ok := workers[a.Worker]
-		if !ok {
-			return fmt.Errorf("%s: unknown worker %q", path, a.Worker)
-		}
-		spec, err := a.resolve(slug, body, m, w)
+		spec, err := a.resolve(slug, body, m)
 		if err != nil {
-			return fmt.Errorf("%s: %w", path, err)
+			return nil, fmt.Errorf("%s: %w", path, err)
 		}
 		f.Automations[slug] = spec
-		return nil
-	})
-	if err != nil {
-		return nil, err
 	}
 	if err := checkReferences(f); err != nil {
 		return nil, err
@@ -220,13 +167,10 @@ func Load(dir string) (*Factory, error) {
 	return f, nil
 }
 
-func (a automation) resolve(slug, body string, m manifest, w worker) (githubapi.Spec, error) {
+func (a automation) resolve(slug, body string, m manifest) (githubapi.Spec, error) {
 	spec := githubapi.Spec{Name: slug, Prompt: body, Enabled: true, ActorWrite: true, Tools: []string{}}
-	if strings.TrimSpace(w.body) != "" {
-		spec.Prompt = strings.TrimRight(w.body, "\n") + "\n\n" + body
-	}
-	if strings.TrimSpace(spec.Prompt) == "" || utf8.RuneCountInString(spec.Prompt) > 10000 {
-		return spec, fmt.Errorf("combined prompt must be nonblank and at most 10000 characters")
+	if strings.TrimSpace(body) == "" || utf8.RuneCountInString(body) > 10000 {
+		return spec, fmt.Errorf("automation prompt must be nonblank and at most 10000 characters")
 	}
 	if a.Name != "" {
 		spec.Name = a.Name
@@ -238,7 +182,7 @@ func (a automation) resolve(slug, body string, m manifest, w worker) (githubapi.
 	if m.Copilot.Actor != nil {
 		spec.ActorWrite = *m.Copilot.Actor
 	}
-	for _, l := range []layer{m.Defaults.layer, w.layer, a.layer} {
+	for _, l := range []layer{m.Defaults.layer, a.layer} {
 		if l.Model != "" {
 			spec.Model = l.Model
 		}

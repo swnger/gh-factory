@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/cli/go-gh/v2/pkg/api"
 	"github.com/swnger/gh-factory/internal/githubapi"
 	"github.com/swnger/gh-factory/internal/lockfile"
 	"github.com/swnger/gh-factory/internal/ofs"
@@ -22,6 +24,8 @@ type server struct {
 	group      githubapi.Group
 	writes     []string
 	failCreate bool
+	groupErr   error
+	groupKeys  []string
 }
 
 func (s *server) ListIDs(context.Context, string) ([]string, error) {
@@ -66,6 +70,10 @@ func (s *server) Group(_ context.Context, id string) (githubapi.Group, error) {
 	return s.group, nil
 }
 func (s *server) CreateGroup(_ context.Context, spec githubapi.GroupSpec, key string) (githubapi.Group, error) {
+	s.groupKeys = append(s.groupKeys, key)
+	if s.groupErr != nil {
+		return githubapi.Group{}, s.groupErr
+	}
 	if key == "" || s.group.ID != "" {
 		return githubapi.Group{}, errors.New("invalid or duplicate group create")
 	}
@@ -103,6 +111,80 @@ func (s *server) Membership(_ context.Context, id, tag, version string, attach b
 	a.MembershipVersion += "+"
 	s.autos[id] = a
 	return a.MembershipVersion, nil
+}
+
+func TestRejectedGroupCreateCanBeReplanned(t *testing.T) {
+	tests := []struct {
+		name       string
+		status     int
+		replay     bool
+		deleted    bool
+		retainsKey bool
+	}{
+		{name: "unprocessable request", status: 422},
+		{name: "rate limited", status: 429, retainsKey: true},
+		{name: "request timed out", status: 408, retainsKey: true},
+		{name: "server error", status: 500, retainsKey: true},
+		{name: "other conflict", status: 409},
+		{name: "confirmed deleted tag on first attempt", status: 409, deleted: true},
+		{name: "confirmed deleted tag on replay", replay: true, status: 409, deleted: true},
+		{name: "unrelated conflict on replay", replay: true, status: 409, retainsKey: true},
+		{name: "expired credentials on replay", replay: true, status: 401, retainsKey: true},
+		{name: "authorization lost on replay", replay: true, status: 403, retainsKey: true},
+		{name: "not visible on replay", replay: true, status: 404, retainsKey: true},
+		{name: "invalid edit on replay", replay: true, status: 422, retainsKey: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			repo := githubapi.Repo{Owner: "o", Name: "r"}
+			f := &ofs.Factory{Repo: repo, Type: "personal", Group: &githubapi.GroupSpec{Name: "new"}, Automations: map[string]githubapi.Spec{}}
+			l := lockfile.New(repo.String())
+			s := &server{groupErr: &api.HTTPError{StatusCode: tt.status}}
+			if tt.replay {
+				l.GroupKey = "earlier-unknown-outcome"
+				if err := l.Save(dir); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tt.deleted {
+				s.groupErr = errors.Join(githubapi.ErrGroupDeleted, s.groupErr)
+			}
+			p, err := Build(t.Context(), s, f, l)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = p.Apply(t.Context(), dir)
+			if !errors.Is(err, s.groupErr) || (tt.deleted && !strings.Contains(err.Error(), "retry apply")) {
+				t.Fatalf("unexpected group create error: %v", err)
+			}
+			got, readErr := lockfile.Read(dir, repo.String())
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if (got.GroupKey != "") != tt.retainsKey {
+				t.Fatalf("key after error: %q, want retained=%t", got.GroupKey, tt.retainsKey)
+			}
+			if len(s.groupKeys) != 1 || s.groupKeys[0] == "" || (tt.replay && s.groupKeys[0] != "earlier-unknown-outcome") {
+				t.Fatalf("unexpected initial create keys: %v", s.groupKeys)
+			}
+			_, err = Build(t.Context(), s, &ofs.Factory{Repo: repo}, got)
+			if (err != nil) != tt.retainsKey {
+				t.Fatalf("group removal with pending key %q: %v", got.GroupKey, err)
+			}
+			s.groupErr = nil
+			retry, err := Build(t.Context(), s, f, got)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := retry.Apply(t.Context(), dir); err != nil {
+				t.Fatal(err)
+			}
+			if len(s.groupKeys) != 2 || (s.groupKeys[0] == s.groupKeys[1]) != tt.retainsKey {
+				t.Fatalf("unexpected retry keys: %v", s.groupKeys)
+			}
+		})
+	}
 }
 
 func TestChainGroupAndPullConverge(t *testing.T) {
@@ -162,6 +244,9 @@ func TestChainGroupAndPullConverge(t *testing.T) {
 	if err := Pull(ctx, s, repo, PullOptions{}, pulled); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := os.Stat(filepath.Join(pulled, "workers")); !os.IsNotExist(err) {
+		t.Fatalf("pull should not create workers: stat returned %v", err)
+	}
 	f, err = ofs.Load(pulled)
 	if err != nil {
 		t.Fatal(err)
@@ -188,10 +273,46 @@ func TestAmbiguousCreateIsNotRetried(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if err := p.Apply(t.Context(), dir); err == nil {
 		t.Fatal("expected create error")
 	}
 	if _, err := lockfile.Read(dir, repo.String()); err == nil || !strings.Contains(err.Error(), "unconfirmed") {
 		t.Fatalf("expected recovery instruction, got %v", err)
+	}
+}
+
+func TestScheduleDefaultsDoNotCreateDrift(t *testing.T) {
+	tests := []struct {
+		name        string
+		cadence     []any
+		values      githubapi.Options
+		changedKey  string
+		changedTime int
+	}{
+		{name: "daily", cadence: []any{"daily"}, values: githubapi.Options{"hour_utc": 0, "minute_utc": 0}, changedKey: "minute_utc", changedTime: 15},
+		{name: "weekly", cadence: []any{"weekly"}, values: githubapi.Options{"hour_utc": 0, "minute_utc": 0, "day_of_week": 1}, changedKey: "day_of_week", changedTime: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			want := githubapi.Spec{Triggers: githubapi.Triggers{"interval": {"cadence": tt.cadence}}}
+			remoteOptions := maps.Clone(tt.values)
+			remoteOptions["cadence"] = slices.Clone(tt.cadence)
+			remote := want
+			remote.Triggers = githubapi.Triggers{"interval": remoteOptions}
+			if !equal(want, remote) {
+				t.Fatalf("default schedule anchors caused drift: local=%#v remote=%#v", want, remote)
+			}
+			remoteOptions[tt.changedKey] = tt.changedTime
+			if equal(want, remote) {
+				t.Fatalf("non-default %s was ignored", tt.changedKey)
+			}
+		})
+	}
+	local := githubapi.Spec{Triggers: githubapi.Triggers{"interval": {"cadence": []any{"daily"}, "hour_utc": 3, "minute_utc": 15}}}
+	live := local
+	live.Triggers = githubapi.Triggers{"interval": {"cadence": []any{"daily"}, "hour_utc": 3, "minute_utc": 15, "write_scope": "repository"}}
+	if !equal(local, live) {
+		t.Fatal("schedule write_scope has no effect and should not produce drift")
 	}
 }

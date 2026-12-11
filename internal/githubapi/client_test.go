@@ -18,15 +18,70 @@ func (fn transport) RoundTrip(req *http.Request) (*http.Response, error) { retur
 
 func testClient(t *testing.T, handle func(*http.Request) string) *Client {
 	t.Helper()
-	rest, err := api.NewRESTClient(api.ClientOptions{
+	return testClientWithStatus(t, http.StatusOK, handle)
+}
+
+func testClientWithStatus(t *testing.T, status int, handle func(*http.Request) string) *Client {
+	t.Helper()
+	client, err := api.NewHTTPClient(api.ClientOptions{
 		Host: "github.com", AuthToken: "test", Transport: transport(func(req *http.Request) (*http.Response, error) {
-			return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(handle(req))), Request: req}, nil
+			return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(handle(req))), Request: req}, nil
 		}),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Client{rest: rest, base: "agents/repos/test/repo/"}
+	return &Client{http: client, repo: Repo{Owner: "test", Name: "repo"}}
+}
+
+func TestCatalogChecksRepositoryToolPolicy(t *testing.T) {
+	c := testClient(t, func(req *http.Request) string {
+		switch req.URL.Path {
+		case "/repos/test/repo/copilot/cloud-agent/configuration":
+			return `{"is_automations_enabled":true,"require_write_access_for_automation_triggers":true}`
+		case "/agents/repos/test/repo/automations/available-triggers":
+			return `[{"id":"issue_opened"}]`
+		case "/agents/repos/test/repo/automations/available-tools":
+			return `{"tool_groups":[{"id":"issues","tools":[{"id":"github/issue_read"}]}],"mcp_servers":[{"name":"sentry","tools":[],"supports_wildcard":true},{"name":"linear","tools":[{"id":"linear/list_issues"}],"supports_wildcard":false}]}`
+		default:
+			t.Fatalf("unexpected request %s", req.URL)
+			return ""
+		}
+	})
+	catalog, err := c.Catalog(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	valid := Spec{
+		ActorWrite: true,
+		Triggers:   Triggers{"issue_opened": {}},
+		Tools:      []string{"github/issue_read", "sentry/not_discovered", "sentry/*", "linear/list_issues"},
+	}
+	if err := catalog.Check(valid); err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range []string{"github/not_a_real_tool", "missing/list_issues", "sentry/", "sentry/a/b", "linear/not_allowlisted", "linear/*"} {
+		valid.Tools = []string{tool}
+		if err := catalog.Check(valid); err == nil {
+			t.Errorf("expected %q to be rejected", tool)
+		}
+	}
+	valid.Tools = nil
+	valid.ActorWrite = false
+	if err := catalog.Check(valid); err == nil {
+		t.Fatal("expected the live actor write policy to be enforced")
+	}
+}
+
+func TestPolicyAccessErrorNamesPermission(t *testing.T) {
+	for _, status := range []int{http.StatusForbidden, http.StatusNotFound} {
+		c := testClientWithStatus(t, status, func(*http.Request) string { return `{"message":"not accessible"}` })
+		_, err := c.Catalog(t.Context())
+		var httpErr *api.HTTPError
+		if !errors.As(err, &httpErr) || httpErr.StatusCode != status || !strings.Contains(err.Error(), "Copilot agent settings") {
+			t.Fatalf("expected permission guidance and original HTTP %d: %v", status, err)
+		}
+	}
 }
 
 func TestPaginatedGroupListing(t *testing.T) {
@@ -82,16 +137,29 @@ func TestVersionedMembership(t *testing.T) {
 }
 
 func TestHTTPFailureRemainsDiscoverable(t *testing.T) {
-	rest, err := api.NewRESTClient(api.ClientOptions{Host: "github.com", AuthToken: "test", Transport: transport(func(req *http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: 422, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"message":"unsupported trigger"}`)), Request: req}, nil
-	})})
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := Client{rest: rest, base: "agents/repos/test/repo/"}
-	_, err = c.CreateAutomation(t.Context(), Create{})
+	c := testClientWithStatus(t, 422, func(*http.Request) string { return `{"message":"unsupported trigger"}` })
+	_, err := c.CreateAutomation(t.Context(), Create{})
 	var httpErr *api.HTTPError
 	if !errors.As(err, &httpErr) || httpErr.StatusCode != 422 {
 		t.Fatalf("expected definite rejection for create recovery, got %v", err)
+	}
+}
+
+func TestGroupConflictUsesTopLevelCode(t *testing.T) {
+	for _, tc := range []struct {
+		body    string
+		deleted bool
+	}{
+		{`{"message":"tag is gone","code":"automation_tag_deleted"}`, true},
+		{`{"message":"conflicting state","code":"other_conflict"}`, false},
+		{`{"message":"automation_tag_deleted"}`, false},
+		{`{"message":"conflict","errors":[{"code":"automation_tag_deleted"}]}`, false},
+	} {
+		c := testClientWithStatus(t, http.StatusConflict, func(*http.Request) string { return tc.body })
+		_, err := c.CreateGroup(t.Context(), GroupSpec{Name: "group"}, "saved-key")
+		var httpErr *api.HTTPError
+		if !errors.As(err, &httpErr) || httpErr.StatusCode != http.StatusConflict || errors.Is(err, ErrGroupDeleted) != tc.deleted {
+			t.Fatalf("conflict %s: %v", tc.body, err)
+		}
 	}
 }

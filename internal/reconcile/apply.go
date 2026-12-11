@@ -47,7 +47,8 @@ func (p *Plan) Apply(ctx context.Context, dir string) error {
 func (p *Plan) ensureGroup(ctx context.Context, dir string) error {
 	f, l := p.factory, p.lock
 	if l.Group == "" {
-		if l.GroupKey == "" {
+		fresh := l.GroupKey == ""
+		if fresh {
 			l.GroupKey = rand.Text()
 			if err := l.Save(dir); err != nil {
 				return err
@@ -55,6 +56,21 @@ func (p *Plan) ensureGroup(ctx context.Context, dir string) error {
 		}
 		g, err := p.client.CreateGroup(ctx, *f.Group, l.GroupKey)
 		if err != nil {
+			var httpErr *api.HTTPError
+			permanent := errors.As(err, &httpErr) &&
+				httpErr.StatusCode >= 400 && httpErr.StatusCode < 500 &&
+				httpErr.StatusCode != 408 && httpErr.StatusCode != 429
+			deleted := errors.Is(err, githubapi.ErrGroupDeleted)
+			// A rejected replay says nothing about whether an earlier create succeeded.
+			if deleted || (fresh && permanent) {
+				l.GroupKey = ""
+				if saveErr := l.Save(dir); saveErr != nil {
+					return errors.Join(err, fmt.Errorf("clearing rejected group create key: %w", saveErr))
+				}
+			}
+			if deleted {
+				return fmt.Errorf("retry apply to create a new group: %w", err)
+			}
 			return err
 		}
 		p.group, l.Group, l.GroupKey = g, g.ID, ""

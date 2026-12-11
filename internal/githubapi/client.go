@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 
 	"github.com/cli/go-gh/v2/pkg/api"
@@ -13,22 +15,28 @@ import (
 
 const Version = "2026-03-10"
 
+var ErrGroupDeleted = errors.New("the group previously created with this key was deleted")
+
 type Client struct {
-	rest *api.RESTClient
-	base string
+	http *http.Client
+	repo Repo
 }
 
 func New(repo Repo) (*Client, error) {
-	rest, err := api.NewRESTClient(api.ClientOptions{
+	client, err := api.NewHTTPClient(api.ClientOptions{
 		Host: "github.com", Headers: map[string]string{"X-GitHub-Api-Version": Version},
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &Client{rest, "agents/repos/" + repo.String() + "/"}, nil
+	return &Client{http: client, repo: repo}, nil
 }
 
 func (c *Client) request(ctx context.Context, method, path string, input, result any) error {
+	return c.do(ctx, method, "agents/repos/"+c.repo.String()+"/"+path, input, result)
+}
+
+func (c *Client) do(ctx context.Context, method, endpoint string, input, result any) error {
 	var body io.Reader
 	if input != nil {
 		b, err := json.Marshal(input)
@@ -37,10 +45,40 @@ func (c *Client) request(ctx context.Context, method, path string, input, result
 		}
 		body = bytes.NewReader(b)
 	}
-	if err := c.rest.DoWithContext(ctx, method, c.base+path, body, result); err != nil {
-		return fmt.Errorf("%s %s: %w", method, path, err)
+	req, err := http.NewRequestWithContext(ctx, method, "https://api.github.com/"+endpoint, body)
+	if err != nil {
+		return err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("%s %s: %w", method, endpoint, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("%s %s: %w", method, endpoint, responseError(resp))
+	}
+	if result != nil && resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusResetContent {
+		if err := json.NewDecoder(resp.Body).Decode(result); err != nil {
+			return fmt.Errorf("%s %s: %w", method, endpoint, err)
+		}
 	}
 	return nil
+}
+
+func responseError(resp *http.Response) error {
+	if resp.StatusCode != http.StatusConflict {
+		return api.HandleHTTPError(resp)
+	}
+	// go-gh preserves the HTTP status and validation errors but not the top-level conflict code.
+	var body bytes.Buffer
+	copy := *resp
+	copy.Body = io.NopCloser(io.TeeReader(resp.Body, &body))
+	err := api.HandleHTTPError(&copy)
+	var conflict struct{ Code string }
+	if json.Unmarshal(body.Bytes(), &conflict) == nil && conflict.Code == "automation_tag_deleted" {
+		return fmt.Errorf("%w: %w", ErrGroupDeleted, err)
+	}
+	return err
 }
 
 func (c *Client) Automation(ctx context.Context, id string, membership bool) (Automation, error) {

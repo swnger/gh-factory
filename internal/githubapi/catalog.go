@@ -2,26 +2,38 @@ package githubapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/cli/go-gh/v2/pkg/api"
 )
 
 type Catalog struct {
 	Policy struct {
-		Enabled       bool `json:"automations_enabled"`
-		Manage        bool `json:"can_manage_automations"`
-		ReadActors    bool `json:"allow_read_access_triggers"`
-		TriggerScoped bool `json:"require_trigger_scoped_writes"`
+		Enabled           bool `json:"is_automations_enabled"`
+		RequireActorWrite bool `json:"require_write_access_for_automation_triggers"`
 	}
-	Tools, Events map[string]bool
+	Tools, WildcardServers, Events map[string]bool
 }
 
 func (c *Client) Catalog(ctx context.Context) (*Catalog, error) {
-	catalog := &Catalog{Tools: map[string]bool{}, Events: map[string]bool{}}
-	if err := c.request(ctx, "GET", "automations/configuration", nil, &catalog.Policy); err != nil {
+	catalog := &Catalog{
+		Tools:           map[string]bool{},
+		WildcardServers: map[string]bool{},
+		Events:          map[string]bool{},
+	}
+	policyPath := "repos/" + c.repo.String() + "/copilot/cloud-agent/configuration"
+	if err := c.do(ctx, "GET", policyPath, nil, &catalog.Policy); err != nil {
+		var httpErr *api.HTTPError
+		if errors.As(err, &httpErr) && (httpErr.StatusCode == http.StatusForbidden || httpErr.StatusCode == http.StatusNotFound) {
+			return nil, fmt.Errorf("cannot read repository automation policy; check repository access and the token's 'Copilot agent settings' read permission: %w", err)
+		}
 		return nil, err
 	}
-	if !catalog.Policy.Enabled || !catalog.Policy.Manage {
-		return nil, fmt.Errorf("automations are disabled or you cannot manage them")
+	if !catalog.Policy.Enabled {
+		return nil, fmt.Errorf("Copilot automations are disabled for this repository")
 	}
 	var events []struct{ ID string }
 	if err := c.request(ctx, "GET", "automations/available-triggers", nil, &events); err != nil {
@@ -31,9 +43,11 @@ func (c *Client) Catalog(ctx context.Context) (*Catalog, error) {
 		catalog.Events[e.ID] = true
 	}
 	type group struct {
-		Name     string
-		Tools    []struct{ ID string }
-		Wildcard bool `json:"supports_wildcard"`
+		Name     string `json:"name"`
+		Wildcard bool   `json:"supports_wildcard"`
+		Tools    []struct {
+			ID string `json:"id"`
+		} `json:"tools"`
 	}
 	var tools struct {
 		Groups  []group `json:"tool_groups"`
@@ -46,28 +60,31 @@ func (c *Client) Catalog(ctx context.Context) (*Catalog, error) {
 		for _, t := range g.Tools {
 			catalog.Tools[t.ID] = true
 		}
+	}
+	for _, g := range tools.Servers {
 		if g.Wildcard {
-			catalog.Tools[g.Name+"/*"] = true
+			catalog.WildcardServers[g.Name] = true
 		}
 	}
 	return catalog, nil
 }
 
 func (c *Catalog) Check(a Spec) error {
-	if !c.Policy.ReadActors && !a.ActorWrite {
+	if c.Policy.RequireActorWrite && !a.ActorWrite {
 		return fmt.Errorf("repository policy requires require_actor_write_permission: true")
 	}
-	for event, o := range a.Triggers {
+	for event := range a.Triggers {
 		if !c.Events[event] {
 			return fmt.Errorf("trigger %q is unavailable", event)
 		}
-		if event != "interval" && c.Policy.TriggerScoped && o["write_scope"] == "repository" {
-			return fmt.Errorf("repository policy requires trigger-scoped writes")
-		}
 	}
 	for _, t := range a.Tools {
-		if !c.Tools[t] {
-			return fmt.Errorf("tool %q is unavailable", t)
+		if c.Tools[t] {
+			continue
+		}
+		server, tool, ok := strings.Cut(t, "/")
+		if !ok || tool == "" || strings.Contains(tool, "/") || !c.WildcardServers[server] {
+			return fmt.Errorf("tool %q is not in the repository's tool catalog or MCP allowlist", t)
 		}
 	}
 	return nil

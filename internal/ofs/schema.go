@@ -31,7 +31,7 @@ var compile = sync.OnceValues(func() (map[string]*jsonschema.Schema, error) {
 		}
 	}
 	out := make(map[string]*jsonschema.Schema)
-	for _, name := range []string{"factory", "worker", "automation", "triggers"} {
+	for _, name := range []string{"factory", "automation", "triggers"} {
 		path := "schema.json#/$defs/" + name
 		if name == "triggers" {
 			path = "triggers.json"

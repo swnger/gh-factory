@@ -39,7 +39,10 @@ func Build(ctx context.Context, api remote, f *ofs.Factory, l *lockfile.Lock) (*
 			return nil, fmt.Errorf("locked automation %q is missing locally; refusing to prune it", slug)
 		}
 	}
-	if f.Group == nil && (l.Group != "" || l.GroupKey != "") {
+	if f.Group == nil && l.GroupKey != "" {
+		return nil, fmt.Errorf("group creation is unconfirmed; restore the group configuration and retry apply with the saved group_create_key")
+	}
+	if f.Group == nil && l.Group != "" {
 		return nil, fmt.Errorf("locked group removed locally; refusing to delete it")
 	}
 	if f.Group != nil {
@@ -141,6 +144,22 @@ func normalize(s githubapi.Spec) githubapi.Spec {
 				sorted := slices.Clone(vs)
 				slices.SortFunc(sorted, func(a, b any) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
 				cp[k] = sorted
+			}
+		}
+		if event == "interval" {
+			delete(cp, "write_scope")
+			cadence, _ := cp["cadence"].([]any)
+			weekly := slices.Contains(cadence, "weekly")
+			if weekly || slices.Contains(cadence, "daily") {
+				if cp["hour_utc"] == float64(0) {
+					delete(cp, "hour_utc")
+				}
+				if cp["minute_utc"] == float64(0) {
+					delete(cp, "minute_utc")
+				}
+			}
+			if weekly && cp["day_of_week"] == float64(1) {
+				delete(cp, "day_of_week")
 			}
 		}
 		triggers[event] = cp
