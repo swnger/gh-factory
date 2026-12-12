@@ -75,9 +75,12 @@ A stage target selects its worker through `blueprint.stages`. Do not add
 Put shared procedures in `skills/<name>/SKILL.md`. Supply a matching
 `name`, a `description` and instructions. A worker skill in
 `workers/<worker>/skills/` takes precedence over a shared skill with
-the same name. Keep the instructions self-contained. The compiler includes
-the applicable skill text in each prompt. Use inline stage instructions
-or a relative file such as `prompt: {file: stages/review.md}`.
+the same name. Put each heading and all instructions in the skill body.
+The compiler checks the name and description. It copies only the body
+into the worker prompt and the generated Foreman skill.
+
+Use inline stage instructions or a relative file such as
+`prompt: {file: stages/review.md}`.
 The final run prompt must contain 1 to 10,000 characters.
 
 ## Connect events to stages

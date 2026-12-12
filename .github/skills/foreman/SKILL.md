@@ -42,7 +42,7 @@ Only a human can approve, accept or merge the change.
 Compare both independent reports and required CI for the latest SHA.
 Ask the maintainer to clear each authorization label after the run.
 
-Skill evidence (skills/evidence/SKILL.md)
-Use this procedure to report factory results and access limitations.
+## Provide evidence
+
 Link the evidence for each result. Identify the next owner.
 Report missing evidence as unknown. Do not infer completion from an event.

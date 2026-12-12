@@ -192,7 +192,7 @@ func skills(root, base string, shared map[string]string) (map[string]string, err
 		if header.Name != name || strings.TrimSpace(header.Description) == "" || strings.TrimSpace(body) == "" {
 			return nil, fmt.Errorf("%s: supply a matching name, description and instructions", path)
 		}
-		result[name] = fmt.Sprintf("Skill %s (%s/%s/SKILL.md)\n%s\n%s", name, filepath.ToSlash(base), name, header.Description, body)
+		result[name] = body
 	}
 	return result, nil
 }
