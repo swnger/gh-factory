@@ -2,8 +2,8 @@
 
 Read the current PR. Require an open PR by the Copilot coding agent.
 The head and base must belong to the same repository. Require a non-default
-head branch that starts with copilot/task-. Record the exact PR URL, branch
-and full head SHA. Stop on a stale event.
+head branch that starts with copilot/task-. Record the exact PR URL, branch,
+full base SHA and full head SHA. Stop on a stale event.
 
 Search issues in this repository with github/search_issues. Use is:issue
 and in:comments with "Factory implementation" and the exact PR URL.
@@ -30,3 +30,4 @@ with the verified issue. Neither can authorize work.
 Stop without writing if evidence is missing, conflicting or stale, or
 if more than one handoff matches. Report the reason in the run summary.
 Before each write, check the handoff, approval and current PR head again.
+If the base SHA changed, stop and report the change in the run summary.

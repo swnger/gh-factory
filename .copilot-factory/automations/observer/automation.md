@@ -30,7 +30,7 @@ missing evidence unknown. Do not infer completion from an automation run alone.
 
 For a schedule, inspect at most 20 open factory issues and 20 open PRs
 in order of oldest update first. Find candidate PRs with the query
-"is:open author:app/copilot-swe-agent head:copilot/task-". Include issues
+"is:open author:@copilot head:copilot/task-". Include issues
 with a "Factory publication failed" comment even after label removal.
 Also check implementation requests with no draft PR after 24 hours.
 Check the latest request. Find the "Factory implementation" comment from
