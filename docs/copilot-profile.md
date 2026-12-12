@@ -1,0 +1,173 @@
+# GitHub Copilot execution profile for OFS
+
+## Define a factory
+
+Use one GitHub.com repository. Put the repository and execution defaults in
+`factory.yaml`. This example defines one worker target without a Blueprint.
+
+```yaml
+schemaVersion: "0.1"
+name: Issue intake
+repositories:
+  - owner: acme
+    name: payments
+workerDefaults:
+  harness:
+    type: github-copilot
+    model: ""
+    reasoningLevel: high
+```
+
+Create `workers/lead/worker.md`. Exactly one worker must have the Foreman role.
+
+```markdown
+---
+workerRole: foreman
+---
+Search for existing work. For a new issue, prepare a draft for a writer.
+Report the issue link and next owner. Do not approve or merge.
+```
+
+Create `automations/intake/automation.md`. The directory name is the local
+slug. Without an explicit target, the automation uses the Foreman.
+
+```markdown
+---
+displayName: Issue intake
+worker: lead
+triggers:
+  - provider: github
+    event: issue_opened
+    filter:
+      query: "is:open"
+    x-copilot:
+      allow_copilot_triggers: false
+x-copilot:
+  tools: [github/issue_read]
+---
+Summarize the new issue in the run summary. Make no changes.
+```
+
+Use UTF-8 and one YAML mapping per file or frontmatter block. Give each
+key once. Use regular files inside the factory. Do not use symbolic links.
+
+## Set execution defaults
+
+Use `workerDefaults.model` for a model ID or `workerDefaults.harness` for
+an explicit harness. Do not use both. Settings apply in this order.
+
+1. Start with `workerDefaults`.
+2. Apply the settings from `workers/<name>/worker.md`.
+3. For a worker target, apply the settings from `automation.md`.
+
+Omit a setting to inherit it. A null model or harness type also inherits.
+An empty harness model lets GitHub select a model. An empty or null
+`harness.reasoningLevel` clears inherited effort. The adapter sends the
+result as `reasoning_effort`. Null `harness.auth` clears inherited credentials.
+A list or map replaces the inherited value. Use `[]` or `{}` to clear it.
+An automation adds its required repositories to the worker requirements.
+Each reference must identify the declared repository.
+
+A stage target selects its worker through `blueprint.stages`. Do not add
+`worker`, `model`, `harness`, `runner`, `secrets`, `mcpServers` or
+`requiredRepos` to a stage automation.
+
+Put shared procedures in `skills/<name>/SKILL.md`. Supply a matching
+`name`, a `description` and instructions. A worker skill in
+`workers/<worker>/skills/` takes precedence over a shared skill with
+the same name. Keep the instructions self-contained. The compiler includes
+the applicable skill text in each prompt. Use inline stage instructions
+or a relative file such as `prompt: {file: stages/review.md}`.
+The final run prompt must contain 1 to 10,000 characters.
+
+## Connect events to stages
+
+See the [complete Blueprint](../.copilot-factory/factory.yaml).
+Use the Foreman for `blueprint.worker`. Assign each leaf stage to a
+separate session. Give each stage an automation target, inputs, a procedure,
+outputs and an exit. A revision loop needs a path to `end`.
+Use `start.to` for intake. A stage can also have direct entry.
+
+Use a single destination or an ordered list of `stage` and `when` pairs.
+The worker checks the conditions in order. Only the first match applies.
+If evidence is missing or no condition matches, stop and ask for clarification.
+The compiler cannot prove that the prose covers every case.
+
+A session can request another stage on the same item. Give the destination
+one matching label trigger. Use one label and compatible query filters.
+Permit Copilot events explicitly. The source needs `github/update_issue_labels`.
+The compiler never grants a tool or increases write scope.
+The generated instruction and the trigger use the same label.
+
+For approval, put a named gate on the stage that publishes the proposal.
+Give the question and expected answer. Refer to a conditional gate by name
+in the condition for the next stage. Use one destination label event that
+requires write access and excludes Copilot. A maintainer records the decision
+with a link to the current proposal and adds the label. The next session
+checks the actor, answer and current inputs again. Manual entry cannot
+replace that event. A rejected or stale decision stops publication.
+
+For example, this valid OFS gate list requires two ordered pauses.
+
+```yaml
+gates:
+  design: {prompt: "Approve the design?", outputs: APPROVED}
+  release: {prompt: "Approve the release?", outputs: APPROVED}
+```
+
+The profile rejects this list. One label event cannot prove both responses.
+Use separate stages with separate human events. The profile also rejects
+nested execution, inline Foreman sessions and unsupported runtime settings.
+These include runners, active secrets, harness credentials, network policies,
+MCP server definitions, webhooks, scorers and benchmarks.
+
+Do not use a transition list for parallel work. Give each independent
+check its own PR events and exit. A human must compare both reports and
+required CI for the same SHA. GitHub cannot guarantee an automatic join,
+a suspended worker, a parent session or an atomic handoff. Keep required
+reviews and branch protection in GitHub. A prompt cannot enforce human identity.
+
+## Configure GitHub
+
+Use `triggers[].provider`, `event` and `filter` for event selection.
+All filter predicates must match. Put search queries, labels, paths,
+comment filters and local upstream slugs in the filter. A failure trigger
+accepts one to three upstream slugs in `automation_ids`. Dependencies on
+automation IDs cannot form a cycle. Apply creates upstream automations first.
+
+Use `provider: schedule`, `event: cron_fired` and `schedule.cron` for UTC.
+The adapter supports hourly runs on the hour and daily or weekly runs at
+quarter-hour intervals. Use `provider: github` and `event: manual` alone
+for a manual automation.
+
+Use only the following GitHub settings under `x-copilot`.
+
+| Setting | Location and effect |
+|---|---|
+| `type` | Select personal or shared ownership in the manifest. The default is personal. |
+| `group` | Give the optional group name and description in the manifest. |
+| `tools` | Set the allowed tools on worker defaults, a worker or an automation. The default list is empty. |
+| `continuous_history` | Set history on the same levels as tools. The default is false. |
+| `require_actor_write_permission` | Set the actor restriction on the manifest or any execution level. The default is true. |
+| `write_scope` | Set the write scope at those levels or on a trigger. The default is trigger scope. |
+| `allow_copilot_triggers` | Set this on a trigger. The default is false. |
+
+Scheduled runs ignore trigger scope and actor restrictions.
+Limit observer tools to read operations. Never store credentials in source files.
+
+## Update the offline schemas
+
+The [OFS source](https://github.com/warpdotdev/open-factory-spec/tree/a2e08ab586c0c962b19a74cec89781c8bd6f88fa)
+uses revision `a2e08ab586c0c962b19a74cec89781c8bd6f88fa`.
+See [NOTICE](../internal/ofs/NOTICE) and [the license](../internal/ofs/schemas/LICENSE).
+
+1. Check out the selected upstream revision. Compare `SPEC.md` with the previous revision.
+2. Replace the JSON files in `internal/ofs/schemas/` with the upstream
+   `schemas/*.json` files. Copy the upstream `LICENSE` into that directory.
+3. Update the revision here and in `internal/ofs/NOTICE`. Review the changes
+   to inheritance, references and execution rules. Keep adapter checks separate.
+4. To update the GitHub trigger snapshot, run `python3 script/update_trigger_schema.py`.
+   This step needs network access. Review the diff against the
+   [GitHub REST contract](https://docs.github.com/en/rest/agent-automations/agent-automations).
+5. Run the [offline checks](../README.md#develop-and-test). Review a fresh
+   Foreman preview before you update the repository skill.

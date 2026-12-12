@@ -2,11 +2,15 @@ package main
 
 import (
 	"context"
+	"embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 
 	"github.com/cli/go-gh/v2/pkg/repository"
 	"github.com/spf13/cobra"
@@ -16,20 +20,56 @@ import (
 	"github.com/swnger/gh-factory/internal/reconcile"
 )
 
+//go:embed .copilot-factory/factory.yaml .copilot-factory/README.md .copilot-factory/workers/*/worker.md .copilot-factory/automations/*/automation.md .copilot-factory/stages/*.md .copilot-factory/skills/*/SKILL.md
+var reference embed.FS
+
+func initFactory(dir string, repo githubapi.Repo) (*ofs.Factory, error) {
+	source, err := fs.Sub(reference, ".copilot-factory")
+	if err != nil {
+		return nil, err
+	}
+	return ofs.Init(dir, repo, source)
+}
+
 const groupsUsage = "Enable the experimental group API (off by default; without it, group configuration is kept but not applied)"
 
 func target(value string) (githubapi.Repo, error) {
 	if value != "" {
 		return githubapi.ParseRepo(value)
 	}
-	r, err := repository.Current()
+	// repository.Current filters out hosts without gh credentials. Parse local
+	// Git remotes directly so init works before the first login.
+	data, err := exec.Command("git", "remote", "-v").Output()
 	if err != nil {
-		return githubapi.Repo{}, fmt.Errorf("cannot infer repository; use --repo OWNER/REPO: %w", err)
+		return githubapi.Repo{}, fmt.Errorf("cannot infer repository. Use -R OWNER/REPO: %w", err)
 	}
-	if r.Host != "github.com" {
-		return githubapi.Repo{}, fmt.Errorf("only github.com repositories are supported")
+	var candidate githubapi.Repo
+	ambiguous := false
+	for _, line := range strings.Split(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 3 || fields[2] != "(fetch)" {
+			continue
+		}
+		remote, err := repository.ParseWithHost(fields[1], "")
+		if err != nil || !strings.EqualFold(remote.Host, "github.com") {
+			continue
+		}
+		repo, err := githubapi.ParseRepo(remote.Owner + "/" + remote.Name)
+		if err != nil {
+			continue
+		}
+		if fields[0] == "origin" {
+			return repo, nil
+		}
+		if candidate.Name != "" && candidate != repo {
+			ambiguous = true
+		}
+		candidate = repo
 	}
-	return githubapi.ParseRepo(r.Owner + "/" + r.Name)
+	if candidate.Name == "" || ambiguous {
+		return githubapi.Repo{}, fmt.Errorf("cannot infer one GitHub repository. Use -R OWNER/REPO")
+	}
+	return candidate, nil
 }
 
 func directory(args []string) string {
@@ -50,16 +90,23 @@ func command() *cobra.Command {
 	var pull reconcile.PullOptions
 	var live, groups bool
 	var confirmDelete bool
-	initCmd := &cobra.Command{Use: "init [dir]", Short: "Scaffold a manual-only factory in a new directory", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	initCmd := &cobra.Command{Use: "init [dir]", Short: "Create the editable OFS issue-to-PR factory offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		repo, err := target(initRepo)
 		if err != nil {
 			return err
 		}
 		dir := directory(args)
-		if err := ofs.Init(dir, repo); err != nil {
+		f, err := initFactory(dir, repo)
+		if err != nil {
 			return err
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "Initialized %s for %s\n", dir, repo)
+		enabled := 0
+		for _, a := range f.Automations {
+			if a.Enabled {
+				enabled++
+			}
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "Initialized %s for %s (%s ownership, %d enabled automations). Applying shared automations can incur charges.\nNext local commands\n  gh factory validate %q\n  gh factory generate foreman %q\n", dir, repo, f.Type, enabled, dir, dir)
 		return nil
 	}}
 	initCmd.Flags().StringVarP(&initRepo, "repo", "R", "", "Target GitHub repository (OWNER/REPO)")
@@ -100,38 +147,35 @@ func command() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		fmt.Fprintf(cmd.OutOrStdout(), "OFS validity — passed\nTarget support — passed for %s (%d automations)\n", f.Repo, len(f.Automations))
+		if groups && !live {
+			return fmt.Errorf("--experimental-groups only applies to --live validation")
+		}
+		if !live {
+			fmt.Fprintln(cmd.OutOrStdout(), "Live availability — unchecked")
+			return nil
+		}
 		l, err := lockfile.Read(dir, f.Repo.String())
 		if err != nil {
 			return err
 		}
-		if groups && !live {
-			return fmt.Errorf("--experimental-groups only applies to --live validation")
+		client, err := githubapi.New(f.Repo)
+		if err != nil {
+			return fmt.Errorf("live availability: %w", err)
 		}
-		if live {
-			client, err := githubapi.New(f.Repo)
-			if err != nil {
-				return err
+		if groups && f.Group != nil {
+			if err := client.CheckGroupAccess(cmd.Context()); err != nil {
+				return fmt.Errorf("live availability: %w", err)
 			}
-			if groups {
-				if f.Group != nil {
-					if err := client.CheckGroupAccess(cmd.Context()); err != nil {
-						return err
-					}
-				}
-			} else if msg := reconcile.GroupsSkipped(f, l); msg != "" {
+		} else if !groups {
+			if msg := reconcile.GroupsSkipped(f, l); msg != "" {
 				fmt.Fprintln(cmd.ErrOrStderr(), "warning:", msg)
 			}
-			catalog, err := client.Catalog(cmd.Context())
-			if err != nil {
-				return err
-			}
-			for _, slug := range f.Slugs() {
-				if err := catalog.Check(f.Automations[slug]); err != nil {
-					return fmt.Errorf("%s: %w", slug, err)
-				}
-			}
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "Valid factory for %s (%d automations)\n", f.Repo, len(f.Automations))
+		if err := checkLive(cmd, client, f, false); err != nil {
+			return err
+		}
+		fmt.Fprintln(cmd.OutOrStdout(), "Live availability — repository policy, triggers and tools passed")
 		return nil
 	}}
 	validate.Flags().BoolVar(&live, "live", false, "Also check GitHub policy and trigger/tool catalogs")
@@ -143,7 +187,24 @@ func command() *cobra.Command {
 		return runDelete(cmd, directory(args[1:]), args[0])
 	}}
 	deleteCmd.Flags().BoolVar(&confirmDelete, "yes", false, "Confirm deletion of the remote automation and its dedicated data")
-	root.AddCommand(initCmd, validate, pullCmd, deleteCmd)
+	generate := &cobra.Command{Use: "generate", Short: "Generate local files from the OFS factory"}
+	var out string
+	var check bool
+	foreman := &cobra.Command{Use: "foreman [dir]", Short: "Generate or check the repository Foreman skill offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		f, err := ofs.Load(directory(args))
+		if err != nil {
+			return err
+		}
+		if err := f.GenerateForeman(out, check); err != nil {
+			return err
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "Foreman skill is current in %s for %s\n", out, f.Repo)
+		return nil
+	}}
+	foreman.Flags().StringVar(&out, "output-dir", filepath.Join(".github", "skills", "foreman"), "Directory for the three skill files")
+	foreman.Flags().BoolVar(&check, "check", false, "Report missing or stale files without writing")
+	generate.AddCommand(foreman)
+	root.AddCommand(initCmd, validate, pullCmd, deleteCmd, generate)
 	for _, action := range []string{"plan", "apply"} {
 		var groups bool
 		c := &cobra.Command{Use: action + " [dir]", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
@@ -158,6 +219,29 @@ func command() *cobra.Command {
 		root.AddCommand(c)
 	}
 	return root
+}
+
+func checkLive(cmd *cobra.Command, client *githubapi.Client, f *ofs.Factory, apply bool) error {
+	catalog, err := client.Catalog(cmd.Context())
+	if catalog != nil {
+		if catalog.Effective.Enabled && !catalog.Effective.Manage {
+			msg := "the current token cannot manage automations"
+			if apply {
+				err = errors.Join(err, errors.New(msg))
+			} else {
+				fmt.Fprintln(cmd.ErrOrStderr(), "warning:", msg)
+			}
+		}
+		for _, slug := range f.Slugs() {
+			if issue := catalog.Check(f.Automations[slug]); issue != nil {
+				err = errors.Join(err, fmt.Errorf("automations/%s/automation.md: %w", slug, issue))
+			}
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("live availability for %s: %w", f.Repo, err)
+	}
+	return nil
 }
 
 func runReconcile(cmd *cobra.Command, dir string, apply, groups bool) (err error) {
@@ -188,6 +272,11 @@ func runReconcile(cmd *cobra.Command, dir string, apply, groups bool) (err error
 		}
 	} else if msg := reconcile.GroupsSkipped(f, l); msg != "" {
 		fmt.Fprintln(cmd.ErrOrStderr(), "warning:", msg)
+	}
+	if apply {
+		if err := checkLive(cmd, api, f, true); err != nil {
+			return err
+		}
 	}
 	plan, err := reconcile.Build(cmd.Context(), api, f, l, reconcile.Options{Groups: groups})
 	if err != nil {

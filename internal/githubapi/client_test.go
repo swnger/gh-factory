@@ -39,6 +39,8 @@ func TestCatalogChecksRepositoryToolPolicy(t *testing.T) {
 		switch req.URL.Path {
 		case "/repos/test/repo/copilot/cloud-agent/configuration":
 			return `{"is_automations_enabled":true,"require_write_access_for_automation_triggers":true}`
+		case "/agents/repos/test/repo/automations/configuration":
+			return `{"automations_enabled":true,"can_manage_automations":true}`
 		case "/agents/repos/test/repo/automations/available-triggers":
 			return `[{"id":"issue_opened"}]`
 		case "/agents/repos/test/repo/automations/available-tools":
@@ -268,5 +270,28 @@ func TestGroupConflictUsesTopLevelCode(t *testing.T) {
 		if !errors.As(err, &httpErr) || httpErr.StatusCode != http.StatusConflict || errors.Is(err, ErrGroupDeleted) != tc.deleted {
 			t.Fatalf("conflict %s: %v", tc.body, err)
 		}
+	}
+}
+
+func TestEffectivePolicyAndCatalogFailures(t *testing.T) {
+	c := testClient(t, func(r *http.Request) string {
+		if r.Method != "GET" {
+			t.Fatal("unexpected write", r)
+		}
+		switch r.URL.Path {
+		case "/repos/test/repo/copilot/cloud-agent/configuration":
+			return `{"is_automations_enabled":true}`
+		case "/agents/repos/test/repo/automations/configuration":
+			return `{"automations_enabled":false,"can_manage_automations":false}`
+		default:
+			return "unreadable"
+		}
+	})
+	catalog, err := c.Catalog(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "automations_enabled=false") || !strings.Contains(err.Error(), "cannot verify triggers") || !strings.Contains(err.Error(), "cannot verify tools") {
+		t.Fatalf("missing diagnostic %v", err)
+	}
+	if err := catalog.Check(Spec{Triggers: Triggers{"issue_opened": {}}, Tools: []string{"unknown"}}); err != nil {
+		t.Fatalf("unreadable catalogs cannot reject individual capabilities: %v", err)
 	}
 }

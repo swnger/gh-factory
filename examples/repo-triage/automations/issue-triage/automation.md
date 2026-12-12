@@ -1,4 +1,5 @@
 ---
+worker: assistant
 displayName: Issue Triage
 enabled: true
 triggers:

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/cli/go-gh/v2/pkg/api"
@@ -14,6 +16,12 @@ type Catalog struct {
 	Policy struct {
 		Enabled           bool `json:"is_automations_enabled"`
 		RequireActorWrite bool `json:"require_write_access_for_automation_triggers"`
+	}
+	Effective struct {
+		Enabled      bool `json:"automations_enabled"`
+		Manage       bool `json:"can_manage_automations"`
+		AllowRead    bool `json:"allow_read_access_triggers"`
+		TriggerScope bool `json:"require_trigger_scoped_writes"`
 	}
 	Tools, WildcardServers, Events map[string]bool
 }
@@ -32,15 +40,26 @@ func (c *Client) Catalog(ctx context.Context) (*Catalog, error) {
 		}
 		return nil, err
 	}
+	// The cloud-agent switch can be on while rollout or policy still
+	// prevents automation use. Read both catalogs even in that case.
+	var problems []error
 	if !catalog.Policy.Enabled {
-		return nil, fmt.Errorf("Copilot automations are disabled for this repository")
+		problems = append(problems, fmt.Errorf("repository cloud-agent settings disable automations"))
+	}
+	if err := c.request(ctx, "GET", "automations/configuration", nil, &catalog.Effective); err != nil {
+		problems = append(problems, fmt.Errorf("cannot read effective automation policy: %w", err))
+	} else if !catalog.Effective.Enabled {
+		problems = append(problems, fmt.Errorf("effective repository policy reports automations_enabled=false and can_manage_automations=%t. Check rollout, repository visibility and administrator policy", catalog.Effective.Manage))
 	}
 	var events []struct{ ID string }
 	if err := c.request(ctx, "GET", "automations/available-triggers", nil, &events); err != nil {
-		return nil, err
+		problems = append(problems, fmt.Errorf("cannot verify triggers. Check automation availability and Agent tasks read access: %w", err))
+		catalog.Events = nil
 	}
 	for _, e := range events {
-		catalog.Events[e.ID] = true
+		if catalog.Events != nil {
+			catalog.Events[e.ID] = true
+		}
 	}
 	type group struct {
 		Name     string `json:"name"`
@@ -54,11 +73,14 @@ func (c *Client) Catalog(ctx context.Context) (*Catalog, error) {
 		Servers []group `json:"mcp_servers"`
 	}
 	if err := c.request(ctx, "GET", "automations/available-tools", nil, &tools); err != nil {
-		return nil, err
+		problems = append(problems, fmt.Errorf("cannot verify tools. Check automation availability and Agent tasks read access: %w", err))
+		catalog.Tools = nil
 	}
 	for _, g := range append(tools.Groups, tools.Servers...) {
 		for _, t := range g.Tools {
-			catalog.Tools[t.ID] = true
+			if catalog.Tools != nil {
+				catalog.Tools[t.ID] = true
+			}
 		}
 	}
 	for _, g := range tools.Servers {
@@ -66,26 +88,30 @@ func (c *Client) Catalog(ctx context.Context) (*Catalog, error) {
 			catalog.WildcardServers[g.Name] = true
 		}
 	}
-	return catalog, nil
+	return catalog, errors.Join(problems...)
 }
 
 func (c *Catalog) Check(a Spec) error {
-	if c.Policy.RequireActorWrite && !a.ActorWrite {
-		return fmt.Errorf("repository policy requires require_actor_write_permission: true")
+	var problems []error
+	if (c.Policy.RequireActorWrite || c.Effective.Enabled && !c.Effective.AllowRead) && !a.ActorWrite {
+		problems = append(problems, fmt.Errorf("repository policy requires require_actor_write_permission: true"))
 	}
-	for event := range a.Triggers {
-		if !c.Events[event] {
-			return fmt.Errorf("trigger %q is unavailable", event)
+	for _, event := range slices.Sorted(maps.Keys(a.Triggers)) {
+		if c.Effective.TriggerScope && event != "interval" && a.Triggers[event]["write_scope"] == "repository" {
+			problems = append(problems, fmt.Errorf("%s: policy requires trigger write_scope", event))
+		}
+		if c.Events != nil && !c.Events[event] {
+			problems = append(problems, fmt.Errorf("trigger %q is unavailable", event))
 		}
 	}
 	for _, t := range a.Tools {
-		if c.Tools[t] {
+		if c.Tools == nil || c.Tools[t] {
 			continue
 		}
 		server, tool, ok := strings.Cut(t, "/")
 		if !ok || tool == "" || strings.Contains(tool, "/") || !c.WildcardServers[server] {
-			return fmt.Errorf("tool %q is not in the repository's tool catalog or MCP allowlist", t)
+			problems = append(problems, fmt.Errorf("tool %q is not in the repository's tool catalog or MCP allowlist", t))
 		}
 	}
-	return nil
+	return errors.Join(problems...)
 }

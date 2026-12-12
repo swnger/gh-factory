@@ -4,10 +4,12 @@ description: Coordinated issue triage and PR review automations.
 repositories:
   - owner: swnger
     name: gh-factory
-defaults:
-  model: gpt-6.2-sol
+workerDefaults:
+  harness:
+    type: github-copilot
+    model: gpt-6.2-sol
+    reasoningLevel: high
   x-copilot:
-    reasoning_effort: high
     require_actor_write_permission: true
     write_scope: trigger
     tools:

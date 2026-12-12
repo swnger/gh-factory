@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "strings": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    },
+    "scope": {
+      "enum": [
+        "trigger",
+        "repository"
+      ]
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tools": {
+          "$ref": "#/$defs/strings"
+        },
+        "continuous_history": {
+          "type": "boolean"
+        },
+        "require_actor_write_permission": {
+          "type": "boolean"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/scope"
+        }
+      }
+    },
+    "root": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "personal",
+            "shared"
+          ]
+        },
+        "require_actor_write_permission": {
+          "type": "boolean"
+        },
+        "write_scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "group": {
+          "type": "object",
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/text"
+            },
+            "description": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "write_scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "allow_copilot_triggers": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

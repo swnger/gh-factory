@@ -2,12 +2,12 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/swnger/gh-factory/internal/githubapi"
-	"github.com/swnger/gh-factory/internal/ofs"
 )
 
 func TestDeleteRequiresConfirmation(t *testing.T) {
@@ -20,7 +20,7 @@ func TestDeleteRequiresConfirmation(t *testing.T) {
 
 func TestFactoryWritesShareGuard(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "factory")
-	if err := ofs.Init(dir, githubapi.Repo{Owner: "o", Name: "r"}); err != nil {
+	if _, err := initFactory(dir, githubapi.Repo{Owner: "o", Name: "r"}); err != nil {
 		t.Fatal(err)
 	}
 	unlock, err := lockFactory(dir)
@@ -41,5 +41,121 @@ func TestFactoryWritesShareGuard(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".factory-applying")); err != nil {
 		t.Fatalf("blocked writes must not remove the existing guard: %v", err)
+	}
+}
+
+func cli(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+	var output strings.Builder
+	c := command()
+	c.SetArgs(args)
+	c.SetOut(&output)
+	c.SetErr(&output)
+	err := c.Execute()
+	return output.String(), err
+}
+
+func TestOfflineInit(t *testing.T) {
+	for _, test := range []struct {
+		name, remote, dir string
+		args              []string
+	}{
+		{"explicit", "", "custom", []string{"custom", "-R", "acme/payments"}},
+		{"origin", "git@github.com:acme/payments.git", ".copilot-factory", nil},
+		{"https", "https://github.com/acme/payments.git", ".copilot-factory", nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			t.Setenv("GH_CONFIG_DIR", t.TempDir())
+			t.Setenv("GH_TOKEN", "")
+			t.Setenv("GITHUB_TOKEN", "")
+			t.Setenv("GH_REPO", "")
+			if test.remote != "" {
+				for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", test.remote}} {
+					if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+						t.Fatalf("%v %s", err, out)
+					}
+				}
+			} else if _, err := cli(t, "init"); err == nil || !strings.Contains(err.Error(), "-R") {
+				t.Fatalf("missing inference diagnostic: %v", err)
+			}
+			out, err := cli(t, append([]string{"init"}, test.args...)...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{"acme/payments", "shared", "8 enabled", "charges", "validate", "generate foreman"} {
+				if !strings.Contains(out, want) {
+					t.Fatalf("missing %s in %s", want, out)
+				}
+			}
+			for _, path := range []string{".github", filepath.Join(test.dir, "automations", "hello"), filepath.Join(test.dir, ".copilot-factory.lock.json")} {
+				if _, err := os.Lstat(path); !os.IsNotExist(err) {
+					t.Fatal("unexpected output", path)
+				}
+			}
+			if err := filepath.WalkDir(test.dir, func(path string, d os.DirEntry, err error) error {
+				if err != nil || d.IsDir() {
+					return err
+				}
+				data, err := os.ReadFile(path)
+				for _, bad := range []string{"swnger", "gh-factory", "go test ./...", "go build .", "go vet ./..."} {
+					if strings.Contains(string(data), bad) {
+						t.Errorf("source assumption %s in %s", bad, path)
+					}
+				}
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := cli(t, "validate", test.dir); err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(test.dir, "automations", "spec", "automation.md")
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			edited := strings.ReplaceAll(string(data), "factory:needs-spec", "request-plan")
+			if err := os.WriteFile(file, []byte(edited), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := cli(t, append([]string{"init"}, test.args...)...); err == nil {
+				t.Fatal("second init succeeded")
+			}
+			if _, err := cli(t, "generate", "foreman", test.dir, "--output-dir", "preview"); err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range []string{"factory-capabilities.md", "routing.md"} {
+				b, err := os.ReadFile(filepath.Join("preview", name))
+				if err != nil || !strings.Contains(string(b), "request-plan") || strings.Contains(string(b), "factory:needs-spec") {
+					t.Fatal("lost custom trigger", name, err)
+				}
+			}
+			if _, err := cli(t, "generate", "foreman", test.dir, "--output-dir", "preview", "--check"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte("invalid"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := cli(t, "generate", "foreman", test.dir, "--output-dir", "invalid"); err == nil {
+				t.Fatal("invalid source accepted")
+			}
+			if _, err := os.Stat("invalid"); !os.IsNotExist(err) {
+				t.Fatal("invalid input wrote files")
+			}
+		})
+	}
+}
+
+func TestInitRejectsSymlink(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.Symlink("missing", "link"); err != nil {
+		t.Skip(err)
+	}
+	if _, err := cli(t, "init", "link", "-R", "o/r"); err == nil {
+		t.Fatal("accepted symlink")
+	}
+	if dest, err := os.Readlink("link"); err != nil || dest != "missing" {
+		t.Fatal("symlink changed")
 	}
 }

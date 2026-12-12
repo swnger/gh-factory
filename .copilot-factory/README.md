@@ -1,90 +1,72 @@
-# The gh-factory reference factory
+# Use the reference factory
 
-An issue holds the requirements and decision history. A draft PR holds the code
-and evidence for one revision. Copilot sessions can end between stages. Start
-in GitHub or use the [Foreman skill](../.github/skills/foreman/SKILL.md) from
-a session with this repository selected.
+Keep requirements and decisions on the issue. Keep code and test evidence on
+the pull request (PR). The factory starts a separate session for each event.
+A label requests work. It gives no proof that a session started.
 
-## Follow one change
+## Prepare the repository
 
-Suppose a developer asks, “Use the foreman skill to investigate why an empty
-tool list inherits defaults. Preserve explicit empty lists. A plan is OK.”
-This example describes a hypothetical defect.
+1. Check the repository, model and reasoning level in `factory.yaml`.
+2. Read the procedures in `stages/`. Give the workers access to the build
+   and test instructions for your repository.
+3. Check each tool list in `automations/`. Check the actor and write restrictions.
+   Keep the observers read-only. Scheduled runs ignore the write scope.
+4. Ask a maintainer to create the four labels in the table. Use the Labels
+   page in GitHub or run the commands below in the target repository.
+5. Protect the default branch. Require reviews and CI checks. Confirm that
+   the maintainers can verify the identity of each person who gives approval.
 
-1. Foreman searches for related work and opens one issue if needed. Opening
-   a new issue directly follows the same path. Do not label it for triage too.
-2. [Triage](automations/triage/automation.md) checks the source and tests.
-   It can answer, identify a duplicate, request input, or recommend a change.
-   After clarification, append the decision and add `factory:triage` once.
-3. For complex work with planning permission, triage adds `factory:needs-spec`.
-   [Spec](automations/spec/automation.md) records numbered checks and a plan.
-   A bounded change can skip this stage. No stage approves its own result.
-4. A maintainer comments “I approve <permalink to current plan or bounded result>”
-   and adds `factory:ready`. [Implement](automations/implement/automation.md)
-   opens one draft PR with the standalone line `Factory issue: #42` for issue 42.
-   The maintainer removes the label after the run. A label alone is insufficient.
-5. [Review](automations/review/automation.md) and [verify](automations/verify/automation.md)
-   independently report on the same head when the PR opens or receives commits.
-   Review examines the diff. Verification maps requirements to test evidence.
-6. For a revision the maintainer posts the full head SHA and selected findings,
-   then adds `factory:revise` to the PR. [Remediate](automations/remediate/automation.md)
-   makes one push. The maintainer removes the label after the run. New commits
-   invalidate older reports. A human checks both reports and required CI before merge.
-7. [Observer](automations/observer/automation.md) watches triage, spec and
-   implementation failures. It also scans daily at 07:15 UTC. [PR observer](automations/pr-observer/automation.md)
-   watches review, verification and revision failures. Each failure trigger
-   accepts at most three upstream IDs. Both observers only write run summaries.
-
-## Before deployment
-
-The eight shared definitions are enabled in source. Committing these files does
-not install automations. Applying them can start billable work on eligible events,
-including new issues from writers, and daily observer runs.
-
-- Provision the four request labels in the target repository. Use `factory:triage`
-  and `factory:needs-spec` on issues for planning, `factory:ready` on issues
-  for implementation and `factory:revise` on PRs for revision. Preserve other labels.
-- Validate the repository policy, model, tools and trigger filters before apply.
-  The tool names follow [GitHub's automation reference](https://github.com/github/lever/blob/main/skills/automate-it/reference.md).
-  Confirm actor data, branch pushes and draft creation with trigger scope in a
-  pilot. A local validation cannot prove these operations will succeed.
-- Use an isolated test repository for a live pilot. Update the manifest target,
-  skill reference and implementation prompt together. Check existing automations
-  and lockfile IDs before applying. An initial apply creates new IDs.
-- The write-access filter and exclusion of Copilot events reduce accidental
-  dispatch. They cannot prove human identity. Prompt checks are best effort.
-  Keep required reviews and protected branch rules in GitHub. Do not enable
-  unattended code publication if stronger authorization is required.
-- These handoffs have no transaction or lock. On partial failure, inspect the
-  issue, branches, PRs and runs before a human retries. Never assume a label
-  proves a run started. For changed scope, pause active work and obtain a fresh
-  decision. Never rely on removing a label to cancel an active session.
-
-Run these checks at the repository root. Only the last one needs GitHub access.
+| Label | Item | Who can request the action |
+|---|---|---|
+| `factory:triage` | Existing issue | A writer or an authorized Copilot session can request another investigation. |
+| `factory:needs-spec` | Issue | A writer or an authorized Copilot session can request a plan. |
+| `factory:ready` | Issue | A human maintainer must approve the current scope or plan first. |
+| `factory:revise` | PR | A human maintainer must specify the full current SHA and the findings to correct. |
 
 ```sh
-go run . validate .copilot-factory
-go test ./...
-go run . validate --live .copilot-factory
+gh label create factory:triage
+gh label create factory:needs-spec
+gh label create factory:ready
+gh label create factory:revise
 ```
 
-## Acceptance checks for a pilot
+## Check the changes
 
-| Scenario | Expected evidence |
-|---|---|
-| New issue from each of Teams and Slack | Skill loaded, one issue, one triage run. Test explicit and natural requests separately. |
-| Repeat request or ask for status | Same link and no duplicate work. Status makes no writes. |
-| Ambiguous issue | One question. An answer plus a triage label resumes investigation. |
-| Spec requested with planning allowed | A plan comment, no PR before a maintainer decision. |
-| Copilot adds an authorization label | No implementation or revision run. |
-| Approved change and one revision | One draft, two pairs of reports with distinct SHAs. No autonomous merge. |
-| Failed run or inaccessible evidence | Observer records the last known state or an evidence gap. No automatic retry. |
+Run the commands from the repository root. If you selected a different
+factory directory, give that directory to each command.
 
-## Handoff for the generator
+```sh
+gh factory validate
+gh factory generate foreman --output-dir preview/foreman
+gh factory generate foreman
+gh factory generate foreman --check
+gh factory validate --live
+gh factory plan
+```
 
-Use this directory as input and the [capability reference](../.github/skills/foreman/factory-capabilities.md)
-as the expected meaning of the output. Both are hand-authored today. Generate
-facts from resolved definitions. Keep [routing policy](../.github/skills/foreman/routing.md)
-under human control. The reusable skill refers to both. Do not infer business
-policy from display names or free text. Keep the smaller repo-triage example
-as a second fixture because it excludes Copilot intake. Test for drift in both.
+Review the preview before you generate the repository skill.
+The last two commands read GitHub data. Check model access separately.
+Test the workflow in an isolated repository before deployment.
+Review the plan and all existing automation IDs before you authorize a write.
+The eight shared automations are enabled in the source files.
+If you apply them, events and the daily scan can cause charges.
+
+## Process a change
+
+1. Open one issue. You can also ask the Foreman to find or record the work.
+   Do not add a triage label to a new issue.
+2. Read the triage result. Answer questions on the issue. Use the triage
+   label once for a new investigation.
+3. Authorize planning for a complex change. A bounded change can omit the plan.
+4. A maintainer posts APPROVED with the current proposal link or REVISE with
+   feedback. Only the person who gives approval adds the implementation label.
+   Remove the label after the run. Get a new decision if the requirements change.
+5. Check the draft PR for the line `Factory issue: #N`. Replace N with the
+   issue number. The PR event starts independent review and verification.
+6. For a revision, post the full head SHA and selected findings. Add the
+   revision label. Remove it after the run. One push requests both checks again.
+   A human must compare the latest reports and CI results before merge.
+7. Read both observers' run summaries for failures. The issue observer also
+   checks for delays at 07:15 UTC. Concurrent sessions can race. After a
+   partial write, check the last confirmed result before a manual retry.
+   Never toggle a label to retry. Label removal cannot cancel a run.

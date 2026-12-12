@@ -1,4 +1,5 @@
 ---
+worker: assistant
 displayName: PR Follow-up
 triggers:
   - provider: github

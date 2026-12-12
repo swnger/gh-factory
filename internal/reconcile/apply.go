@@ -12,19 +12,23 @@ import (
 )
 
 func (p *Plan) Apply(ctx context.Context, dir string) error {
+	order, err := p.factory.CreationOrder()
+	if err != nil {
+		return err
+	}
 	if p.managed {
 		if err := p.ensureGroup(ctx, dir); err != nil {
 			return err
 		}
 	}
-	for _, slug := range p.factory.Slugs() {
+	for _, slug := range order {
 		if p.lock.Automations[slug] == "" {
 			if err := p.create(ctx, dir, slug); err != nil {
 				return err
 			}
 		}
 	}
-	for _, slug := range p.factory.Slugs() {
+	for _, slug := range order {
 		a := p.live[slug]
 		if p.managed && !slices.Contains(a.Tags, p.lock.Group) {
 			if err := p.moveToGroup(ctx, a); err != nil {
@@ -87,7 +91,10 @@ func (p *Plan) ensureGroup(ctx context.Context, dir string) error {
 func (p *Plan) create(ctx context.Context, dir, slug string) error {
 	f, l := p.factory, p.lock
 	spec, resolved := resolve(f.Automations[slug], l.Automations)
-	if !resolved || p.managed {
+	if !resolved {
+		return fmt.Errorf("%s: resolve upstream IDs before creation", slug)
+	}
+	if p.managed {
 		spec.Enabled = false
 	}
 	// Unlike tags, automation POST has no idempotency key. Journal before sending.
