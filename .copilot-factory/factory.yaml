@@ -60,18 +60,18 @@ blueprint:
     review:
       worker: review
       inputs: An open factory PR, its current head SHA and the approved scope.
-      prompt: {file: stages/review.md}
+      prompt: {file: stages/pr.md}
       outputs: One independent review report for the current SHA.
       to: end
     verify:
       worker: verify
       inputs: An open factory PR, its current head SHA and the approved criteria.
-      prompt: {file: stages/verify.md}
+      prompt: {file: stages/pr.md}
       outputs: One independent verification report for the current SHA.
       to: end
     remediate:
       worker: revision
       inputs: A human maintainer must post the full current PR head SHA and selected findings before adding the request label.
-      prompt: {file: stages/remediate.md}
+      prompt: {file: stages/pr.md}
       outputs: One push to the PR branch and one report with the new SHA and test results.
       to: end

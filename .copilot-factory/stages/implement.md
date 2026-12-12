@@ -1,5 +1,7 @@
 Check the BOUNDED result or AWAITING APPROVAL plan. Stop if a planning
-label remains. Search linked PRs and PR bodies for the exact issue reference.
+label remains. Check the issue for a "Factory implementation" comment from
+the Copilot app. Read the referenced PR even if its description changed.
+Check GitHub issue links and search PR bodies for the exact issue reference.
 Reuse an existing handoff. Never start a second PR for this issue.
 For a closed PR, ask the maintainer for a decision.
 
@@ -20,15 +22,22 @@ branch. Verify the remote head SHA against the local commit. If the SHAs
 differ, stop and report the failure.
 
 Use create_pull_request to open one draft PR from the assigned branch to
-the default branch. Put this exact line in the body. Replace N with the
-issue number.
+the default branch. Put both lines below in the body. Replace both N values
+with the issue number. The second line links the PR to the issue on GitHub.
 
 Factory issue: #N
 
-Include a closing reference, approval link, changes, acceptance evidence,
-actual commands, failures and skipped checks. Verify the draft PR on GitHub.
-Check the issue line, branch and head SHA. Link the draft and give the full
-SHA in one "Factory implementation" comment. Do not mark the draft ready.
+Closes #N
+
+Include the approval link, changes, acceptance evidence, actual commands,
+failures and skipped checks. Verify the draft PR on GitHub. Check the URL,
+repository, branch and head SHA. Copilot can replace the PR description.
+
+Immediately post one issue comment that starts with "Factory implementation".
+Include the exact PR URL, branch, full head SHA, maintainer approval URL
+and approved scope or plan URL. Copy the SHA from the verified remote head.
+Read the comment again and check each value. Report missing PR body fields
+in the run summary. Do not mark the draft ready.
 
 If publication fails or you cannot confirm a write, stop publication.
 Do not retry. Report a critical failure in the run summary. If possible,

@@ -157,3 +157,42 @@ func TestReferencePublication(t *testing.T) {
 		t.Error("the daily scan must find publication failures after label removal")
 	}
 }
+
+func TestReferencePRHandoff(t *testing.T) {
+	f, err := Load(filepath.Join("..", "..", ".copilot-factory"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const query = "is:open author:app/copilot-swe-agent head:copilot/task-"
+	for _, slug := range []string{"review", "verify", "remediate"} {
+		a := f.Automations[slug]
+		for event, opts := range a.Triggers {
+			if opts["query"] != query {
+				t.Errorf("%s/%s: unexpected PR filter %q", slug, event, opts["query"])
+			}
+		}
+		if !slices.Contains(a.Tools, "github/search_issues") {
+			t.Errorf("%s cannot find the implementation comment", slug)
+		}
+		prompt := strings.Join(strings.Fields(a.Prompt), " ")
+		for _, required := range []string{
+			"Factory implementation", "exact PR URL", "same repository",
+			"original head SHA", "ancestor", "maintainer approval",
+			"Stop without writing", "more than one", "repeat the read",
+			"A missing issue line is acceptable",
+		} {
+			if !strings.Contains(prompt, required) {
+				t.Errorf("%s: missing %q", slug, required)
+			}
+		}
+	}
+	implementation := f.Automations["implement"].Prompt
+	for _, line := range []string{"Factory issue: #N", "Closes #N"} {
+		if strings.Count(implementation, "\n"+line+"\n") != 1 {
+			t.Errorf("implementation must supply one %q line", line)
+		}
+	}
+	if !strings.Contains(f.Automations["observer"].Prompt, query) {
+		t.Error("observer must find PRs after description changes")
+	}
+}

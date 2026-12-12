@@ -62,7 +62,9 @@ gh factory generate foreman ./factory
 Open one issue or ask the Foreman to find existing work first.
 Triage can answer a question, propose a bounded change or request a plan.
 A maintainer must approve the current proposal before implementation.
-One draft PR starts independent review and verification. Each revision
+The implementation worker links the draft PR to the issue and records
+the approval, branch and commit in an issue comment. Review and verification
+use that comment even if Copilot rewrites the PR description. Each revision
 requires a new maintainer request for the current head SHA.
 Two read-only observers report failures.
 
