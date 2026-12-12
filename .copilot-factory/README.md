@@ -62,11 +62,24 @@ If you apply them, events and the daily scan can cause charges.
    feedback. Only the person who gives approval adds the implementation label.
    Remove the label after the run. Get a new decision if the requirements change.
 5. Check the draft PR for the line `Factory issue: #N`. Replace N with the
-   issue number. The PR event starts independent review and verification.
+   issue number. Compare the PR head SHA with the SHA in the issue comment.
+   The PR event starts independent review and verification.
 6. For a revision, post the full head SHA and selected findings. Add the
    revision label. Remove it after the run. One push requests both checks again.
    A human must compare the latest reports and CI results before merge.
-7. Read both observers' run summaries for failures. The issue observer also
-   checks for delays at 07:15 UTC. Concurrent sessions can race. After a
-   partial write, check the last confirmed result before a manual retry.
+7. Read both observers' run summaries for failures. At 07:15 UTC, the issue
+   observer checks for delays and unresolved `Factory publication failed`
+   comments. After a partial write, check the last confirmed result before
+   a manual retry.
    Never toggle a label to retry. Label removal cannot cancel a run.
+
+## Check publication
+
+GitHub assigns a branch to each implementation task. Keep the worker on
+that branch. For a documentation change, check the approved text without
+adding test files.
+
+A completed run can lack a draft PR. If the PR is missing, read the issue
+comments and the run summary. Check the remote branch for the commit.
+A local commit gives no proof of a push. Search for an existing PR before
+you request more work. The daily scan covers at most 20 issues and 20 PRs.
