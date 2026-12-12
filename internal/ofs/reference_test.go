@@ -121,3 +121,39 @@ func TestReferenceBehavior(t *testing.T) {
 		t.Fatalf("wrong scan time %v", o)
 	}
 }
+
+func TestReferencePublication(t *testing.T) {
+	f, err := Load(filepath.Join("..", "..", ".copilot-factory"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompt := strings.Join(strings.Fields(f.Automations["implement"].Prompt), " ")
+	if strings.Contains(prompt, "Start a new branch") {
+		t.Error("implementation must stay on the branch that GitHub assigned")
+	}
+	for _, step := range []string{
+		"Use the branch that GitHub assigned to this task",
+		"Do not create or switch branches",
+		"the current branch is the default branch",
+		"For documentation changes only",
+		"Use report_progress",
+		"Verify the remote head SHA",
+		"Use create_pull_request",
+		"Verify the draft PR",
+		"Do not retry",
+	} {
+		_, rest, found := strings.Cut(prompt, step)
+		if !found {
+			t.Fatalf("missing or out-of-order publication step %q", step)
+		}
+		prompt = rest
+	}
+	for _, slug := range []string{"implement", "observer"} {
+		if !strings.Contains(f.Automations[slug].Prompt, "Factory publication failed") {
+			t.Errorf("%s must use the publication failure marker", slug)
+		}
+	}
+	if !strings.Contains(f.Automations["observer"].Prompt, "even after label removal") {
+		t.Error("the daily scan must find publication failures after label removal")
+	}
+}
