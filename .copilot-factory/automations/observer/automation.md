@@ -29,11 +29,14 @@ confirmed write, any partial result, and the next safe manual check. Mark
 missing evidence unknown. Do not infer completion from an automation run alone.
 
 For a schedule, inspect at most 20 open factory issues and 20 open PRs
-with the factory marker, ordered by oldest update first. Include issues
+in order of oldest update first. Find candidate PRs with the query
+"is:open author:app/copilot-swe-agent head:copilot/task-". Include issues
 with a "Factory publication failed" comment even after label removal.
 Also check implementation requests with no draft PR after 24 hours.
-Check the latest request and search for the exact "Factory issue: #N"
-line in PR bodies. Replace N with the issue number. Report an unresolved
+Check the latest request. Find the "Factory implementation" comment from
+the Copilot app on the issue. Match the exact PR URL, branch and original
+commit to the PR history. The PR description can change. Report missing
+or conflicting links as unknown. Report an unresolved
 publication failure even if the run completed. If a later draft exists,
 check its head and issue link. Omit failures that the draft resolves.
 

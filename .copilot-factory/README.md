@@ -61,9 +61,9 @@ If you apply them, events and the daily scan can cause charges.
 4. A maintainer posts APPROVED with the current proposal link or REVISE with
    feedback. Only the person who gives approval adds the implementation label.
    Remove the label after the run. Get a new decision if the requirements change.
-5. Check the draft PR for the line `Factory issue: #N`. Replace N with the
-   issue number. Compare the PR head SHA with the SHA in the issue comment.
-   The PR event starts independent review and verification.
+5. Read the `Factory implementation` comment on the issue. Check the PR
+   link, branch, full head SHA, approval and approved proposal. The PR
+   event starts independent review and verification.
 6. For a revision, post the full head SHA and selected findings. Add the
    revision label. Remove it after the run. One push requests both checks again.
    A human must compare the latest reports and CI results before merge.
@@ -78,6 +78,18 @@ If you apply them, events and the daily scan can cause charges.
 GitHub assigns a branch to each implementation task. Keep the worker on
 that branch. For a documentation change, check the approved text without
 adding test files.
+
+The worker puts `Factory issue: #N` and `Closes #N` in the draft description.
+It replaces N with the issue number. The second line links the issue to a
+PR that targets the default branch. GitHub closes the issue on merge.
+Copilot can replace the description. To keep the link after an edit, use
+**Development** in the PR sidebar to link the issue directly.
+
+Review, verification and revision use the issue comment. They check the
+original commit against the PR history after each revision. An open event
+can arrive before the comment. The workers check again after a short wait.
+If the evidence is missing or ambiguous, they stop without a write.
+Check the run summaries for the cause of a missing report.
 
 A completed run can lack a draft PR. If the PR is missing, read the issue
 comments and the run summary. Check the remote branch for the commit.

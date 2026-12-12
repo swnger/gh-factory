@@ -80,7 +80,7 @@ The compiler checks the name and description. It copies only the body
 into the worker prompt and the generated Foreman skill.
 
 Use inline stage instructions or a relative file such as
-`prompt: {file: stages/review.md}`.
+`prompt: {file: stages/pr.md}`.
 The final run prompt must contain 1 to 10,000 characters.
 
 ## Connect events to stages
@@ -129,6 +129,26 @@ check its own PR events and exit. A human must compare both reports and
 required CI for the same SHA. GitHub cannot guarantee an automatic join,
 a suspended worker, a parent session or an atomic handoff. Keep required
 reviews and branch protection in GitHub. A prompt cannot enforce human identity.
+
+## Identify the issue for a PR
+
+The reference factory uses `is:open author:app/copilot-swe-agent head:copilot/task-`
+on PR open, synchronize and revision label events. This filter can also
+select other Copilot tasks. The revision event still requires a human
+writer and the revision label. Keep the two checks independent.
+
+The three workers use [one procedure](../.copilot-factory/stages/pr.md).
+They search issue comments for the exact PR URL and verify the Copilot
+author, branch, original commit, proposal and approval. A direct GitHub
+link helps locate the issue. The workers stop if the evidence conflicts.
+If the comment is late, an open event permits two more reads. Search
+indexing can take longer. Check the run summary if a report is missing.
+
+The implementation worker still supplies the issue line required by
+[RFC 0001](rfcs/0001-ofs-blueprints.md#5-reference-workflow) and a closing
+reference. [Copilot can replace the PR description](https://github.blog/changelog/2025-11-05-copilot-coding-agent-now-supports-pull-request-templates/).
+Check the [GitHub issue link](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)
+before merge. A description edit alone cannot start the checks.
 
 ## Configure GitHub
 

@@ -592,7 +592,7 @@ func TestCompiledBlueprintPlan(t *testing.T) {
 	if err != nil || len(plan.Changes) != 0 {
 		t.Fatal("expected convergence", plan, err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "stages", "verify.md"), []byte("Check the exact revision again."), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "workers", "verify", "worker.md"), []byte("---\nworkerRole: verify\n---\nCheck the exact revision again."), 0644); err != nil {
 		t.Fatal(err)
 	}
 	f, err = ofs.Load(dir)
@@ -608,6 +608,25 @@ func TestCompiledBlueprintPlan(t *testing.T) {
 	}
 	if got := api.autos[l.Automations["verify"]].Prompt; got != f.Automations["verify"].Prompt {
 		t.Fatal("applied prompt differs from plan")
+	}
+	api.writes = nil
+	if err := os.WriteFile(filepath.Join(dir, "stages", "pr.md"), []byte("Check the issue and approval again."), 0644); err != nil {
+		t.Fatal(err)
+	}
+	f, err = ofs.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err = Build(t.Context(), api, f, l, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"update automation: remediate", "update automation: review", "update automation: verify"}
+	if !slices.Equal(plan.Changes, want) || len(api.writes) != 0 {
+		t.Fatalf("shared PR procedure: got %v, want %v", plan.Changes, want)
+	}
+	if err := plan.Apply(t.Context(), dir); err != nil {
+		t.Fatal(err)
 	}
 	importDir := filepath.Join(t.TempDir(), "imported")
 	if err := Pull(t.Context(), api, f.Repo, PullOptions{}, importDir); err != nil {

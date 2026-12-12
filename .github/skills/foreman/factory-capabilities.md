@@ -78,12 +78,12 @@ See automations/remediate/automation.md and workers/revision/worker.md.
 - Continuous history — false
 - Model — "gpt-6.2-sol"
 - Reasoning level — "high"
-- Tools — github/pull_request_read, github/issue_read, github/get_file_contents, github/add_issue_comment, report_progress
+- Tools — github/pull_request_read, github/search_issues, github/issue_read, github/get_file_contents, github/add_issue_comment, report_progress
 - Settings from factory.yaml.workerDefaults.x-copilot.require_actor_write_permission, factory.yaml.workerDefaults.harness.model, factory.yaml.workerDefaults.harness.reasoningLevel, automations/remediate/automation.md.x-copilot.tools, factory.yaml.workerDefaults.harness.type, factory.yaml.workerDefaults.x-copilot.write_scope
 
 ### github/pull_request_labeled (triggers[0])
 
-Write scope trigger. Copilot events allowed — false. Filter `{"labels":["factory:revise"],"query":"is:open in:body \"Factory issue\""}`.
+Write scope trigger. Copilot events allowed — false. Filter `{"labels":["factory:revise"],"query":"is:open author:app/copilot-swe-agent head:copilot/task-"}`.
 
 Only a maintainer may request pull_request_labeled with "factory:revise". Copilot cannot trigger this route. Never add this label.
 
@@ -97,18 +97,18 @@ See automations/review/automation.md and workers/review/worker.md.
 - Continuous history — false
 - Model — "gpt-6.2-sol"
 - Reasoning level — "high"
-- Tools — github/pull_request_read, github/issue_read, github/get_file_contents, github/add_issue_comment
+- Tools — github/pull_request_read, github/search_issues, github/issue_read, github/get_file_contents, github/add_issue_comment
 - Settings from factory.yaml.workerDefaults.x-copilot.require_actor_write_permission, factory.yaml.workerDefaults.harness.model, factory.yaml.workerDefaults.harness.reasoningLevel, automations/review/automation.md.x-copilot.tools, factory.yaml.workerDefaults.harness.type, factory.yaml.workerDefaults.x-copilot.write_scope
 
 ### github/pull_request_opened (triggers[0])
 
-Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open in:body \"Factory issue\""}`.
+Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open author:app/copilot-swe-agent head:copilot/task-"}`.
 
 Wait for the external pull_request_opened event. Never create it to start work.
 
 ### github/pull_request_synchronize (triggers[1])
 
-Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open in:body \"Factory issue\""}`.
+Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open author:app/copilot-swe-agent head:copilot/task-"}`.
 
 Wait for the external pull_request_synchronize event. Never create it to start work.
 
@@ -166,17 +166,17 @@ See automations/verify/automation.md and workers/verify/worker.md.
 - Continuous history — false
 - Model — "gpt-6.2-sol"
 - Reasoning level — "high"
-- Tools — github/pull_request_read, github/issue_read, github/get_file_contents, github/add_issue_comment
+- Tools — github/pull_request_read, github/search_issues, github/issue_read, github/get_file_contents, github/add_issue_comment
 - Settings from factory.yaml.workerDefaults.x-copilot.require_actor_write_permission, factory.yaml.workerDefaults.harness.model, factory.yaml.workerDefaults.harness.reasoningLevel, automations/verify/automation.md.x-copilot.tools, factory.yaml.workerDefaults.harness.type, factory.yaml.workerDefaults.x-copilot.write_scope
 
 ### github/pull_request_opened (triggers[0])
 
-Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open in:body \"Factory issue\""}`.
+Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open author:app/copilot-swe-agent head:copilot/task-"}`.
 
 Wait for the external pull_request_opened event. Never create it to start work.
 
 ### github/pull_request_synchronize (triggers[1])
 
-Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open in:body \"Factory issue\""}`.
+Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open author:app/copilot-swe-agent head:copilot/task-"}`.
 
 Wait for the external pull_request_synchronize event. Never create it to start work.

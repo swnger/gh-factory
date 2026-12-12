@@ -100,7 +100,7 @@ Decisions for this worker in source order
 
 ## review
 
-See factory.yaml blueprint.stages.review, workers/review/worker.md and stages/review.md.
+See factory.yaml blueprint.stages.review, workers/review/worker.md and stages/pr.md.
 
 Inputs — An open factory PR, its current head SHA and the approved scope.
 
@@ -117,7 +117,7 @@ Decisions for this worker in source order
 
 ## verify
 
-See factory.yaml blueprint.stages.verify, workers/verify/worker.md and stages/verify.md.
+See factory.yaml blueprint.stages.verify, workers/verify/worker.md and stages/pr.md.
 
 Inputs — An open factory PR, its current head SHA and the approved criteria.
 
@@ -134,7 +134,7 @@ Decisions for this worker in source order
 
 ## remediate
 
-See factory.yaml blueprint.stages.remediate, workers/revision/worker.md and stages/remediate.md.
+See factory.yaml blueprint.stages.remediate, workers/revision/worker.md and stages/pr.md.
 
 Inputs — A human maintainer must post the full current PR head SHA and selected findings before adding the request label.
 
