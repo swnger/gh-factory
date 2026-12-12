@@ -1,6 +1,6 @@
 # RFC — Compile Open Factory Spec Blueprints for GitHub Copilot
 
-**Status** Proposed · Revision 3 · 12 December 2026  
+**Status** Proposed · Revision 4 · 12 December 2026  
 **Repository** [swnger/gh-factory](https://github.com/swnger/gh-factory) · [Reference branch](https://github.com/swnger/gh-factory/tree/codex/reference-factory)  
 **Audience** Maintainers and the Codex session that implements the proposal
 
@@ -214,6 +214,37 @@ The implementation trigger has different semantics. A maintainer records an appr
 
 ## 7. CLI and generated artifacts
 
+### Initialize the reference factory
+
+Keep `gh factory init [dir] [-R OWNER/REPO]`. Replace the manual `hello` automation with the complete, editable OFS reference factory from section 5. A developer can start with the recommended issue-to-PR workflow and remove stages or change policy as needed.
+
+Run the following commands at the root of a target repository.
+
+```sh
+gh factory init
+gh factory validate
+gh factory generate foreman
+```
+
+To select a directory and repository explicitly, use `gh factory init ./factory -R acme/payments`. Pass the same directory to subsequent commands.
+
+| Local source | What init writes |
+|---|---|
+| `factory.yaml` | Target repository, worker defaults and the complete Blueprint with transitions and human gates. |
+| `workers/<name>/worker.md` | The Foreman and all workers required by the reference workflow. |
+| `stages/<name>.md` | The procedures referenced by the Blueprint. Include every referenced resource and skill. |
+| `automations/<slug>/automation.md` | All eight event and schedule definitions, including both observers, with their filters and permissions. |
+| `README.md` | How to customize the workflow, provision its four labels, verify permissions and review the plan before deployment. |
+
+Use one canonical OFS template for the CLI and the reference example. Bundle it with the CLI so initialization needs no download. Keep repository-specific values in the manifest where possible. Stage instructions must use the target repository's build and test guidance. Never copy a fixed repository name, the gh-factory Go test commands, remote IDs, credentials or a lockfile into another project.
+
+- Default to `.copilot-factory`. Use `--repo` or `-R` when supplied. Otherwise infer the GitHub repository from the local checkout. If inference fails, explain how to use `-R` and write nothing.
+- Render to a temporary directory, load and validate the complete factory offline, then publish it as a new directory. Refuse an existing destination, including a symlink. A failed or repeated initialization must leave the target unchanged.
+- Create editable source only. Keep the Foreman worker in the factory. Generate the client skill separately with `gh factory generate foreman` after customization. Initialization must leave `.github/skills/` untouched.
+- Match the reference configuration for ownership and enabled state. Print the destination, target, ownership, enabled automation count and next local commands. Explain that applying shared automations can incur charges. Initialization must never contact GitHub, create labels, deploy automations or start runs.
+
+### Generate the Foreman skill
+
 Keep `validate`, `validate --live`, `plan` and `apply` consistent. Use one compiler path. Preserve the existing Go, Cobra and reconciliation conventions. The following generation commands are proposed.
 
 ```sh
@@ -223,7 +254,7 @@ gh factory generate foreman
 gh factory generate foreman --check
 ```
 
-Default input is `.copilot-factory`. Default output is `.github/skills/foreman/` in the consuming repository. No token, Git remote, lockfile or network access is required for offline validation or generation.
+For skill generation, the default input is `.copilot-factory`. Default output is `.github/skills/foreman/` in the consuming repository. No token, Git remote, lockfile or network access is required for offline validation or generation.
 
 | Output | Derivation |
 |---|---|
@@ -251,7 +282,7 @@ Return the item URL, action, evidence and next owner. Distinguish a recorded req
 
 1. **Inspect the reference workflow.** Read the repository instructions, reference commit and pinned OFS source. Check the target repository’s available triggers, tools and policy when authorized. Distinguish missing access from a rejected capability.
 2. **Implement one OFS loader.** Validate the pinned schemas and cross-file rules. Resolve inheritance and check target support. Use this loader for all commands that consume factory definitions.
-3. **Define the reference factory in OFS.** Express the eight automations in `.copilot-factory`. Define their workers, stage prompts, transitions, gates and event filters. Update examples, tests, documentation and `init` to use the same schema.
+3. **Define the reference factory in OFS.** Express the eight automations in `.copilot-factory`. Define their workers, stage prompts, transitions, gates and event filters. Use this definition as the canonical template for `gh factory init`. Update the command help, examples, tests and documentation.
 4. **Compile and test.** Check the resolved payloads, actor restrictions, tool permissions and handoffs against section 5. Test planning with a fake client and a test lockfile. A remote automation payload cannot reveal the original Blueprint. Never invent a graph during import.
 5. **Generate the skill.** Verify all three documents against the resolved factory and add drift checks. Run `gh factory validate --live .copilot-factory` with authorized access before deployment. An unavailable catalog does not block offline work.
 6. **Pilot separately.** With explicit deployment approval, test in an isolated repository. Check the live catalog and actual behavior. Do not change production settings as part of this RFC.
@@ -260,6 +291,10 @@ Return the item URL, action, evidence and next owner. Distinguish a recorded req
 
 | Case | Expected result |
 |---|---|
+| Default initialization in a local checkout | The new factory targets the inferred repository and validates offline. It includes all eight automations and exactly one Foreman worker. No greeting automation, lockfile or generated skill exists. |
+| Explicit directory and `-R acme/payments` outside a checkout | Initialization works without credentials or network. The reference workflow and policy match section 5. No source-repository assumptions remain. |
+| Existing destination, failed inference or invalid template | Return a diagnostic and leave the filesystem unchanged. A second init preserves user edits. |
+| Initialize, customize, then generate | A change to a stage trigger appears in the generated capability reference. No second template or route table requires an edit. |
 | OFS example with `allow_copilot_triggers: false` | The generated reference explains why a Copilot-created issue cannot trigger this route. |
 | OFS model and reasoning defaults | Resolve inherited values and explicit clears according to OFS. No duplicate reasoning field. |
 | Missing Foreman, invalid target, forbidden override, missing prompt or unreachable end | Point to the offending source and reject compilation. |
@@ -276,7 +311,7 @@ Run `go test ./...`, `go vet ./...` and `go build .`. Test the CLI with temporar
 
 ## 9. Handoff to a new Codex session
 
-> Work in swnger/gh-factory. Start from codex/reference-factory or its merged equivalent. Read this RFC, repository instructions and the pinned OFS source. Implement a single OFS input path, the reference workflow from section 5 and the offline compiler before generating the Foreman skill. Use standard OFS fields wherever possible. Add no new x-copilot fields. Report unsupported behavior with a minimal failing example. Run the tests and report what you verified. Do not deploy automations, create live issues or overwrite the handwritten reference during the offline milestone.
+> Work in swnger/gh-factory. Start from codex/reference-factory or its merged equivalent. Read this RFC, repository instructions and the pinned OFS source. Implement a single OFS input path, the reference workflow from section 5 and the offline compiler before generating the Foreman skill. Keep gh factory init and make it scaffold the complete editable reference factory. Generate the client skill separately. Use standard OFS fields wherever possible. Add no new x-copilot fields. Report unsupported behavior with a minimal failing example. Run the tests and report what you verified. Do not deploy automations, create live issues or overwrite the handwritten reference during the offline milestone.
 
 ## Primary references
 
