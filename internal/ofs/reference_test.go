@@ -167,7 +167,7 @@ func TestReferencePRHandoff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const query = "is:open author:app/copilot-swe-agent head:copilot/task-"
+	const query = "is:open author:@copilot"
 	for _, slug := range []string{"review", "verify", "remediate"} {
 		a := f.Automations[slug]
 		for event, opts := range a.Triggers {
@@ -181,6 +181,7 @@ func TestReferencePRHandoff(t *testing.T) {
 		prompt := strings.Join(strings.Fields(a.Prompt), " ")
 		for _, required := range []string{
 			"Factory implementation", "exact PR URL", "same repository",
+			"head branch that starts with copilot/task-", "full base SHA and full head SHA",
 			"original head SHA", "ancestor", "maintainer approval",
 			"Stop without writing", "more than one", "repeat the read",
 			"A missing issue line is acceptable",
@@ -196,7 +197,36 @@ func TestReferencePRHandoff(t *testing.T) {
 			t.Errorf("implementation must supply one %q line", line)
 		}
 	}
-	if !strings.Contains(f.Automations["observer"].Prompt, query) {
+	if !strings.Contains(f.Automations["observer"].Prompt, query+" head:copilot/task-") {
 		t.Error("observer must find PRs after description changes")
+	}
+}
+
+func TestReferencePRDiff(t *testing.T) {
+	f, err := Load(filepath.Join("..", "..", ".copilot-factory"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, slug := range []string{"review", "verify"} {
+		prompt := strings.Join(strings.Fields(f.Automations[slug].Prompt), " ")
+		for _, required := range []string{"full PR diff", "merge base", "If the base SHA changed, stop"} {
+			if !strings.Contains(prompt, required) {
+				t.Errorf("%s: missing %q", slug, required)
+			}
+		}
+	}
+	verify := strings.Join(strings.Fields(f.Automations["verify"].Prompt), " ")
+	for _, required := range []string{
+		"Run each check separately",
+		"Only cite commands that ran in this session",
+		"git merge-base BASE HEAD",
+		"git diff --name-status --no-renames BASE...HEAD",
+		"git diff --check BASE...HEAD",
+		"all pages of the PR file list",
+		"Use INCOMPLETE if you cannot verify the full diff",
+	} {
+		if !strings.Contains(verify, required) {
+			t.Errorf("verify: missing %q", required)
+		}
 	}
 }

@@ -11,8 +11,10 @@ again before publication. Post only one PR comment per head for this stage.
 Start with "Factory review" and the full SHA. Link the issue and approval.
 Leave revision decisions to the maintainer.
 
-Check the diff against the authorized scope. Check error paths, stable IDs,
-explicit settings, interface compatibility and tests where applicable.
+Check the full PR diff against the authorized scope. Include all changes
+from the merge base to the recorded head, even if the last commit is empty.
+Check error paths, stable IDs, explicit settings, interface compatibility
+and tests where applicable.
 For each finding give the severity, file, line, failure case and proposed check.
 Use CHANGES REQUESTED, NO BLOCKERS or INCOMPLETE. Use INCOMPLETE for
 missing evidence or a change of scope. A clean report gives no approval.

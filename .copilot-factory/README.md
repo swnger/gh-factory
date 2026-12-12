@@ -90,6 +90,14 @@ PR that targets the default branch. GitHub closes the issue on merge.
 Copilot can replace the description. To keep the link after an edit, use
 **Development** in the PR sidebar to link the issue directly.
 
+The PR triggers use `is:open author:@copilot`. Other Copilot PRs can
+start a billable run. Before a write, each worker checks the repository,
+the `copilot/task-` branch prefix and the issue comment.
+
+Review and verification check the full PR diff. Compare the merge base
+with the current head even if the last commit is empty. Check that both
+reports give the current head SHA.
+
 Review, verification and revision use the issue comment. They check the
 original commit against the PR history after each revision. An open event
 can arrive before the comment. The workers check again after a short wait.

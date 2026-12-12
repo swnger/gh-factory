@@ -83,7 +83,7 @@ See automations/remediate/automation.md and workers/revision/worker.md.
 
 ### github/pull_request_labeled (triggers[0])
 
-Write scope trigger. Copilot events allowed — false. Filter `{"labels":["factory:revise"],"query":"is:open author:app/copilot-swe-agent head:copilot/task-"}`.
+Write scope trigger. Copilot events allowed — false. Filter `{"labels":["factory:revise"],"query":"is:open author:@copilot"}`.
 
 Only a maintainer may request pull_request_labeled with "factory:revise". Copilot cannot trigger this route. Never add this label.
 
@@ -102,13 +102,13 @@ See automations/review/automation.md and workers/review/worker.md.
 
 ### github/pull_request_opened (triggers[0])
 
-Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open author:app/copilot-swe-agent head:copilot/task-"}`.
+Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open author:@copilot"}`.
 
 Wait for the external pull_request_opened event. Never create it to start work.
 
 ### github/pull_request_synchronize (triggers[1])
 
-Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open author:app/copilot-swe-agent head:copilot/task-"}`.
+Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open author:@copilot"}`.
 
 Wait for the external pull_request_synchronize event. Never create it to start work.
 
@@ -171,12 +171,12 @@ See automations/verify/automation.md and workers/verify/worker.md.
 
 ### github/pull_request_opened (triggers[0])
 
-Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open author:app/copilot-swe-agent head:copilot/task-"}`.
+Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open author:@copilot"}`.
 
 Wait for the external pull_request_opened event. Never create it to start work.
 
 ### github/pull_request_synchronize (triggers[1])
 
-Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open author:app/copilot-swe-agent head:copilot/task-"}`.
+Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open author:@copilot"}`.
 
 Wait for the external pull_request_synchronize event. Never create it to start work.

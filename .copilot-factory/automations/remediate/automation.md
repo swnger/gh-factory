@@ -7,7 +7,7 @@ triggers:
     event: pull_request_labeled
     filter:
       labels: ["factory:revise"]
-      query: 'is:open author:app/copilot-swe-agent head:copilot/task-'
+      query: 'is:open author:@copilot'
     x-copilot:
       allow_copilot_triggers: false
 x-copilot:

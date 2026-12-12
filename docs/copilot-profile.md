@@ -132,10 +132,14 @@ reviews and branch protection in GitHub. A prompt cannot enforce human identity.
 
 ## Identify the issue for a PR
 
-The reference factory uses `is:open author:app/copilot-swe-agent head:copilot/task-`
-on PR open, synchronize and revision label events. This filter can also
-select other Copilot tasks. The revision event still requires a human
-writer and the revision label. Keep the two checks independent.
+The reference factory uses `is:open author:@copilot` for PR open,
+synchronize and revision label events. The revision event also requires
+the revision label and a human with write access.
+
+Check the branch in the worker. In the sandbox, a search with
+`head:copilot/task-` found the PR. With this qualifier in the event
+filter, a push to the same PR did not start the worker. The scheduled
+observer uses this qualifier only for search.
 
 The three workers use [one procedure](../.copilot-factory/stages/pr.md).
 They search issue comments for the exact PR URL and verify the Copilot
@@ -143,6 +147,11 @@ author, branch, original commit, proposal and approval. A direct GitHub
 link helps locate the issue. The workers stop if the evidence conflicts.
 If the comment is late, an open event permits two more reads. Search
 indexing can take longer. Check the run summary if a report is missing.
+
+Review and verification cover the full PR diff from the merge base to
+the recorded head. The last commit can be empty. Use the PR base and
+head SHAs for the comparison. If local history is incomplete, check all
+pages of the PR file list. Report missing evidence as `INCOMPLETE`.
 
 The implementation worker still supplies the issue line required by
 [RFC 0001](rfcs/0001-ofs-blueprints.md#5-reference-workflow) and a closing
