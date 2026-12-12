@@ -149,7 +149,8 @@ x-copilot: {tools: [two], require_actor_write_permission: false}
 Worker text.
 `)
 	put(t, dir, "skills/check/SKILL.md", "---\nname: check\ndescription: Check\n---\nShared text.")
-	put(t, dir, "workers/dev/skills/check/SKILL.md", "---\nname: check\ndescription: Check\n---\nWorker skill.")
+	put(t, dir, "workers/dev/skills/check/SKILL.md", "---\nname: check\ndescription: Check\n---\n## Check\n\nWorker skill.")
+	put(t, dir, "skills/report/SKILL.md", "---\nname: report\ndescription: Report\n---\nReport results.")
 	for name, setting := range map[string]string{"inherited": "model: null", "clear": "harness: {reasoningLevel: null}", "empty": "harness: {model: '', reasoningLevel: ''}"} {
 		put(t, dir, automationPath(name), "---\nworker: dev\n"+setting+"\ntriggers: [{provider: github, event: issue_opened}]\n---\nEvent.")
 	}
@@ -158,8 +159,11 @@ Worker text.
 		t.Fatal(err)
 	}
 	a := f.Automations["inherited"]
-	if a.Model != "inherited" || a.Effort != "high" || a.ActorWrite || !reflect.DeepEqual(a.Tools, []string{"two"}) || !strings.Contains(a.Prompt, "Worker skill.") || strings.Contains(a.Prompt, "Shared text.") {
+	if a.Model != "inherited" || a.Effort != "high" || a.ActorWrite || !reflect.DeepEqual(a.Tools, []string{"two"}) {
 		t.Fatalf("bad inheritance %#v", a)
+	}
+	if want := "Worker text.\n\n## Check\n\nWorker skill.\n\nReport results.\n\nEvent."; a.Prompt != want {
+		t.Fatalf("expected only the selected skill bodies between worker and event instructions, got %q", a.Prompt)
 	}
 	if f.Automations["clear"].Effort != "" || f.Automations["empty"].Effort != "" || f.Automations["empty"].Model != "" || !strings.Contains(f.runs["clear"].origin["reasoningLevel"], "clear/automation.md") {
 		t.Fatal("clear or provenance lost")
