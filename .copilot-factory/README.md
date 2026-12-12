@@ -79,6 +79,11 @@ GitHub assigns a branch to each implementation task. Keep the worker on
 that branch. For a documentation change, check the approved text without
 adding test files.
 
+The worker calls `report_progress` to commit and push the change.
+It checks the remote commit before it opens the draft PR. After it opens
+the PR, it verifies the PR and the issue comment. It gives the final
+summary as text without another call to `report_progress`.
+
 The worker puts `Factory issue: #N` and `Closes #N` in the draft description.
 It replaces N with the issue number. The second line links the issue to a
 PR that targets the default branch. GitHub closes the issue on merge.

@@ -138,8 +138,12 @@ func TestReferencePublication(t *testing.T) {
 		"For documentation changes only",
 		"Use report_progress",
 		"Verify the remote head SHA",
+		"Do not call report_progress after you open the PR",
 		"Use create_pull_request",
 		"Verify the draft PR",
+		"Read the comment again and check each value",
+		"Finish with a text summary",
+		"Do not call report_progress to record completion",
 		"Do not retry",
 	} {
 		_, rest, found := strings.Cut(prompt, step)

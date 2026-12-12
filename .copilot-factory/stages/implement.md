@@ -20,6 +20,7 @@ before each publication step. Stop if the branch changed.
 Use report_progress to commit and push the approved changes on the assigned
 branch. Verify the remote head SHA against the local commit. If the SHAs
 differ, stop and report the failure.
+Do not call report_progress after you open the PR, even for a status update.
 
 Use create_pull_request to open one draft PR from the assigned branch to
 the default branch. Put both lines below in the body. Replace both N values
@@ -36,8 +37,9 @@ repository, branch and head SHA. Copilot can replace the PR description.
 Immediately post one issue comment that starts with "Factory implementation".
 Include the exact PR URL, branch, full head SHA, maintainer approval URL
 and approved scope or plan URL. Copy the SHA from the verified remote head.
-Read the comment again and check each value. Report missing PR body fields
-in the run summary. Do not mark the draft ready.
+Read the comment again and check each value. Do not mark the draft ready.
+Finish with a text summary. List any missing PR body fields.
+Do not call report_progress to record completion.
 
 If publication fails or you cannot confirm a write, stop publication.
 Do not retry. Report a critical failure in the run summary. If possible,
