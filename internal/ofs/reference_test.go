@@ -1,0 +1,96 @@
+package ofs
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestRepositoryFactory(t *testing.T) {
+	root := filepath.Join("..", "..")
+	f, err := Load(filepath.Join(root, ".copilot-factory"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Type != "shared" || f.Repo.String() != "swnger/gh-factory" {
+		t.Fatalf("unexpected factory target %s (%s)", f.Repo, f.Type)
+	}
+	stages := []string{"implement", "observer", "pr-observer", "remediate", "review", "spec", "triage", "verify"}
+	if !slices.Equal(f.Slugs(), stages) {
+		t.Fatalf("check factory stages and observer coverage: %v", f.Slugs())
+	}
+	for slug, a := range f.Automations {
+		if !a.Enabled || !a.ActorWrite || a.History {
+			t.Errorf("%s: check enabled, actor and session settings", slug)
+		}
+		for event, opts := range a.Triggers {
+			if opts["write_scope"] != "trigger" {
+				t.Errorf("%s/%s: expected trigger scope", slug, event)
+			}
+		}
+		push := slug == "implement" || slug == "remediate"
+		if slices.Contains(a.Tools, "report_progress") != push ||
+			slices.Contains(a.Tools, "create_pull_request") != (slug == "implement") {
+			t.Errorf("%s: unexpected code publication tools", slug)
+		}
+	}
+	for _, route := range []struct {
+		slug, event, label string
+		copilot            bool
+	}{
+		{"triage", "issue_opened", "", true},
+		{"triage", "issue_labeled", "factory:triage", true},
+		{"spec", "issue_labeled", "factory:needs-spec", true},
+		{"implement", "issue_labeled", "factory:ready", false},
+		{"remediate", "pull_request_labeled", "factory:revise", false},
+		{"review", "pull_request_opened", "", true},
+		{"review", "pull_request_synchronize", "", true},
+		{"verify", "pull_request_opened", "", true},
+		{"verify", "pull_request_synchronize", "", true},
+	} {
+		a := f.Automations[route.slug]
+		opts := a.Triggers[route.event]
+		if opts["allow_copilot_triggers"] != route.copilot {
+			t.Errorf("%s/%s: unexpected Copilot routing", route.slug, route.event)
+		}
+		labels, _ := opts["labels"].([]any)
+		if route.label != "" && !slices.Equal(labels, []any{route.label}) {
+			t.Errorf("%s: expected only %s", route.slug, route.label)
+		}
+		if !route.copilot && len(a.Triggers) != 1 {
+			t.Errorf("%s: unexpected second entry point", route.slug)
+		}
+	}
+	observer := f.Automations["observer"]
+	if observer.Triggers["interval"] == nil {
+		t.Error("observer needs a schedule")
+	}
+	for name, watched := range map[string][]string{
+		"observer":    {"triage", "spec", "implement"},
+		"pr-observer": {"review", "verify", "remediate"},
+	} {
+		a := f.Automations[name]
+		upstream, _ := a.Triggers["automation_failed"]["automation_ids"].([]any)
+		for _, slug := range watched {
+			if !slices.Contains(upstream, any(slug)) {
+				t.Errorf("%s: missing failure observation for %s", name, slug)
+			}
+		}
+		for _, tool := range a.Tools {
+			switch tool {
+			case "github/search_issues", "github/search_pull_requests", "github/issue_read", "github/pull_request_read":
+			default:
+				t.Errorf("%s: unexpected observer tool %s", name, tool)
+			}
+		}
+	}
+	skill := filepath.Join(root, ".github", "skills", "foreman")
+	for _, file := range []string{"SKILL.md", "factory-capabilities.md", "routing.md"} {
+		b, err := os.ReadFile(filepath.Join(skill, file))
+		if err != nil || len(strings.TrimSpace(string(b))) == 0 {
+			t.Fatalf("missing or empty %s: %v", file, err)
+		}
+	}
+}
