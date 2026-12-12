@@ -4,6 +4,12 @@
 
 The project implements a GitHub Copilot-specific subset of the [Open Factory Spec (OFS) v0.1](https://github.com/warpdotdev/open-factory-spec).
 
+## Repository factory
+
+The [reference factory](.copilot-factory/README.md) defines the development workflow for this repository. Its [Foreman skill](.github/skills/foreman/SKILL.md) handles conversational requests. The definitions describe intended behavior. Check the deployment before you send work.
+
+Commands without a directory target this repository's `.copilot-factory`. Use an explicit directory for experiments. Review the plan before any apply.
+
 ## Declarative example
 
 The [repo-triage example](examples/repo-triage) declares the target repository and the shared settings in `factory.yaml`:

@@ -1,0 +1,15 @@
+schemaVersion: "0.1"
+name: gh-factory development
+description: Turn repository issues into verified draft pull requests for maintainer review.
+repositories:
+  - owner: swnger
+    name: gh-factory
+defaults:
+  model: gpt-6.2-sol
+  x-copilot:
+    reasoning_effort: high
+    require_actor_write_permission: true
+    write_scope: trigger
+    continuous_history: false
+x-copilot:
+  type: shared
