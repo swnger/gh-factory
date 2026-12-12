@@ -17,3 +17,17 @@ jobs:
       - run: go test ./...
       - run: go build .
       - run: go run . validate examples/repo-triage
+      - name: Test the built CLI in a new directory
+        shell: bash
+        run: |
+          cli="$PWD/gh-factory"
+          if [[ "$RUNNER_OS" == Windows ]]; then cli="$cli.exe"; fi
+          "$cli" validate
+          "$cli" generate foreman --check
+          cd "$(mktemp -d)"
+          git init -q
+          git remote add origin https://github.com/acme/payments.git
+          "$cli" init
+          "$cli" validate
+          "$cli" generate foreman
+          "$cli" generate foreman --check

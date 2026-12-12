@@ -1,7 +1,9 @@
 package ofs
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -18,50 +20,11 @@ type Factory struct {
 	Type        string
 	Group       *githubapi.GroupSpec
 	Automations map[string]githubapi.Spec
+	source      *source
+	runs        map[string]*run
 }
 
 func (f *Factory) Slugs() []string { return slices.Sorted(maps.Keys(f.Automations)) }
-
-type settings struct {
-	Effort  *string  `json:"reasoning_effort" yaml:"reasoning_effort,omitempty"`
-	Tools   []string `json:"tools" yaml:"tools,omitempty"`
-	History *bool    `json:"continuous_history" yaml:"continuous_history,omitempty"`
-	Actor   *bool    `json:"require_actor_write_permission" yaml:"require_actor_write_permission,omitempty"`
-	Scope   string   `json:"write_scope" yaml:"write_scope,omitempty"`
-}
-
-type layer struct {
-	Model    string   `json:"model" yaml:"model,omitempty"`
-	Settings settings `json:"x-copilot" yaml:"x-copilot,omitempty"`
-}
-
-type harness struct {
-	Type  string `json:"type" yaml:"type"`
-	Model string `json:"model" yaml:"model"`
-}
-
-type manifest struct {
-	Version  string           `json:"schemaVersion" yaml:"schemaVersion"`
-	Name     string           `json:"name" yaml:"name"`
-	Repos    []githubapi.Repo `json:"repositories" yaml:"repositories"`
-	Defaults struct {
-		layer   `yaml:",inline"`
-		Harness *harness `json:"harness" yaml:"harness,omitempty"`
-	} `json:"defaults" yaml:"defaults,omitempty"`
-	Copilot struct {
-		Type  string               `json:"type" yaml:"type"`
-		Group *githubapi.GroupSpec `json:"group" yaml:"group,omitempty"`
-		Actor *bool                `json:"require_actor_write_permission" yaml:"require_actor_write_permission,omitempty"`
-		Scope string               `json:"write_scope" yaml:"write_scope,omitempty"`
-	} `json:"x-copilot" yaml:"x-copilot"`
-}
-
-type automation struct {
-	layer    `yaml:",inline"`
-	Name     string    `json:"displayName" yaml:"displayName,omitempty"`
-	Enabled  *bool     `json:"enabled" yaml:"enabled,omitempty"`
-	Triggers []trigger `json:"triggers" yaml:"triggers"`
-}
 
 var slugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
@@ -71,7 +34,7 @@ var lineEndings = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
 func NormalizeLineEndings(text string) string { return lineEndings.Replace(text) }
 
-func readDoc(path, kind string, dst any) (string, error) {
+func readText(path string) (string, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
@@ -80,8 +43,15 @@ func readDoc(path, kind string, dst any) (string, error) {
 		return "", fmt.Errorf("%s: expected UTF-8", path)
 	}
 	text := NormalizeLineEndings(strings.TrimPrefix(string(b), "\uFEFF"))
+	return text, nil
+}
+func readDoc(path, kind string, dst any) (string, error) {
+	text, err := readText(path)
+	if err != nil {
+		return "", err
+	}
 	header, body := text, ""
-	if kind == "automation" {
+	if strings.HasSuffix(path, ".md") {
 		if !strings.HasPrefix(text, "---\n") {
 			return "", fmt.Errorf("%s: missing frontmatter", path)
 		}
@@ -111,103 +81,273 @@ func checkTree(dir string) error {
 		if !d.IsDir() && !d.Type().IsRegular() {
 			return fmt.Errorf("%s: expected a regular file", path)
 		}
-		if filepath.Dir(path) == filepath.Clean(dir) {
-			switch d.Name() {
-			case "workers", "runners", "webhooks", "benchmarks", "blueprint", "stages", "scorers", "skills":
-				return fmt.Errorf("%s: not supported in the Copilot factory profile", path)
-			}
-		}
 		return nil
 	})
 }
 
+type repository struct {
+	githubapi.Repo `yaml:",inline"`
+	Forge          string `yaml:"codeForge,omitempty"`
+	Deferred       bool   `yaml:"deferred,omitempty"`
+}
+type manifest struct {
+	Version   string `yaml:"schemaVersion"`
+	Name      string
+	Repos     []repository `yaml:"repositories"`
+	Forges    []string     `yaml:"codeForges,omitempty"`
+	Defaults  layer        `yaml:"workerDefaults"`
+	Blueprint *scope       `yaml:"blueprint,omitempty"`
+	Copilot   struct {
+		Type  string               `yaml:"type"`
+		Group *githubapi.GroupSpec `yaml:"group,omitempty"`
+		Actor *bool                `yaml:"require_actor_write_permission,omitempty"`
+		Scope string               `yaml:"write_scope,omitempty"`
+	} `yaml:"x-copilot"`
+	Secrets        []string       `yaml:"secrets,omitempty"`
+	Servers        map[string]any `yaml:"mcpServers,omitempty"`
+	Network        map[string]any `yaml:"networkPolicy,omitempty"`
+	Cloud          map[string]any `yaml:"cloudProviders,omitempty"`
+	Integrations   []any          `yaml:"integrations,omitempty"`
+	ScorerDefaults map[string]any `yaml:"scorerDefaults,omitempty"`
+}
+
+type worker struct {
+	layer  `yaml:",inline"`
+	Role   string            `yaml:"workerRole,omitempty"`
+	Spawn  []string          `yaml:"spawnableBy,omitempty"`
+	Body   string            `yaml:"-"`
+	Skills map[string]string `yaml:"-"`
+}
+type automation struct {
+	layer    `yaml:",inline"`
+	Name     string `yaml:"displayName,omitempty"`
+	Enabled  *bool  `yaml:"enabled,omitempty"`
+	Worker   string `yaml:"worker,omitempty"`
+	Stage    string `yaml:"stage,omitempty"`
+	Triggers []trigger
+	Body     string `yaml:"-"`
+}
+type source struct {
+	manifest
+	workers     map[string]*worker
+	foreman     string
+	stages      map[string]*stage
+	automations map[string]*automation
+	unsupported string
+}
+
+type targetError struct{ error }
+
 func Load(dir string) (*Factory, error) {
-	if err := checkTree(dir); err != nil {
-		return nil, err
-	}
-	var m manifest
-	if _, err := readDoc(filepath.Join(dir, "factory.yaml"), "factory", &m); err != nil {
-		return nil, err
-	}
-	repo, err := githubapi.ParseRepo(m.Repos[0].String())
+	s, err := readSource(filepath.Clean(dir))
 	if err != nil {
-		return nil, err
+		var target *targetError
+		if errors.As(err, &target) {
+			return nil, fmt.Errorf("target support: %w", err)
+		}
+		return nil, fmt.Errorf("OFS validity: %w", err)
 	}
-	f := &Factory{Repo: repo, Group: m.Copilot.Group, Type: m.Copilot.Type, Automations: make(map[string]githubapi.Spec)}
-	if f.Type == "" {
-		f.Type = "personal"
-	}
-	if m.Defaults.Harness != nil {
-		m.Defaults.Model = m.Defaults.Harness.Model
-	}
-	root := filepath.Join(dir, "automations")
-	entries, err := os.ReadDir(root)
-	if os.IsNotExist(err) {
-		return f, nil
-	}
+	f, err := s.compile()
 	if err != nil {
-		return nil, err
-	}
-	for _, entry := range entries {
-		slug := entry.Name()
-		if !entry.IsDir() || !ValidSlug(slug) {
-			return nil, fmt.Errorf("%s: expected slug directory, got %q", root, slug)
-		}
-		path := filepath.Join(root, slug, "automation.md")
-		var a automation
-		body, err := readDoc(path, "automation", &a)
-		if err != nil {
-			return nil, err
-		}
-		spec, err := a.resolve(slug, body, m)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
-		}
-		f.Automations[slug] = spec
-	}
-	if err := checkReferences(f); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("OFS valid; target support: %w", err)
 	}
 	return f, nil
 }
 
-func (a automation) resolve(slug, body string, m manifest) (githubapi.Spec, error) {
-	spec := githubapi.Spec{Name: slug, Prompt: body, Enabled: true, ActorWrite: true, Tools: []string{}}
-	if strings.TrimSpace(body) == "" || utf8.RuneCountInString(body) > 10000 {
-		return spec, fmt.Errorf("automation prompt must be nonblank and at most 10000 characters")
+func workerPath(name string) string     { return "workers/" + name + "/worker.md" }
+func automationPath(name string) string { return "automations/" + name + "/automation.md" }
+func directories(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
 	}
-	if a.Name != "" {
-		spec.Name = a.Name
+	if err != nil {
+		return nil, err
 	}
-	if a.Enabled != nil {
-		spec.Enabled = *a.Enabled
+	var names []string
+	for _, entry := range entries {
+		if !entry.IsDir() || !filepath.IsLocal(entry.Name()) {
+			return nil, fmt.Errorf("%s: expected a resource directory for %q", dir, entry.Name())
+		}
+		names = append(names, entry.Name())
 	}
-	scope := m.Copilot.Scope
-	if m.Copilot.Actor != nil {
-		spec.ActorWrite = *m.Copilot.Actor
+	return names, nil
+}
+
+func skills(root, base string, shared map[string]string) (map[string]string, error) {
+	result := map[string]string{}
+	maps.Copy(result, shared)
+	dir := filepath.Join(root, base)
+	names, err := directories(dir)
+	if err != nil {
+		return nil, err
 	}
-	for _, l := range []layer{m.Defaults.layer, a.layer} {
-		if l.Model != "" {
-			spec.Model = l.Model
+	for _, name := range names {
+		path := filepath.Join(dir, name, "SKILL.md")
+		var header struct{ Name, Description string }
+		body, err := readDoc(path, "skill", &header)
+		if err != nil {
+			return nil, err
 		}
-		s := l.Settings
-		if s.Scope != "" {
-			scope = s.Scope
+		if header.Name != name || strings.TrimSpace(header.Description) == "" || strings.TrimSpace(body) == "" {
+			return nil, fmt.Errorf("%s: supply a matching name, description and instructions", path)
 		}
-		if s.Tools != nil {
-			spec.Tools = s.Tools
+		result[name] = fmt.Sprintf("Skill %s (%s/%s/SKILL.md)\n%s\n%s", name, filepath.ToSlash(base), name, header.Description, body)
+	}
+	return result, nil
+}
+
+func readSource(dir string) (*source, error) {
+	if err := safeParents(dir); err != nil {
+		return nil, err
+	}
+	if err := checkTree(dir); err != nil {
+		return nil, err
+	}
+	s := &source{workers: map[string]*worker{}, stages: map[string]*stage{}, automations: map[string]*automation{}}
+	if _, err := readDoc(filepath.Join(dir, "factory.yaml"), "factory", &s.manifest); err != nil {
+		return nil, err
+	}
+	for i, r := range s.Repos {
+		if len(s.Forges) > 1 && r.Forge == "" {
+			return nil, fmt.Errorf("factory.yaml repositories[%d]: specify codeForge", i)
 		}
-		if s.Effort != nil {
-			spec.Effort = *s.Effort
-		}
-		if s.History != nil {
-			spec.History = *s.History
-		}
-		if s.Actor != nil {
-			spec.ActorWrite = *s.Actor
+		if len(s.Forges) == 1 && r.Forge == "" {
+			s.Repos[i].Forge = s.Forges[0]
 		}
 	}
-	var err error
-	spec.Triggers, err = buildTriggers(a.Triggers, scope)
-	return spec, err
+	shared, err := skills(dir, "skills", nil)
+	if err != nil {
+		return nil, err
+	}
+	names, err := directories(filepath.Join(dir, "workers"))
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range names {
+		w := &worker{}
+		w.Body, err = readDoc(filepath.Join(dir, workerPath(name)), "worker", w)
+		if err != nil {
+			return nil, err
+		}
+		if w.Role == "foreman" {
+			if s.foreman != "" {
+				return nil, fmt.Errorf("%s workerRole: keep exactly one foreman (already in %s)", workerPath(name), workerPath(s.foreman))
+			}
+			s.foreman = name
+		}
+		if w.Role == "" {
+			w.Role = "custom"
+		}
+		w.Skills, err = skills(dir, "workers/"+name+"/skills", shared)
+		if err != nil {
+			return nil, err
+		}
+		s.workers[name] = w
+	}
+	if s.foreman == "" {
+		return nil, fmt.Errorf("workers/: declare exactly one foreman with workerRole")
+	}
+	if err := s.checkLayer(dir, "factory.yaml workerDefaults", s.Defaults); err != nil {
+		return nil, err
+	}
+	for _, name := range names {
+		w := s.workers[name]
+		if err := s.checkLayer(dir, workerPath(name), w.layer); err != nil {
+			return nil, err
+		}
+		if w.Spawn != nil && s.Blueprint != nil {
+			return nil, fmt.Errorf("%s: remove spawnableBy when using a blueprint", workerPath(name))
+		}
+		for _, ref := range w.Spawn {
+			if s.workers[ref] == nil {
+				return nil, fmt.Errorf("%s spawnableBy: define worker %q", workerPath(name), ref)
+			}
+		}
+	}
+	if b := s.Blueprint; b != nil {
+		if b.Worker != s.foreman {
+			return nil, fmt.Errorf("factory.yaml blueprint.worker: use the foreman %q", s.foreman)
+		}
+		if err := s.checkScope(dir, "factory.yaml blueprint", b, nil); err != nil {
+			return nil, err
+		}
+	}
+	slugs, err := directories(filepath.Join(dir, "automations"))
+	if err != nil {
+		return nil, err
+	}
+	for _, slug := range slugs {
+		path := automationPath(slug)
+		a := &automation{}
+		a.Body, err = readDoc(filepath.Join(dir, path), "automation", a)
+		if err != nil {
+			return nil, err
+		}
+		if a.Stage != "" {
+			st := s.stages[a.Stage]
+			if st == nil {
+				return nil, fmt.Errorf("%s stage: declare %q in factory.yaml blueprint.stages", path, a.Stage)
+			}
+			a.Worker = st.Worker
+		} else if a.Worker == "" {
+			a.Worker = s.foreman
+		}
+		if s.workers[a.Worker] == nil {
+			return nil, fmt.Errorf("%s worker: define %q", path, a.Worker)
+		}
+		if err := s.checkLayer(dir, path, a.layer); err != nil {
+			return nil, err
+		}
+		unnamed := false
+		for _, t := range a.Triggers {
+			if t.Schedule != nil && t.Schedule.Name == "" {
+				if unnamed {
+					return nil, fmt.Errorf("%s triggers: set schedule.name on additional schedules", path)
+				}
+				unnamed = true
+			}
+		}
+		s.automations[slug] = a
+	}
+	// Check the upstream document format even for resources this profile cannot run.
+	for _, resource := range []struct{ pattern, kind string }{
+		{"runners/*.yaml", "runner"}, {"webhooks/*.yaml", "webhook"}, {"scorers/*/scorer.md", "scorer"},
+		{"benchmarks/*/suite.yaml", "benchmark-suite"}, {"benchmarks/*/tasks/*.yaml", "benchmark-task"},
+	} {
+		files, err := fs.Glob(os.DirFS(dir), resource.pattern)
+		if err != nil {
+			return nil, err
+		}
+		for _, file := range files {
+			if _, err := readDoc(filepath.Join(dir, file), resource.kind, nil); err != nil {
+				return nil, err
+			}
+			s.unsupported = file
+		}
+	}
+	return s, nil
+}
+
+func (s *source) checkLayer(dir, path string, l layer) error {
+	if l.Runner != "" {
+		if !ValidSlug(l.Runner) {
+			return fmt.Errorf("%s runner: use a local runner name", path)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "runners", l.Runner+".yaml")); err != nil {
+			return fmt.Errorf("%s runner: %w", path, err)
+		}
+	}
+	for _, ref := range l.Required {
+		matches := 0
+		for _, r := range s.Repos {
+			if r.Repo == ref.Repo && (ref.Forge == "" || ref.Forge == r.Forge) {
+				matches++
+			}
+		}
+		if matches != 1 {
+			return fmt.Errorf("%s requiredRepos: declare %s once in factory.yaml or specify codeForge", path, ref.Repo)
+		}
+	}
+	return nil
 }

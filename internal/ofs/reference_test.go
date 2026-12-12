@@ -1,7 +1,6 @@
 package ofs
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -87,10 +86,38 @@ func TestRepositoryFactory(t *testing.T) {
 		}
 	}
 	skill := filepath.Join(root, ".github", "skills", "foreman")
-	for _, file := range []string{"SKILL.md", "factory-capabilities.md", "routing.md"} {
-		b, err := os.ReadFile(filepath.Join(skill, file))
-		if err != nil || len(strings.TrimSpace(string(b))) == 0 {
-			t.Fatalf("missing or empty %s: %v", file, err)
+	if err := f.GenerateForeman(skill, true); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReferenceBehavior(t *testing.T) {
+	f, err := Load(filepath.Join("..", "..", ".copilot-factory"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for slug, phrases := range map[string][]string{
+		"triage":      {"BOUNDED", "without a separate plan", "1. The classification is SPEC", "2. The classification is BOUNDED", "NEEDS INPUT", "Never add it yourself", "factory:needs-spec", "first match only", "stop and ask"},
+		"spec":        {"plan_approval", "AWAITING APPROVAL", "Never add it yourself"},
+		"implement":   {"bounded_approval", "plan_approval", "A manual run", "stale or rejected approval", "changed requirements", "Factory issue: #N", "Never start a second PR", "one draft PR", "End this path"},
+		"remediate":   {"full current PR head SHA", "selected findings", "Push once", "Reject a manual request"},
+		"verify":      {"Factory verify", "current SHA", "INCOMPLETE", "PASS"},
+		"review":      {"Factory review", "current SHA", "INCOMPLETE", "CHANGES REQUESTED"},
+		"observer":    {"read tools only", "last confirmed write"},
+		"pr-observer": {"read tools only", "last confirmed write"},
+	} {
+		a := f.Automations[slug]
+		if a.Model != "gpt-6.2-sol" || a.Effort != "high" {
+			t.Fatalf("unexpected model for %s", slug)
 		}
+		for _, phrase := range phrases {
+			if !strings.Contains(a.Prompt, phrase) {
+				t.Errorf("%s missing %q", slug, phrase)
+			}
+		}
+	}
+	o := f.Automations["observer"].Triggers["interval"]
+	if o["hour_utc"] != 7 || o["minute_utc"] != 15 {
+		t.Fatalf("wrong scan time %v", o)
 	}
 }

@@ -236,7 +236,7 @@ func TestChainGroupAndPullConverge(t *testing.T) {
 	if !slices.Equal(s.writes, want) {
 		t.Fatalf("writes: %v", s.writes)
 	}
-	if refs := s.autos["id-1"].Triggers["automation_completed"]["automation_ids"]; !reflect.DeepEqual(refs, []any{"id-2"}) {
+	if refs := s.autos["id-2"].Triggers["automation_completed"]["automation_ids"]; !reflect.DeepEqual(refs, []any{"id-1"}) {
 		t.Fatalf("upstream IDs: %v", refs)
 	}
 	l, err = lockfile.Read(dir, repo.String())
@@ -269,8 +269,9 @@ func TestChainGroupAndPullConverge(t *testing.T) {
 	if err := Pull(ctx, s, repo, PullOptions{Groups: true}, pulled); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(pulled, "workers")); !os.IsNotExist(err) {
-		t.Fatalf("pull should not create workers: stat returned %v", err)
+	manifest, err := os.ReadFile(filepath.Join(pulled, "factory.yaml"))
+	if err != nil || strings.Contains(string(manifest), "blueprint:") {
+		t.Fatalf("pull must not invent a blueprint: %s %v", manifest, err)
 	}
 	f, err = ofs.Load(pulled)
 	if err != nil {
@@ -368,7 +369,7 @@ func TestGroupsAreOffByDefault(t *testing.T) {
 	if err := p.Apply(ctx, dir); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"create id-2", "create id-3", "update id-2", "update id-1"}; !slices.Equal(s.writes, want) {
+	if want := []string{"create id-2", "create id-3", "update id-1"}; !slices.Equal(s.writes, want) {
 		t.Fatalf("writes: %v", s.writes)
 	}
 	if len(s.groupCalls) > 0 || len(s.groupKeys) > 0 {
@@ -553,5 +554,75 @@ func TestDeleteReportsCheckpointFailure(t *testing.T) {
 	}
 	if len(s.autos) != 0 || l.Automations["target"] != "id-1" {
 		t.Fatal("confirmed deletion or recovery ID was lost")
+	}
+}
+
+func TestCompiledBlueprintPlan(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", ".copilot-factory"))); err != nil {
+		t.Fatal(err)
+	}
+	f, err := ofs.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := lockfile.New(f.Repo.String())
+	api := &server{autos: map[string]githubapi.Automation{}}
+	plan, err := Build(t.Context(), api, f, l, Options{})
+	if err != nil || len(plan.Changes) != 8 || len(api.writes) != 0 {
+		t.Fatalf("initial plan %v %v", plan, err)
+	}
+	if err := plan.Apply(t.Context(), dir); err != nil {
+		t.Fatal(err)
+	}
+	l, err = lockfile.Read(dir, f.Repo.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, slug := range []string{"observer", "pr-observer"} {
+		actual := api.autos[l.Automations[slug]].Triggers["automation_failed"]["automation_ids"].([]any)
+		for i, name := range f.Automations[slug].Triggers["automation_failed"]["automation_ids"].([]any) {
+			if l.Automations[name.(string)] != actual[i] {
+				t.Fatal("unresolved upstream", slug, actual)
+			}
+		}
+	}
+	api.writes = nil
+	plan, err = Build(t.Context(), api, f, l, Options{})
+	if err != nil || len(plan.Changes) != 0 {
+		t.Fatal("expected convergence", plan, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "stages", "verify.md"), []byte("Check the exact revision again."), 0644); err != nil {
+		t.Fatal(err)
+	}
+	f, err = ofs.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err = Build(t.Context(), api, f, l, Options{})
+	if err != nil || !slices.Equal(plan.Changes, []string{"update automation: verify"}) || len(api.writes) != 0 {
+		t.Fatal("missing source drift", plan, err)
+	}
+	if err := plan.Apply(t.Context(), dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := api.autos[l.Automations["verify"]].Prompt; got != f.Automations["verify"].Prompt {
+		t.Fatal("applied prompt differs from plan")
+	}
+	importDir := filepath.Join(t.TempDir(), "imported")
+	if err := Pull(t.Context(), api, f.Repo, PullOptions{}, importDir); err != nil {
+		t.Fatal(err)
+	}
+	imported, err := ofs.Load(importDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := lockfile.Read(importDir, f.Repo.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err = Build(t.Context(), api, imported, ids, Options{})
+	if err != nil || len(plan.Changes) > 0 {
+		t.Fatal("import drift", plan, err)
 	}
 }

@@ -113,7 +113,7 @@ func Build(ctx context.Context, api remote, f *ofs.Factory, l *lockfile.Lock, op
 	return p, nil
 }
 
-// Missing upstreams are omitted entirely in phase one, never replaced with an empty filter.
+// A partial result indicates pending creations. It must never be sent to GitHub.
 func resolve(spec githubapi.Spec, ids map[string]string) (githubapi.Spec, bool) {
 	out := githubapi.Triggers{}
 	resolved := true

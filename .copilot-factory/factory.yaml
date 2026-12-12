@@ -1,15 +1,77 @@
 schemaVersion: "0.1"
-name: gh-factory development
-description: Turn repository issues into verified draft pull requests for maintainer review.
+name: Repository development
+description: Prepare a draft pull request and evidence for a maintainer.
 repositories:
   - owner: swnger
     name: gh-factory
-defaults:
-  model: gpt-6.2-sol
+workerDefaults:
+  harness:
+    type: github-copilot
+    model: gpt-6.2-sol
+    reasoningLevel: high
   x-copilot:
-    reasoning_effort: high
     require_actor_write_permission: true
     write_scope: trigger
-    continuous_history: false
 x-copilot:
   type: shared
+blueprint:
+  worker: foreman
+  start:
+    to: triage
+  stages:
+    triage:
+      worker: triage
+      inputs: An open issue, the latest decisions and related work.
+      prompt: {file: stages/triage.md}
+      outputs: A classification, evidence, scope, risks and acceptance checks.
+      gates:
+        bounded_approval:
+          when: The classification is BOUNDED.
+          prompt: Do you approve the linked bounded scope for implementation without a separate plan?
+          outputs: APPROVED with the current scope link, or REVISE with feedback.
+      to:
+        - stage: spec
+          when: The classification is SPEC and the requester permits planning.
+        - stage: implement
+          when: The classification is BOUNDED and bounded_approval returned APPROVED.
+        - stage: end
+          when: The issue is a duplicate, needs input, has an answer or lacks authorization.
+    spec:
+      worker: spec
+      inputs: An explicit planning request, current requirements and available triage evidence.
+      prompt: {file: stages/spec.md}
+      outputs: A plan link, numbered acceptance criteria and any open questions.
+      gates:
+        plan_approval:
+          when: The plan has no open questions.
+          prompt: Do you approve this exact plan for implementation?
+          outputs: APPROVED with the current plan link, or REVISE with feedback.
+      to:
+        - stage: implement
+          when: No questions remain and plan_approval returned APPROVED.
+        - stage: end
+          when: The plan needs revision or more information.
+    implement:
+      worker: implement
+      inputs: The open issue, the current bounded scope or plan and a maintainer approval link.
+      prompt: {file: stages/implement.md}
+      outputs: One linked draft PR, the head SHA and test evidence.
+      to: end
+    review:
+      worker: review
+      inputs: An open factory PR, its current head SHA and the approved scope.
+      prompt: {file: stages/review.md}
+      outputs: One independent review report for the current SHA.
+      to: end
+    verify:
+      worker: verify
+      inputs: An open factory PR, its current head SHA and the approved criteria.
+      prompt: {file: stages/verify.md}
+      outputs: One independent verification report for the current SHA.
+      to: end
+    remediate:
+      worker: revision
+      inputs: A human maintainer must post the full current PR head SHA and selected findings before adding the request label.
+      prompt: {file: stages/remediate.md}
+      outputs: One push to the PR branch and one report with the new SHA and test results.
+      to: end

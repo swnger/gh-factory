@@ -3,6 +3,7 @@ package ofs
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -14,9 +15,12 @@ type trigger struct {
 	Event    string            `json:"event" yaml:"event"`
 	Filter   githubapi.Options `json:"filter" yaml:"filter,omitempty"`
 	Copilot  githubapi.Options `json:"x-copilot" yaml:"x-copilot,omitempty"`
-	Schedule *struct {
-		Cron string `json:"cron" yaml:"cron"`
-	} `json:"schedule" yaml:"schedule,omitempty"`
+	Schedule *schedule         `json:"schedule" yaml:"schedule,omitempty"`
+}
+
+type schedule struct {
+	Name string `yaml:"name,omitempty"`
+	Cron string `json:"cron" yaml:"cron"`
 }
 
 func interval(cron string) (githubapi.Options, error) {
@@ -66,6 +70,17 @@ func buildTriggers(ts []trigger, scope string) (githubapi.Triggers, error) {
 	result := githubapi.Triggers{}
 	for _, t := range ts {
 		event := t.Event
+		if t.Provider != "github" && t.Provider != "schedule" {
+			return nil, fmt.Errorf("unsupported provider %q; use github or schedule", t.Provider)
+		}
+		if event == "interval" {
+			return nil, fmt.Errorf("use schedule.cron for an interval")
+		}
+		for _, key := range []string{"write_scope", "allow_copilot_triggers"} {
+			if _, ok := t.Filter[key]; ok {
+				return nil, fmt.Errorf("move filter.%s to x-copilot", key)
+			}
+		}
 		opts := githubapi.Options{}
 		if t.Provider == "github" && event == "manual" {
 			if len(ts) != 1 || len(t.Filter)+len(t.Copilot) != 0 || t.Schedule != nil {
@@ -92,7 +107,7 @@ func buildTriggers(ts []trigger, scope string) (githubapi.Triggers, error) {
 		if _, ok := result[event]; ok {
 			return nil, fmt.Errorf("duplicate trigger %q", event)
 		}
-		if _, explicit := opts["write_scope"]; !explicit && scope != "" {
+		if scope != "" {
 			opts["write_scope"] = scope
 		}
 		maps.Copy(opts, t.Copilot)
@@ -111,36 +126,69 @@ func buildTriggers(ts []trigger, scope string) (githubapi.Triggers, error) {
 	return result, nil
 }
 
-func checkReferences(f *Factory) error {
+// CreationOrder puts each upstream before its dependents so even a first
+// create carries the complete filter with locked IDs.
+func (f *Factory) CreationOrder() ([]string, error) {
+	var order []string
 	done, visiting := map[string]bool{}, map[string]bool{}
 	var visit func(string) error
 	visit = func(slug string) error {
 		if visiting[slug] {
-			return fmt.Errorf("cyclic automation reference at %s", slug)
+			return fmt.Errorf("%s filter.automation_ids: remove cyclic automation reference", automationPath(slug))
 		}
 		if done[slug] {
 			return nil
 		}
 		visiting[slug] = true
-		for _, o := range f.Automations[slug].Triggers {
+		triggers := f.Automations[slug].Triggers
+		for _, event := range slices.Sorted(maps.Keys(triggers)) {
+			o := triggers[event]
 			ids, _ := o["automation_ids"].([]any)
 			for _, v := range ids {
 				ref := v.(string)
 				if _, ok := f.Automations[ref]; !ok {
-					return fmt.Errorf("%s: unknown upstream automation %q (use a directory slug)", slug, ref)
+					return fmt.Errorf("%s filter.automation_ids: unknown upstream automation %q (use a directory slug)", automationPath(slug), ref)
 				}
 				if err := visit(ref); err != nil {
 					return err
 				}
 			}
 		}
+		order = append(order, slug)
 		done[slug], visiting[slug] = true, false
 		return nil
 	}
 	for _, slug := range f.Slugs() {
 		if err := visit(slug); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return order, nil
+}
+
+func cronForInterval(o githubapi.Options) (string, error) {
+	values, ok := o["cadence"].([]any)
+	if !ok || len(values) != 1 {
+		return "", fmt.Errorf("cannot import interval as one OFS schedule")
+	}
+	minute, hour, day := "0", "0", "1"
+	if o["minute_utc"] != nil {
+		minute = fmt.Sprint(o["minute_utc"])
+	}
+	if o["hour_utc"] != nil {
+		hour = fmt.Sprint(o["hour_utc"])
+	}
+	if o["day_of_week"] != nil {
+		day = fmt.Sprint(o["day_of_week"])
+	}
+	switch values[0] {
+	case "hourly":
+		return "0 * * * *", nil
+	case "daily":
+		return minute + " " + hour + " * * *", nil
+	case "weekly":
+		return minute + " " + hour + " * * " + day, nil
+	default:
+		return "", fmt.Errorf("unsupported interval cadence")
+	}
 }

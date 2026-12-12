@@ -1,7 +1,9 @@
 package ofs
 
 import (
+	"bytes"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -14,12 +16,31 @@ import (
 // NewDirectory publishes only a complete, locally valid factory and never merges
 // generated documents with a user's authored prompts.
 func NewDirectory(dir string, populate func(string) error) error {
+	return newDirectory(dir, populate, nil)
+}
+func newDirectory(dir string, populate func(string) error, check func(*Factory) error) error {
+	dir = filepath.Clean(dir)
+	if err := safeParents(dir); err != nil {
+		return err
+	}
 	if _, err := os.Lstat(dir); err == nil {
 		return fmt.Errorf("%s already exists; choose a new directory", dir)
 	} else if !os.IsNotExist(err) {
 		return err
 	}
 	parent := filepath.Dir(filepath.Clean(dir))
+	var missing []string
+	for p := parent; ; p = filepath.Dir(p) {
+		if _, err := os.Lstat(p); !os.IsNotExist(err) {
+			break
+		}
+		missing = append(missing, p)
+	}
+	defer func() {
+		for _, p := range missing {
+			_ = os.Remove(p)
+		}
+	}()
 	if err := os.MkdirAll(parent, 0755); err != nil {
 		return err
 	}
@@ -31,8 +52,17 @@ func NewDirectory(dir string, populate func(string) error) error {
 	if err := populate(tmp); err != nil {
 		return err
 	}
-	if _, err := Load(tmp); err != nil {
+	f, err := Load(tmp)
+	if err != nil {
 		return err
+	}
+	if check != nil {
+		if err := check(f); err != nil {
+			return err
+		}
+	}
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		return fmt.Errorf("%s: destination is no longer available", dir)
 	}
 	return os.Rename(tmp, dir)
 }
@@ -52,7 +82,11 @@ func writeDoc(path string, header any, markdown bool, body string) error {
 }
 
 func Write(dir string, f *Factory) error {
-	m := manifest{Version: "0.1", Name: f.Repo.Name + " factory", Repos: []githubapi.Repo{f.Repo}}
+	m := manifest{Version: "0.1", Name: f.Repo.Name + " factory", Repos: []repository{{Repo: f.Repo}}}
+	m.Defaults.Harness = map[string]any{"type": "github-copilot", "model": ""}
+	if err := writeDoc(filepath.Join(dir, workerPath("foreman")), worker{Role: "foreman"}, true, ""); err != nil {
+		return err
+	}
 	m.Copilot.Type, m.Copilot.Group = f.Type, f.Group
 	if err := writeDoc(filepath.Join(dir, "factory.yaml"), m, false, ""); err != nil {
 		return err
@@ -69,7 +103,8 @@ func Write(dir string, f *Factory) error {
 			a.Settings.History = &s.History
 		}
 		if s.Effort != "" {
-			a.Settings.Effort = &s.Effort
+			a.Model = ""
+			a.Harness = map[string]any{"model": s.Model, "reasoningLevel": s.Effort}
 		}
 		for _, event := range slices.Sorted(maps.Keys(s.Triggers)) {
 			t := trigger{Provider: "github", Event: event, Filter: githubapi.Options{}, Copilot: githubapi.Options{}}
@@ -83,6 +118,13 @@ func Write(dir string, f *Factory) error {
 					t.Filter[key] = v
 				}
 			}
+			if event == "interval" {
+				cron, err := cronForInterval(t.Filter)
+				if err != nil {
+					return fmt.Errorf("%s: %w", slug, err)
+				}
+				t.Provider, t.Event, t.Filter, t.Schedule = "schedule", "cron_fired", nil, &schedule{Cron: cron}
+			}
 			a.Triggers = append(a.Triggers, t)
 		}
 		if len(a.Triggers) == 0 {
@@ -95,9 +137,76 @@ func Write(dir string, f *Factory) error {
 	return nil
 }
 
-func Init(dir string, repo githubapi.Repo) error {
-	f := Factory{Repo: repo, Type: "personal", Automations: map[string]githubapi.Spec{
-		"hello": {Name: "Factory hello", Prompt: "Reply with a one-sentence greeting. Do not modify the repository.", Enabled: true, ActorWrite: true},
-	}}
-	return NewDirectory(dir, func(tmp string) error { return Write(tmp, &f) })
+// Init copies only source files from the embedded reference factory.
+func Init(dir string, repo githubapi.Repo, template fs.FS) (*Factory, error) {
+	var f *Factory
+	err := newDirectory(dir, func(tmp string) error {
+		return fs.WalkDir(template, ".", func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				return nil
+			}
+			data, err := fs.ReadFile(template, path)
+			if err != nil {
+				return err
+			}
+			if path == "factory.yaml" {
+				var doc yaml.Node
+				if err := yaml.Unmarshal(data, &doc); err != nil {
+					return err
+				}
+				if len(doc.Content) == 0 {
+					return fmt.Errorf("empty template")
+				}
+				fields := doc.Content[0].Content
+				for i := 0; i+1 < len(fields); i += 2 {
+					if fields[i].Value == "repositories" {
+						if err := fields[i+1].Encode([]githubapi.Repo{repo}); err != nil {
+							return err
+						}
+					}
+				}
+				var buf bytes.Buffer
+				enc := yaml.NewEncoder(&buf)
+				enc.SetIndent(2)
+				if err := enc.Encode(&doc); err != nil {
+					return err
+				}
+				data = buf.Bytes()
+			}
+			dest := filepath.Join(tmp, filepath.FromSlash(path))
+			if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
+				return err
+			}
+			return os.WriteFile(dest, data, 0644)
+		})
+	}, func(compiled *Factory) error {
+		if compiled.Repo != repo || compiled.Type != "shared" || len(compiled.Automations) != 8 || compiled.source.Blueprint == nil {
+			return fmt.Errorf("incomplete reference template for %s", repo)
+		}
+		f = compiled
+		return nil
+	})
+	return f, err
+}
+
+func safeParents(path string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	for p := abs; ; p = filepath.Dir(p) {
+		info, err := os.Lstat(p)
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		if err == nil && info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%s: refuse to follow a symlink", p)
+		}
+		if filepath.Dir(p) == p {
+			return nil
+		}
+	}
 }
