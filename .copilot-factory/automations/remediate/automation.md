@@ -17,5 +17,6 @@ x-copilot:
     - github/issue_read
     - github/get_file_contents
     - github/add_issue_comment
+    - github/update_issue_labels
     - report_progress
 ---

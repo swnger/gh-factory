@@ -123,10 +123,11 @@ For approval, put a named gate on the stage that publishes the proposal.
 Give the question and expected answer, and quote the question in the
 stage procedure. Refer to a conditional gate by name
 in the condition for the next stage. Use one destination label event that
-requires write access and excludes Copilot. A maintainer records the decision
-with a link to the current proposal and adds the label. The next session
-checks the answer, its author and the current inputs again. Manual entry cannot
-replace that event. A rejected or stale decision stops publication.
+requires write access and excludes Copilot. GitHub checks who adds the
+label, so adding it is the approval of the latest proposal. A comment can
+narrow it in any words. The next session checks that the requirements did
+not change after the proposal and asks in a comment if they did. Manual
+entry cannot replace that event.
 
 For example, this valid OFS gate list requires two ordered pauses.
 
@@ -160,11 +161,11 @@ filter, a push to the same PR did not start the worker. The scheduled
 observer uses this qualifier only for search.
 
 The three workers use [one procedure](../.copilot-factory/stages/pr.md).
-They search issue comments for the exact PR URL and verify the Copilot
-author, branch, original commit, proposal and approval. A direct GitHub
-link helps locate the issue. The workers stop if the evidence conflicts.
-If the comment is late, an open event permits two more reads. Search
-indexing can take longer. Check the run summary if a report is missing.
+They search issue comments for the exact PR URL and check the Copilot
+author, branch, original commit and proposal. If the comment is late, an
+open event permits two more reads, then the workers use the issue that
+GitHub links to the PR. If the evidence still conflicts, they ask in one
+PR comment instead of stopping silently.
 
 Review and verification cover the full PR diff from the merge base to
 the recorded head. The last commit can be empty. Use the PR base and

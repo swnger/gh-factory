@@ -28,12 +28,12 @@ blueprint:
         bounded_approval:
           when: The classification is BOUNDED.
           prompt: Do you approve the linked bounded scope for implementation without a separate plan?
-          outputs: APPROVED with the current scope link, or REVISE with feedback.
+          outputs: The maintainer adds the implementation label, or comments with requested changes.
       to:
         - stage: spec
           when: The classification is SPEC and the requester permits planning.
         - stage: implement
-          when: The classification is BOUNDED and bounded_approval returned APPROVED.
+          when: The classification is BOUNDED and a maintainer granted bounded_approval.
         - stage: end
           when: The issue is a duplicate, needs input, has an answer or lacks authorization.
     spec:
@@ -45,15 +45,15 @@ blueprint:
         plan_approval:
           when: The plan has no open questions.
           prompt: Do you approve this exact plan for implementation?
-          outputs: APPROVED with the current plan link, or REVISE with feedback.
+          outputs: The maintainer adds the implementation label, or comments with requested changes.
       to:
         - stage: implement
-          when: No questions remain and plan_approval returned APPROVED.
+          when: No questions remain and a maintainer granted plan_approval.
         - stage: end
           when: The plan needs revision or more information.
     implement:
       worker: implement
-      inputs: The open issue, the current bounded scope or plan and a maintainer approval link.
+      inputs: The open issue, its latest bounded scope or plan, and the implementation label from a maintainer.
       prompt: {file: stages/implement.md}
       outputs: One linked draft PR, the head SHA and test evidence.
       to: end
@@ -71,7 +71,7 @@ blueprint:
       to: end
     remediate:
       worker: revision
-      inputs: A human maintainer must post the full current PR head SHA and selected findings before adding the request label.
+      inputs: Requests for changes on the PR from people with write access, and the revision label.
       prompt: {file: stages/pr.md}
       outputs: One push to the PR branch and one report with the new SHA and test results.
       to: end

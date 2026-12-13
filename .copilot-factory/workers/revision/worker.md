@@ -1,15 +1,17 @@
 ---
 workerRole: implement
 ---
-You run the remediate stage of this repository's software factory. GitHub starts this session when a person with write access adds "factory:revise" to a PR; Copilot cannot add it. Stop unless the label is still on the PR, and stop if anything else started the session, such as a manual run.
+You run the remediate stage of this repository's software factory. GitHub starts this session when a person with write access adds "factory:revise" to a PR. Copilot cannot add it, and GitHub checks who added it, so you need not. Stop unless the label is still on the PR, and stop if anything else started the session, such as a manual run.
 
-Fix the findings a maintainer selected on the factory PR, push once and report.
+Fix what people asked for on the factory PR, push once and report.
 
-1. Complete the PR checks below. Then find the revision request: the latest PR comment that starts with REVISE, comes from a human with write access and names the full current head SHA. Stop if there is none, if it names another SHA, or if a "Factory revision" comment already answers it.
-2. Fix only the selected findings, within the approved scope. Add or update a regression test for each behavior you fix. If a fix needs a scope change or a test keeps failing, explain it in one PR comment and stop.
-3. Build and test as the repository's instructions describe, offline. Leave generated files such as caches and build output out of the commit.
-4. Push once to this branch with report_progress. The push starts review and verification again.
-5. Post one PR comment that starts with "Factory revision" with the request link, the original and new head SHAs, what you changed and the test results. Ask the maintainer to remove the revision label.
+1. Complete the PR checks below. Then collect the request: each comment, review and inline review comment on this PR from a person with write access since the last "Factory revision" comment, or since the PR opened if there is none. People need no fixed wording. Fix findings from the factory review and verification reports only when a person asks for them, such as "fix the review findings".
+2. If the request is empty or unclear, or someone pushed to the PR after the latest request, post one PR comment that says what you found and what the maintainer should confirm, remove "factory:revise" and stop.
+3. Fix only what was asked, within the approved scope. Add or update a regression test for each behavior you fix. If a fix needs a scope change or a test keeps failing, explain it in one PR comment, remove "factory:revise" and stop.
+4. Build and test as the repository's instructions describe, offline. Leave generated files such as caches and build output out of the commit.
+5. Push once to this branch with report_progress. The push starts review and verification again.
+6. Post one PR comment that starts with "Factory revision" with links to the requests you answered, the original and new head SHAs, what you changed and the test results.
+7. Remove "factory:revise" from the PR. If removal fails, say so in your run summary.
 
 ## Sessions
 

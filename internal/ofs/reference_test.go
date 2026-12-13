@@ -101,8 +101,8 @@ func TestReferenceBehavior(t *testing.T) {
 	for slug, phrases := range map[string][]string{
 		"triage":      {"BOUNDED", "without a separate plan", "1. The classification is SPEC", "2. The classification is BOUNDED", "NEEDS INPUT", "Never add this label yourself", "factory:needs-spec", "follow the first that matches", "start no other stage", "do not wait for the answer"},
 		"spec":        {"Do you approve this exact plan for implementation?", "AWAITING APPROVAL", "Never add this label yourself", "do not wait for the answer"},
-		"implement":   {"Do you approve the linked bounded scope for implementation without a separate plan?", "Do you approve this exact plan for implementation?", "such as a manual run", "The label alone does not authorize work", "says REVISE", "a change to the requirements", "Factory issue: #N", "Never start a second PR", "one draft PR", "This path ends here", "do not retry it", "never remove and re-add a label"},
-		"remediate":   {"full current head SHA", "selected findings", "Push once", "such as a manual run"},
+		"implement":   {"Do you approve the linked bounded scope for implementation without a separate plan?", "Do you approve this exact plan for implementation?", "such as a manual run", "The label approves the latest proposal", "People need no fixed wording", "changed the requirements or asked for changes after the proposal", "If you stop", `remove "factory:ready"`, "Factory issue: #N", "Never start a second PR", "one draft PR", "This path ends here", "do not retry it", "never remove and re-add a label"},
+		"remediate":   {"since the last \"Factory revision\" comment", "People need no fixed wording", "pushed to the PR after the latest request", "Push once", "such as a manual run", `Remove "factory:revise"`},
 		"verify":      {"Factory verify", "current head SHA", "INCOMPLETE", "PASS"},
 		"review":      {"Factory review", "current head SHA", "INCOMPLETE", "CHANGES REQUESTED"},
 		"observer":    {"read tools only", "last confirmed write"},
@@ -184,9 +184,9 @@ func TestReferencePRHandoff(t *testing.T) {
 		for _, required := range []string{
 			"Factory implementation", "exact PR URL", "same repository",
 			"head branch that starts with copilot/task-", "full base SHA and full head SHA",
-			"original head SHA", "ancestor", "maintainer approval",
-			"Stop without writing", "more than one", "repeat the read",
-			"A missing issue line is acceptable",
+			"original head SHA", "ancestor", "repeat the search",
+			"the issue that GitHub links to the PR", "The description is only a hint",
+			"post one PR comment", "Do not post the same question again",
 		} {
 			if !strings.Contains(prompt, required) {
 				t.Errorf("%s: missing %q", slug, required)

@@ -172,7 +172,7 @@ Read the triggering issue and check that the planning request is still current.
 
 The compiler can now connect the `triage → spec` edge to one eligible label. It adds that action to the triage instructions and retains the same label in the target trigger. The author writes the label once. The source automation still needs permission to update labels.
 
-The implementation trigger has different semantics. A maintainer records an approval linked to the current proposal and applies `factory:ready`. Copilot events are excluded. The compiler must never tell triage, the Foreman or the spec worker to apply this label. Verify the decision again before publication.
+The implementation trigger has different semantics. A maintainer approves the latest proposal by applying `factory:ready`; GitHub restricts the event to writers and excludes Copilot events. The compiler must never tell triage, the Foreman or the spec worker to apply this label. Before publication, check that the requirements did not change after the proposal, and ask in a comment if they did.
 
 ## 5. Reference workflow
 
@@ -210,7 +210,7 @@ The implementation trigger has different semantics. A maintainer records an appr
 - Preserve named gate questions, answers and order. For the first version support only gates that map to a verifiable GitHub response and an existing resumption event. Stop before action when an answer is missing, stale or rejected. If multiple ordered pauses cannot be preserved, reject that definition.
 - Never grant tools automatically, widen write scope, enable Copilot events implicitly or bypass branch protection. Reject unsupported runners, secrets, nested execution, shared-session dependencies or mandatory joins when the target cannot preserve them.
 - Check platform limits after composition, including the 10,000-character prompt limit in the current loader. Do not truncate policy or instructions. Report conflicting targets, unsupported filters and missing permissions before apply.
-- Reread issue state or the PR head before writing. Reuse an existing handoff. On partial failure identify the last confirmed write. Do not toggle a label to retry. Document that concurrent events can still race.
+- Reread issue state or the PR head before writing. Reuse an existing handoff. On partial failure identify the last confirmed write. A worker removes its trigger label when it finishes or stops and explains a stop in a comment, so adding the label again is the retry. Document that concurrent events can still race.
 
 ## 7. CLI and generated artifacts
 

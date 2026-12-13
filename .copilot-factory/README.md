@@ -20,8 +20,8 @@ A label requests work. It gives no proof that a session started.
 |---|---|---|
 | `factory:triage` | Existing issue | A writer or an authorized Copilot session can request another investigation. |
 | `factory:needs-spec` | Issue | A writer or an authorized Copilot session can request a plan. |
-| `factory:ready` | Issue | A human maintainer must approve the current scope or plan first. |
-| `factory:revise` | PR | A human maintainer must specify the full current SHA and the findings to correct. |
+| `factory:ready` | Issue | A writer approves the latest proposal by adding the label. Copilot cannot add it. |
+| `factory:revise` | PR | A writer asks for changes in PR comments or a review, then adds the label. Copilot cannot add it. |
 
 ```sh
 gh label create factory:triage
@@ -61,22 +61,24 @@ If you apply them, events and the daily scan can cause charges.
 2. Read the triage result. Answer questions on the issue. Use the triage
    label once for a new investigation.
 3. Authorize planning for a complex change. A bounded change can omit the plan.
-4. A maintainer posts APPROVED with the current proposal link or REVISE with
-   feedback. After APPROVED, a maintainer adds the implementation label. The
-   session checks the approval comment because it cannot see who added the
-   label. After REVISE, add the triage or planning label for a new proposal.
-   Remove the label after the run. Get a new decision if the requirements change.
+4. To approve the latest proposal, a maintainer adds the implementation
+   label. A comment before it can narrow the scope, in any words. To ask for
+   changes, comment on the issue and add the triage or planning label for a
+   new proposal. If the requirements changed after the proposal, the session
+   asks instead of implementing.
 5. Read the `Factory implementation` comment on the issue. Check the PR
-   link, branch, full head SHA, approval and approved proposal. The PR
+   link, branch, full head SHA and the proposal it implements. The PR
    event starts independent review and verification.
-6. For a revision, post the full head SHA and selected findings. Add the
-   revision label. Remove it after the run. One push requests both checks again.
+6. For a revision, say what to change in PR comments or a review, in your
+   own words, and add the revision label. One push requests both checks again.
    A human must compare the latest reports and CI results before merge.
 7. Read both observers' run summaries for failures. At 07:15 UTC, the issue
    observer checks for delays and unresolved `Factory publication failed`
    comments. After a partial write, check the last confirmed result before
    a manual retry.
-   Never toggle a label to retry. Label removal cannot cancel a run.
+   Each worker removes its label when it finishes or stops, and a stopped
+   worker says why in a comment. To retry, add the label again after the
+   last run ended. Label removal cannot cancel a run.
 
 ## Check publication
 
@@ -103,11 +105,12 @@ Review and verification check the full PR diff. Compare the merge base
 with the current head even if the last commit is empty. Check that both
 reports give the current head SHA.
 
-Review, verification and revision use the issue comment. They check the
-original commit against the PR history after each revision. An open event
-can arrive before the comment. The workers check again after a short wait.
-If the evidence is missing or ambiguous, they stop without a write.
-Check the run summaries for the cause of a missing report.
+Review, verification and revision find the issue through that comment.
+An open event can arrive before the comment, so the workers check again
+after a short wait, then fall back to the issue that GitHub links to the
+PR. If they still cannot tell which issue or proposal the PR implements,
+they ask in one PR comment instead of stopping silently. They skip PRs
+that are not from the factory without a comment.
 
 A completed run can lack a draft PR. If the PR is missing, read the issue
 comments and the run summary. Check the remote branch for the commit.
