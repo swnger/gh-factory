@@ -83,7 +83,7 @@ func TestOfflineInit(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, want := range []string{"acme/payments", "shared", "8 enabled", "charges", "validate", "generate foreman"} {
+			for _, want := range []string{"acme/payments", "shared", "8 enabled", "charges", "validate", "generate skills"} {
 				if !strings.Contains(out, want) {
 					t.Fatalf("missing %s in %s", want, out)
 				}
@@ -127,14 +127,14 @@ func TestOfflineInit(t *testing.T) {
 			if _, err := cli(t, append([]string{"init"}, test.args...)...); err == nil {
 				t.Fatal("second init succeeded")
 			}
-			if _, err := cli(t, "generate", "foreman", test.dir, "--output-dir", "preview"); err != nil {
+			if _, err := cli(t, "generate", "skills", test.dir, "--output-dir", "preview"); err != nil {
 				t.Fatal(err)
 			}
-			b, err := os.ReadFile(filepath.Join("preview", "automations", "spec", "automation.md"))
+			b, err := os.ReadFile(filepath.Join("preview", "foreman", "automations", "spec", "automation.md"))
 			if err != nil || !strings.Contains(string(b), "request-plan") || strings.Contains(string(b), "factory:needs-spec") {
 				t.Fatal("lost custom trigger", err)
 			}
-			if _, err := cli(t, "generate", "foreman", test.dir, "--output-dir", "preview", "--check"); err != nil {
+			if _, err := cli(t, "generate", "skills", test.dir, "--output-dir", "preview", "--check"); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := cli(t, "apply", test.dir); err == nil || !strings.Contains(err.Error(), "generate prompts") {
@@ -149,7 +149,7 @@ func TestOfflineInit(t *testing.T) {
 			if err := os.WriteFile(file, []byte("invalid"), 0644); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := cli(t, "generate", "foreman", test.dir, "--output-dir", "invalid"); err == nil {
+			if _, err := cli(t, "generate", "skills", test.dir, "--output-dir", "invalid"); err == nil {
 				t.Fatal("invalid source accepted")
 			}
 			if _, err := os.Stat("invalid"); !os.IsNotExist(err) {

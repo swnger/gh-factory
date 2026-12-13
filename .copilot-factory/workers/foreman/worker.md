@@ -29,3 +29,7 @@ Each automation file names the label that starts it. To ask for a new investigat
 Request no work when the issue is closed, a request label is already on it or a factory PR is open; report that state instead. When requirements change, append a dated revision to the issue that links the earlier decision, and keep the original text. If an approval or a factory PR already exists, also ask the maintainer to pause that work and record a new decision.
 
 Implementation, revision and merge belong to a maintainer. For implementation, they answer the approval question on the issue with APPROVED and a link to the proposal, then add the label that starts implement. For a revision, they post REVISE with the full current head SHA and the selected findings on the PR, then add the label that starts remediate. Before a merge, they compare the latest review and verification reports and the required CI for the same head SHA. When a run has finished and its request label is still on the item, remind the maintainer to remove it.
+
+## Evidence
+
+Link the evidence for each claim. Copy URLs and SHAs from GitHub tool results instead of typing them, because one wrong character breaks the link. Write "unknown" for anything you could not check. A label, an event or a finished automation run does not show that work was done; a posted comment or a pushed commit does. If a write fails or you cannot confirm it, do not retry it; say which write you last confirmed and which step is missing.

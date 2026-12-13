@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/swnger/gh-factory/internal/githubapi"
 )
@@ -184,12 +183,4 @@ func (s *source) compile() (*Factory, error) {
 		return nil, err
 	}
 	return f, nil
-}
-
-func (w *worker) instructions() string {
-	parts := []string{strings.TrimSpace(w.Body)}
-	for _, name := range slices.Sorted(maps.Keys(w.Skills)) {
-		parts = append(parts, w.Skills[name])
-	}
-	return strings.Join(parts, "\n\n")
 }

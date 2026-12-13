@@ -85,8 +85,7 @@ func TestRepositoryFactory(t *testing.T) {
 			}
 		}
 	}
-	skill := filepath.Join(root, ".github", "skills", "foreman")
-	if err := f.GenerateForeman(skill, true); err != nil {
+	if err := f.GenerateSkills(filepath.Join(root, ".github", "skills"), true); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.GeneratePrompts(filepath.Join(root, ".copilot-factory"), true); err != nil {

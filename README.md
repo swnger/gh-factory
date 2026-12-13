@@ -27,7 +27,7 @@ with a GitHub remote. If Git cannot identify the repository, use
 ```sh
 gh factory init
 gh factory validate
-gh factory generate foreman --output-dir preview/foreman
+gh factory generate skills --output-dir preview/skills
 ```
 
 `init` creates the [reference factory](.copilot-factory/README.md) in
@@ -37,14 +37,14 @@ skills and GitHub settings unchanged. The three commands work offline.
 1. Check the target repository and model in `factory.yaml`.
 2. Edit the workers, procedures, gates, events and tool lists.
 3. Write the final prompts and read their diff.
-4. Review the preview. Generate the skill in `.github/skills/foreman/`.
+4. Review the preview. Generate the skills in `.github/skills/`.
 5. Commit the source and generated files together.
 
 ```sh
 gh factory generate prompts
 gh factory generate prompts --check
-gh factory generate foreman
-gh factory generate foreman --check
+gh factory generate skills
+gh factory generate skills --check
 ```
 
 The compiler adds no text to a prompt. `generate prompts` writes each
@@ -53,13 +53,20 @@ exactly as apply sends it. The command owns that folder and removes the
 files of deleted automations. `plan` warns and `apply` refuses when a
 written prompt differs from the source.
 
+`generate skills` writes one folder per skill in `.github/skills/`, where
+Copilot offers it to every session in the repository by its description.
 The Foreman skill is the Foreman worker's description and instructions,
-with the shared skills, plus verbatim copies of `factory.yaml` and each
-automation file. The compiler adds no text of its own. The generator owns
-the skill folder: it removes files it no longer produces, and it refuses a
-nonempty folder without a generated `SKILL.md`, and symbolic links. Move
-handwritten files to a safe location before the first generation. See the
-[original example](docs/handwritten-foreman/SKILL.md).
+plus verbatim copies of `factory.yaml` and each automation file. Each
+folder in `skills/` of the factory directory is copied whole as a shared
+skill. Shared skills never go into a prompt, because a session loads a
+skill only when it seems relevant. Put rules a worker must always follow
+in its worker file.
+
+The generator marks each `SKILL.md` it writes and manages only marked
+folders. It removes marked folders and files whose source is gone. It
+refuses to write into an unmarked folder with a generated name, and it
+refuses symbolic links. Handwritten skills with other names stay
+unchanged. See the [original example](docs/handwritten-foreman/SKILL.md).
 `--check` reports missing, stale or unexpected files. It makes no changes.
 
 To use another directory, give the same directory to each command.
@@ -67,7 +74,7 @@ To use another directory, give the same directory to each command.
 ```sh
 gh factory init ./factory -R acme/payments
 gh factory validate ./factory
-gh factory generate foreman ./factory
+gh factory generate skills ./factory
 ```
 
 ## Follow the reference workflow
@@ -138,7 +145,7 @@ go build .
 gh factory validate
 gh factory validate examples/repo-triage
 gh factory generate prompts --check
-gh factory generate foreman --check
+gh factory generate skills --check
 ```
 
 See [RFC 0001](docs/rfcs/0001-ofs-blueprints.md) for the design and

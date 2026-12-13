@@ -72,23 +72,27 @@ A stage target selects its worker through `blueprint.stages`. Do not add
 `worker`, `model`, `harness`, `runner`, `secrets`, `mcpServers` or
 `requiredRepos` to a stage automation.
 
-Put shared procedures in `skills/<name>/SKILL.md`. Supply a matching
-`name`, a `description` and instructions. A worker skill in
-`workers/<worker>/skills/` takes precedence over a shared skill with
-the same name. Put each heading and all instructions in the skill body.
-The compiler checks the name and description. It copies only the body
-into the worker prompt and the generated Foreman skill.
+Put skills for every Copilot session in `skills/<name>/SKILL.md`, with a
+matching `name`, a `description` and instructions. Other files in the
+folder, such as scripts, belong to the skill. `gh factory generate skills`
+copies each folder whole into `.github/skills/<name>/`. Copilot offers a
+repository skill to every session, including code review, the CLI and
+chat, and loads it only when its description fits the task. So a skill
+never goes into a prompt and cannot carry a rule a worker must follow.
+
+The profile rejects `workers/<worker>/skills/`, because Copilot cannot
+limit a skill to one automation. Put a worker's rules in its worker file.
 
 Use inline stage instructions or a relative file such as
 `prompt: {file: stages/pr.md}`.
 The final run prompt must contain 1 to 10,000 characters.
 
 The compiler adds no text to a prompt. It joins the worker body, the
-skill bodies, the automation body and the stage procedure, in that order.
-Every shared skill reaches every worker, including the Foreman and the
-observers, so write a shared skill that holds for all of them. Put the
-stage name, the entry check, the gate question and the next step in the
-worker file or the stage procedure. The `inputs` and `outputs` of a stage
+automation body and the stage procedure, in that order. Put the stage
+name, the entry check, the gate question and the next step in the worker
+file or the stage procedure. Write the session and evidence rules in each
+worker file, worded for its role, so you can change and evaluate one
+worker without touching the others. The `inputs` and `outputs` of a stage
 describe it in `factory.yaml` only. `gh factory generate prompts` writes
 each final prompt to `prompts/<slug>.md` for review, and apply refuses
 when a written prompt is stale.
@@ -216,4 +220,4 @@ See [NOTICE](../internal/ofs/NOTICE) and [the license](../internal/ofs/schemas/L
    This step needs network access. Review the diff against the
    [GitHub REST contract](https://docs.github.com/en/rest/agent-automations/agent-automations).
 5. Run the [offline checks](../README.md#develop-and-test). Review a fresh
-   Foreman preview before you update the repository skill.
+   skills preview before you update the repository skills.

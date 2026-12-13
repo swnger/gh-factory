@@ -20,7 +20,7 @@ import (
 	"github.com/swnger/gh-factory/internal/reconcile"
 )
 
-//go:embed .copilot-factory/factory.yaml .copilot-factory/README.md .copilot-factory/workers/*/worker.md .copilot-factory/automations/*/automation.md .copilot-factory/stages/*.md .copilot-factory/skills/*/SKILL.md
+//go:embed .copilot-factory/factory.yaml .copilot-factory/README.md .copilot-factory/workers/*/worker.md .copilot-factory/automations/*/automation.md .copilot-factory/stages/*.md
 var reference embed.FS
 
 func initFactory(dir string, repo githubapi.Repo) (*ofs.Factory, error) {
@@ -106,7 +106,7 @@ func command() *cobra.Command {
 				enabled++
 			}
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "Initialized %s for %s (%s ownership, %d enabled automations). Applying shared automations can incur charges.\nRead each final prompt in %s.\nNext local commands\n  gh factory validate %q\n  gh factory generate foreman %q\n", dir, repo, f.Type, enabled, filepath.Join(dir, "prompts"), dir, dir)
+		fmt.Fprintf(cmd.OutOrStdout(), "Initialized %s for %s (%s ownership, %d enabled automations). Applying shared automations can incur charges.\nRead each final prompt in %s.\nNext local commands\n  gh factory validate %q\n  gh factory generate skills %q\n", dir, repo, f.Type, enabled, filepath.Join(dir, "prompts"), dir, dir)
 		return nil
 	}}
 	initCmd.Flags().StringVarP(&initRepo, "repo", "R", "", "Target GitHub repository (OWNER/REPO)")
@@ -190,19 +190,19 @@ func command() *cobra.Command {
 	generate := &cobra.Command{Use: "generate", Short: "Generate local files from the OFS factory"}
 	var out string
 	var check bool
-	foreman := &cobra.Command{Use: "foreman [dir]", Short: "Generate or check the repository Foreman skill offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	skills := &cobra.Command{Use: "skills [dir]", Short: "Generate or check the Foreman skill and the shared skills offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		f, err := ofs.Load(directory(args))
 		if err != nil {
 			return err
 		}
-		if err := f.GenerateForeman(out, check); err != nil {
+		if err := f.GenerateSkills(out, check); err != nil {
 			return err
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "Foreman skill is current in %s for %s\n", out, f.Repo)
+		fmt.Fprintf(cmd.OutOrStdout(), "Skills are current in %s for %s\n", out, f.Repo)
 		return nil
 	}}
-	foreman.Flags().StringVar(&out, "output-dir", filepath.Join(".github", "skills", "foreman"), "Directory for the skill and its copies of the factory definition")
-	foreman.Flags().BoolVar(&check, "check", false, "Report missing or stale files without writing")
+	skills.Flags().StringVar(&out, "output-dir", filepath.Join(".github", "skills"), "Directory that holds one folder per skill")
+	skills.Flags().BoolVar(&check, "check", false, "Report missing, stale or unexpected files without writing")
 	var checkPrompts bool
 	prompts := &cobra.Command{Use: "prompts [dir]", Short: "Write or check each automation's final prompt in prompts/ offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		dir := directory(args)
@@ -217,7 +217,7 @@ func command() *cobra.Command {
 		return nil
 	}}
 	prompts.Flags().BoolVar(&checkPrompts, "check", false, "Report missing, stale or unexpected files without writing")
-	generate.AddCommand(foreman, prompts)
+	generate.AddCommand(skills, prompts)
 	root.AddCommand(initCmd, validate, pullCmd, deleteCmd, generate)
 	for _, action := range []string{"plan", "apply"} {
 		var groups bool

@@ -199,7 +199,7 @@ The implementation trigger has different semantics. A maintainer records an appr
 2. **Validate.** Apply the pinned schemas, then OFS cross-file rules. Check one Foreman, root worker, stage names, scope, references, reachable ends, gates and stage-target restrictions. Permit legal revision loops. Reject cycles in automation ID dependencies. These are different graphs.
 3. **Resolve.** Apply OFS inheritance and explicit clears. Resolve the worker for each stage. A stage-targeted automation cannot also name a worker or override its model, harness, runner, secrets, MCP servers or required repositories. Track the origin of each effective setting.
 4. **Map.** Index triggers by target, event, resource, filters and actor restrictions. For each transition determine whether a session can request it, a person must act, or an external event must occur. Verify the required tool and write scope. Explain each choice using the source path and destination.
-5. **Emit.** Compose a GitHub run prompt by joining the worker instructions, skill bodies, automation body and stage procedure. Add no text, so the source files show everything a session reads. Check that each stage prompt names the labels that start it and its next stages, quotes its gate questions and names no label of a stage it does not route to. Produce GitHub automation payloads and the Foreman documents from the same model. Keep remote IDs out of offline outputs.
+5. **Emit.** Compose a GitHub run prompt by joining the worker instructions, automation body and stage procedure. Add no text, so the source files show everything a session reads. Check that each stage prompt names the labels that start it and its next stages, quotes its gate questions and names no label of a stage it does not route to. Produce GitHub automation payloads and the Foreman documents from the same model. Keep remote IDs out of offline outputs.
 6. **Reconcile.** Use the same compiled automation specifications for plan and apply. Match remote resources by locked ID and resolve upstream slugs before writing. A source change must appear in the plan before deployment. An offline command must never contact GitHub.
 
 ### Failure rules
@@ -223,7 +223,7 @@ Run the following commands at the root of a target repository.
 ```sh
 gh factory init
 gh factory validate
-gh factory generate foreman
+gh factory generate skills
 ```
 
 To select a directory and repository explicitly, use `gh factory init ./factory -R acme/payments`. Pass the same directory to subsequent commands.
@@ -241,7 +241,7 @@ Use one canonical OFS template for the CLI and the reference example. Bundle it 
 
 - Default to `.copilot-factory`. Use `--repo` or `-R` when supplied. Otherwise infer the GitHub repository from the local checkout. If inference fails, explain how to use `-R` and write nothing.
 - Render to a temporary directory, load and validate the complete factory offline, then publish it as a new directory. Refuse an existing destination, including a symlink. A failed or repeated initialization must leave the target unchanged.
-- Create editable source only. Keep the Foreman worker in the factory. Generate the client skill separately with `gh factory generate foreman` after customization. Initialization must leave `.github/skills/` untouched.
+- Create editable source only. Keep the Foreman worker in the factory. Generate the client skills separately with `gh factory generate skills` after customization. Initialization must leave `.github/skills/` untouched.
 - Match the reference configuration for ownership and enabled state. Print the destination, target, ownership, enabled automation count and next local commands. Explain that applying shared automations can incur charges. Initialization must never contact GitHub, create labels, deploy automations or start runs.
 
 ### Write the final prompts
@@ -254,22 +254,24 @@ Keep `validate`, `validate --live`, `plan` and `apply` consistent. Use one compi
 
 ```sh
 gh factory validate .copilot-factory
-gh factory generate foreman .copilot-factory --output-dir ./preview/foreman
-gh factory generate foreman
-gh factory generate foreman --check
+gh factory generate skills .copilot-factory --output-dir ./preview/skills
+gh factory generate skills
+gh factory generate skills --check
 ```
 
-For skill generation, the default input is `.copilot-factory`. Default output is `.github/skills/foreman/` in the consuming repository. No token, Git remote, lockfile or network access is required for offline validation or generation.
+For skill generation, the default input is `.copilot-factory`. Default output is `.github/skills/` in the consuming repository, with one folder per skill: `foreman/` and each folder in the factory's `skills/`. No token, Git remote, lockfile or network access is required for offline validation or generation.
 
 | Output | Derivation |
 |---|---|
-| `SKILL.md` | Skill frontmatter with the Foreman worker's `description`, then the Foreman worker's instructions and the shared skill bodies. |
-| `factory.yaml` | A verbatim copy of the manifest: the repository, stages, ordered conditions and gate questions. |
-| `automations/<slug>/automation.md` | Verbatim copies of each automation: events, filters, tools, actor and write restrictions. |
+| `foreman/SKILL.md` | Skill frontmatter with the Foreman worker's `description`, then the Foreman worker's instructions. |
+| `foreman/factory.yaml` | A verbatim copy of the manifest: the repository, stages, ordered conditions and gate questions. |
+| `foreman/automations/<slug>/automation.md` | Verbatim copies of each automation: events, filters, tools, actor and write restrictions. |
 
-The compiler adds no text to the skill. Define each routing rule in the appropriate OFS worker, stage, gate or skill, where the Foreman reads it.
+| `<name>/` | A copy of `skills/<name>/` from the factory, with the generated marker after the `SKILL.md` frontmatter. Copilot offers it to every session and loads it by description, so it never goes into a run prompt. |
 
-Generate stable bytes. Exclude timestamps, local absolute paths, credentials, lockfile IDs and unrelated prompts. Preserve semantic order. Mark generated file ownership after the `SKILL.md` frontmatter. The generator owns the output folder and removes files it no longer produces. Refuse a nonempty folder without a marked `SKILL.md`, and refuse to follow output symlinks. Use a preview directory to review generated files before committing them. Validate all outputs before writing.
+The compiler adds no text to the skills. Define each routing rule in the appropriate OFS worker, stage, gate or skill, where the Foreman reads it.
+
+Generate stable bytes. Exclude timestamps, local absolute paths, credentials, lockfile IDs and unrelated prompts. Preserve semantic order. Mark generated file ownership after the `SKILL.md` frontmatter. The generator manages only folders with a marked `SKILL.md`, and removes marked folders and files whose source is gone. Refuse to write into an unmarked folder with a generated name, leave other handwritten skills unchanged, and refuse to follow output symlinks. Use a preview directory to review generated files before committing them. Validate all outputs before writing.
 
 `--check` compares expected bytes, reports stale or missing paths and exits nonzero on drift. It must not write files or create directories. Local output describes intended configuration. Use the existing plan command separately to inspect remote differences.
 
