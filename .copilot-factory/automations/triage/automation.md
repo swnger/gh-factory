@@ -25,4 +25,3 @@ x-copilot:
     - github/add_issue_comment
     - github/update_issue_labels
 ---
-Investigate a new issue once. For an existing issue, require a new investigation request.

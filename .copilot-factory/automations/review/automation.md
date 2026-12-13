@@ -23,4 +23,3 @@ x-copilot:
     - github/get_file_contents
     - github/add_issue_comment
 ---
-Check the open or synchronize event against the current PR head.

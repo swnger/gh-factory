@@ -2,181 +2,72 @@
 
 # Factory capabilities
 
-Repository `swnger/gh-factory`. Ownership `shared`. See factory.yaml.
-These files describe the intended configuration. Check deployment separately.
+This is the configuration in this repository for `swnger/gh-factory`, with shared ownership. GitHub may run a different version, so check the deployment before you rely on it.
 
-## implement — Factory / Implementation
+## implement (Factory / Implementation)
 
-See automations/implement/automation.md and workers/implement/worker.md.
+Runs stage implement with worker implement, defined in automations/implement/automation.md and workers/implement/worker.md. Enabled. Model "gpt-6.2-sol", reasoning level "high". Starting it needs write access. Continuous history off.
 
-- Target — stage implement with worker implement
-- Enabled — true
-- Require actor write permission — true
-- Continuous history — false
-- Model — "gpt-6.2-sol"
-- Reasoning level — "high"
-- Tools — github/issue_read, github/search_pull_requests, github/pull_request_read, github/get_file_contents, github/add_issue_comment, report_progress, create_pull_request
-- Settings from factory.yaml.workerDefaults.x-copilot.require_actor_write_permission, factory.yaml.workerDefaults.harness.model, factory.yaml.workerDefaults.harness.reasoningLevel, automations/implement/automation.md.x-copilot.tools, factory.yaml.workerDefaults.harness.type, factory.yaml.workerDefaults.x-copilot.write_scope
+Tools: github/issue_read, github/search_pull_requests, github/pull_request_read, github/get_file_contents, github/add_issue_comment, report_progress, create_pull_request
 
-### github/issue_labeled (triggers[0])
+- issue_labeled (write scope trigger, Copilot events excluded, filter `{"labels":["factory:ready"],"query":"is:open"}`). Only a person with write access starts it, by adding "factory:ready"; Copilot cannot. Never add this label.
 
-Write scope trigger. Copilot events allowed — false. Filter `{"labels":["factory:ready"],"query":"is:open"}`.
+## observer (Factory / Observer)
 
-Only a maintainer may request issue_labeled with "factory:ready". Copilot cannot trigger this route. Never add this label.
+Runs worker observer, defined in automations/observer/automation.md and workers/observer/worker.md. Enabled. Model "gpt-6.2-sol", reasoning level "high". Starting it needs write access. Continuous history off.
 
-## observer — Factory / Observer
+Tools: github/search_issues, github/search_pull_requests, github/issue_read, github/pull_request_read
 
-See automations/observer/automation.md and workers/observer/worker.md.
+- cron_fired (runs at UTC cron `15 7 * * *`, which ignores the write scope and actor restriction). The schedule starts it. Do not start it from chat.
+- automation_failed (write scope trigger, Copilot events allowed, filter `{"automation_ids":["triage","spec","implement"],"reasons":["reported","crashed","timed_out"]}`). GitHub starts it on this event. Never create the event to start work.
 
-- Target — worker observer
-- Enabled — true
-- Require actor write permission — true
-- Continuous history — false
-- Model — "gpt-6.2-sol"
-- Reasoning level — "high"
-- Tools — github/search_issues, github/search_pull_requests, github/issue_read, github/pull_request_read
-- Settings from factory.yaml.workerDefaults.x-copilot.require_actor_write_permission, factory.yaml.workerDefaults.harness.model, factory.yaml.workerDefaults.harness.reasoningLevel, automations/observer/automation.md.x-copilot.tools, factory.yaml.workerDefaults.harness.type, factory.yaml.workerDefaults.x-copilot.write_scope
+## pr-observer (Factory / PR failures)
 
-### schedule/cron_fired (triggers[0])
+Runs worker observer, defined in automations/pr-observer/automation.md and workers/observer/worker.md. Enabled. Model "gpt-6.2-sol", reasoning level "high". Starting it needs write access. Continuous history off.
 
-UTC cron `15 7 * * *`. Scheduled runs ignore write scope and actor restrictions.
+Tools: github/pull_request_read, github/issue_read
 
-The schedule starts this worker at `15 7 * * *` UTC. Do not start it from chat.
+- automation_failed (write scope trigger, Copilot events allowed, filter `{"automation_ids":["review","verify","remediate"],"reasons":["reported","crashed","timed_out"]}`). GitHub starts it on this event. Never create the event to start work.
 
-### github/automation_failed (triggers[1])
+## remediate (Factory / Revision)
 
-Write scope trigger. Copilot events allowed — true. Filter `{"automation_ids":["triage","spec","implement"],"reasons":["reported","crashed","timed_out"]}`.
+Runs stage remediate with worker revision, defined in automations/remediate/automation.md and workers/revision/worker.md. Enabled. Model "gpt-6.2-sol", reasoning level "high". Starting it needs write access. Continuous history off.
 
-Wait for the external automation_failed event. Never create it to start work.
+Tools: github/pull_request_read, github/search_issues, github/issue_read, github/get_file_contents, github/add_issue_comment, report_progress
 
-## pr-observer — Factory / PR failures
+- pull_request_labeled (write scope trigger, Copilot events excluded, filter `{"labels":["factory:revise"],"query":"is:open author:@copilot"}`). Only a person with write access starts it, by adding "factory:revise"; Copilot cannot. Never add this label.
 
-See automations/pr-observer/automation.md and workers/observer/worker.md.
+## review (Factory / Review)
 
-- Target — worker observer
-- Enabled — true
-- Require actor write permission — true
-- Continuous history — false
-- Model — "gpt-6.2-sol"
-- Reasoning level — "high"
-- Tools — github/pull_request_read, github/issue_read
-- Settings from factory.yaml.workerDefaults.x-copilot.require_actor_write_permission, factory.yaml.workerDefaults.harness.model, factory.yaml.workerDefaults.harness.reasoningLevel, automations/pr-observer/automation.md.x-copilot.tools, factory.yaml.workerDefaults.harness.type, factory.yaml.workerDefaults.x-copilot.write_scope
+Runs stage review with worker review, defined in automations/review/automation.md and workers/review/worker.md. Enabled. Model "gpt-6.2-sol", reasoning level "high". Starting it needs write access. Continuous history off.
 
-### github/automation_failed (triggers[0])
+Tools: github/pull_request_read, github/search_issues, github/issue_read, github/get_file_contents, github/add_issue_comment
 
-Write scope trigger. Copilot events allowed — true. Filter `{"automation_ids":["review","verify","remediate"],"reasons":["reported","crashed","timed_out"]}`.
+- pull_request_opened (write scope trigger, Copilot events allowed, filter `{"query":"is:open author:@copilot"}`). GitHub starts it on this event. Never create the event to start work.
+- pull_request_synchronize (write scope trigger, Copilot events allowed, filter `{"query":"is:open author:@copilot"}`). GitHub starts it on this event. Never create the event to start work.
 
-Wait for the external automation_failed event. Never create it to start work.
+## spec (Factory / Specification)
 
-## remediate — Factory / Revision
+Runs stage spec with worker spec, defined in automations/spec/automation.md and workers/spec/worker.md. Enabled. Model "gpt-6.2-sol", reasoning level "high". Starting it needs write access. Continuous history off.
 
-See automations/remediate/automation.md and workers/revision/worker.md.
+Tools: github/issue_read, github/search_pull_requests, github/get_file_contents, github/add_issue_comment, github/update_issue_labels
 
-- Target — stage remediate with worker revision
-- Enabled — true
-- Require actor write permission — true
-- Continuous history — false
-- Model — "gpt-6.2-sol"
-- Reasoning level — "high"
-- Tools — github/pull_request_read, github/search_issues, github/issue_read, github/get_file_contents, github/add_issue_comment, report_progress
-- Settings from factory.yaml.workerDefaults.x-copilot.require_actor_write_permission, factory.yaml.workerDefaults.harness.model, factory.yaml.workerDefaults.harness.reasoningLevel, automations/remediate/automation.md.x-copilot.tools, factory.yaml.workerDefaults.harness.type, factory.yaml.workerDefaults.x-copilot.write_scope
+- issue_labeled (write scope trigger, Copilot events allowed, filter `{"labels":["factory:needs-spec"],"query":"is:open"}`). Adding "factory:needs-spec" to the issue starts it. You may add it once if the repository policy allows.
 
-### github/pull_request_labeled (triggers[0])
+## triage (Factory / Triage)
 
-Write scope trigger. Copilot events allowed — false. Filter `{"labels":["factory:revise"],"query":"is:open author:@copilot"}`.
+Runs stage triage with worker triage, defined in automations/triage/automation.md and workers/triage/worker.md. Enabled. Model "gpt-6.2-sol", reasoning level "high". Starting it needs write access. Continuous history off.
 
-Only a maintainer may request pull_request_labeled with "factory:revise". Copilot cannot trigger this route. Never add this label.
+Tools: github/issue_read, github/search_issues, github/search_pull_requests, github/get_file_contents, github/add_issue_comment, github/update_issue_labels
 
-## review — Factory / Review
+- issue_opened (write scope trigger, Copilot events allowed, filter `{"query":"is:open"}`). Opening a matching issue starts it, including an issue you open. Do not also add a label.
+- issue_labeled (write scope trigger, Copilot events allowed, filter `{"labels":["factory:triage"],"query":"is:open"}`). Adding "factory:triage" to the issue starts it. You may add it once if the repository policy allows.
 
-See automations/review/automation.md and workers/review/worker.md.
+## verify (Factory / Verification)
 
-- Target — stage review with worker review
-- Enabled — true
-- Require actor write permission — true
-- Continuous history — false
-- Model — "gpt-6.2-sol"
-- Reasoning level — "high"
-- Tools — github/pull_request_read, github/search_issues, github/issue_read, github/get_file_contents, github/add_issue_comment
-- Settings from factory.yaml.workerDefaults.x-copilot.require_actor_write_permission, factory.yaml.workerDefaults.harness.model, factory.yaml.workerDefaults.harness.reasoningLevel, automations/review/automation.md.x-copilot.tools, factory.yaml.workerDefaults.harness.type, factory.yaml.workerDefaults.x-copilot.write_scope
+Runs stage verify with worker verify, defined in automations/verify/automation.md and workers/verify/worker.md. Enabled. Model "gpt-6.2-sol", reasoning level "high". Starting it needs write access. Continuous history off.
 
-### github/pull_request_opened (triggers[0])
+Tools: github/pull_request_read, github/search_issues, github/issue_read, github/get_file_contents, github/add_issue_comment
 
-Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open author:@copilot"}`.
-
-Wait for the external pull_request_opened event. Never create it to start work.
-
-### github/pull_request_synchronize (triggers[1])
-
-Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open author:@copilot"}`.
-
-Wait for the external pull_request_synchronize event. Never create it to start work.
-
-## spec — Factory / Specification
-
-See automations/spec/automation.md and workers/spec/worker.md.
-
-- Target — stage spec with worker spec
-- Enabled — true
-- Require actor write permission — true
-- Continuous history — false
-- Model — "gpt-6.2-sol"
-- Reasoning level — "high"
-- Tools — github/issue_read, github/search_pull_requests, github/get_file_contents, github/add_issue_comment, github/update_issue_labels
-- Settings from factory.yaml.workerDefaults.x-copilot.require_actor_write_permission, factory.yaml.workerDefaults.harness.model, factory.yaml.workerDefaults.harness.reasoningLevel, automations/spec/automation.md.x-copilot.tools, factory.yaml.workerDefaults.harness.type, factory.yaml.workerDefaults.x-copilot.write_scope
-
-### github/issue_labeled (triggers[0])
-
-Write scope trigger. Copilot events allowed — true. Filter `{"labels":["factory:needs-spec"],"query":"is:open"}`.
-
-An eligible writer or Copilot session can add "factory:needs-spec" once. Check the input and policy first.
-
-## triage — Factory / Triage
-
-See automations/triage/automation.md and workers/triage/worker.md.
-
-- Target — stage triage with worker triage
-- Enabled — true
-- Require actor write permission — true
-- Continuous history — false
-- Model — "gpt-6.2-sol"
-- Reasoning level — "high"
-- Tools — github/issue_read, github/search_issues, github/search_pull_requests, github/get_file_contents, github/add_issue_comment, github/update_issue_labels
-- Settings from factory.yaml.workerDefaults.x-copilot.require_actor_write_permission, factory.yaml.workerDefaults.harness.model, factory.yaml.workerDefaults.harness.reasoningLevel, automations/triage/automation.md.x-copilot.tools, factory.yaml.workerDefaults.harness.type, factory.yaml.workerDefaults.x-copilot.write_scope
-
-### github/issue_opened (triggers[0])
-
-Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open"}`.
-
-An eligible person or Copilot session can open one matching issue for issue_opened. Do not also add a label.
-
-### github/issue_labeled (triggers[1])
-
-Write scope trigger. Copilot events allowed — true. Filter `{"labels":["factory:triage"],"query":"is:open"}`.
-
-An eligible writer or Copilot session can add "factory:triage" once. Check the input and policy first.
-
-## verify — Factory / Verification
-
-See automations/verify/automation.md and workers/verify/worker.md.
-
-- Target — stage verify with worker verify
-- Enabled — true
-- Require actor write permission — true
-- Continuous history — false
-- Model — "gpt-6.2-sol"
-- Reasoning level — "high"
-- Tools — github/pull_request_read, github/search_issues, github/issue_read, github/get_file_contents, github/add_issue_comment
-- Settings from factory.yaml.workerDefaults.x-copilot.require_actor_write_permission, factory.yaml.workerDefaults.harness.model, factory.yaml.workerDefaults.harness.reasoningLevel, automations/verify/automation.md.x-copilot.tools, factory.yaml.workerDefaults.harness.type, factory.yaml.workerDefaults.x-copilot.write_scope
-
-### github/pull_request_opened (triggers[0])
-
-Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open author:@copilot"}`.
-
-Wait for the external pull_request_opened event. Never create it to start work.
-
-### github/pull_request_synchronize (triggers[1])
-
-Write scope trigger. Copilot events allowed — true. Filter `{"query":"is:open author:@copilot"}`.
-
-Wait for the external pull_request_synchronize event. Never create it to start work.
+- pull_request_opened (write scope trigger, Copilot events allowed, filter `{"query":"is:open author:@copilot"}`). GitHub starts it on this event. Never create the event to start work.
+- pull_request_synchronize (write scope trigger, Copilot events allowed, filter `{"query":"is:open author:@copilot"}`). GitHub starts it on this event. Never create the event to start work.

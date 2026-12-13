@@ -59,7 +59,9 @@ If you apply them, events and the daily scan can cause charges.
    label once for a new investigation.
 3. Authorize planning for a complex change. A bounded change can omit the plan.
 4. A maintainer posts APPROVED with the current proposal link or REVISE with
-   feedback. Only the person who gives approval adds the implementation label.
+   feedback. After APPROVED, a maintainer adds the implementation label. The
+   session checks the approval comment because it cannot see who added the
+   label. After REVISE, add the triage or planning label for a new proposal.
    Remove the label after the run. Get a new decision if the requirements change.
 5. Read the `Factory implementation` comment on the issue. Check the PR
    link, branch, full head SHA, approval and approved proposal. The PR

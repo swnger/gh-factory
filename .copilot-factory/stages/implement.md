@@ -1,48 +1,29 @@
-Check the BOUNDED result or AWAITING APPROVAL plan. Stop if a planning
-label remains. Check the issue for a "Factory implementation" comment from
-the Copilot app. Read the referenced PR even if its description changed.
-Check GitHub issue links and search PR bodies for the exact issue reference.
-Reuse an existing handoff. Never start a second PR for this issue.
-For a closed PR, ask the maintainer for a decision.
+## Check the request
 
-Use the branch that GitHub assigned to this task. Record its name before
-you edit files. Do not create or switch branches. Stop if you cannot verify
-the assignment or if the current branch is the default branch.
-If you cannot start work, explain the problem once on the issue.
+1. Find the proposal the approval links: a triage result marked BOUNDED or a plan marked AWAITING APPROVAL. Stop if a spec request is still pending on the issue.
+2. Look for earlier work: a "Factory implementation" comment from the Copilot app on this issue, a PR that GitHub links to the issue, or a PR whose body names the issue. Read that PR even if its description changed. Never start a second PR for an issue: if the PR is open, link it on the issue and stop; if it is closed, ask the maintainer what to do.
+3. Use the branch that GitHub assigned to this task. Record its name before you edit files. Do not create or switch branches. Stop if you cannot confirm the assignment or the current branch is the default branch. If you cannot start, explain why in one issue comment.
 
-Change only the approved files. For documentation changes only, check the
-text against the acceptance criteria. Do not add test files. For a change
-to behavior, add a regression test within the approved scope.
-Follow the repository instructions for builds and offline tests.
+## Make the change
 
-Check the approval, issue, labels, PR search and assigned branch again
-before each publication step. Stop if the branch changed.
-Use report_progress to commit and push the approved changes on the assigned
-branch. Verify the remote head SHA against the local commit. If the SHAs
-differ, stop and report the failure.
-Do not call report_progress after you open the PR, even for a status update.
+4. Change only what the proposal covers. For a change in behavior, add a regression test within the approved scope. For documentation changes only, check the text against the acceptance criteria and add no test files.
+5. Build and test as the repository's instructions describe, offline.
+6. Compare the full diff with the approved scope, and leave generated files such as caches and build output out of the commit.
 
-Use create_pull_request to open one draft PR from the assigned branch to
-the default branch. Put both lines below in the body. Replace both N values
-with the issue number. The second line links the PR to the issue on GitHub.
+## Publish
+
+7. Search for PRs again, confirm the branch and check that the labels have not changed. Stop if anything changed.
+8. Use report_progress to commit and push to the assigned branch. Verify the remote head SHA against your local commit; if they differ, stop and report it. Do not call report_progress after you open the PR, not even for a status update.
+9. Use create_pull_request to open one draft PR from the assigned branch to the default branch. Start the body with these two lines, with N replaced by the issue number:
 
 Factory issue: #N
 
 Closes #N
 
-Include the approval link, changes, acceptance evidence, actual commands,
-failures and skipped checks. Verify the draft PR on GitHub. Check the URL,
-repository, branch and head SHA. Copilot can replace the PR description.
+   Then give the approval link, the changes, the acceptance evidence, the commands you ran and any failed or skipped checks. Verify the draft PR on GitHub: its URL, repository, branch and head SHA.
+10. Post one issue comment that starts with "Factory implementation" and gives the PR URL, the branch, the full head SHA copied from the verified remote head, the approval URL and the proposal URL. Review and verification find the PR through this comment, so read the comment again and check each value.
+11. Finish with a text summary of the work that names any PR body field you could not fill. Do not call report_progress to record completion.
 
-Immediately post one issue comment that starts with "Factory implementation".
-Include the exact PR URL, branch, full head SHA, maintainer approval URL
-and approved scope or plan URL. Copy the SHA from the verified remote head.
-Read the comment again and check each value. Do not mark the draft ready.
-Finish with a text summary. List any missing PR body fields.
-Do not call report_progress to record completion.
+## If publication fails
 
-If publication fails or you cannot confirm a write, stop publication.
-Do not retry. Report a critical failure in the run summary. If possible,
-post one "Factory publication failed" comment on the issue. Give the last
-confirmed write, branch, known SHA, any PR URL and the missing step.
-Identify a local commit as local until you confirm the push.
+If a write fails or you cannot confirm it, stop publishing. Post one issue comment that starts with "Factory publication failed" with the last confirmed write, the branch, the known SHA, any PR URL and the missing step. A commit stays local until you have confirmed the push.

@@ -2,157 +2,114 @@
 
 # Routing for swnger/gh-factory
 
-Use the intake policy in [the Foreman skill](SKILL.md).
-Check the [event filters and permissions](factory-capabilities.md) before each request.
-Use the entry instructions for intake. Leave stage decisions to the assigned workers.
-Each event can start a new session. GitHub stores the handoff.
-Concurrent events can race. There is no automatic join or session continuity.
+Each event starts a separate session, and labels and comments on the issue or PR carry the handoff between stages. Events can race, and nothing joins parallel stages or waits for a reply. Each section names the files that define it.
 
-Evaluate conditions in order. Use the first match only. If evidence is missing or no condition matches, stop and ask for clarification.
-
-On every entry, including a manual run, check the inputs and current authority. Read the issue or PR head again before each write. Reuse an existing handoff. Never toggle a label to retry. On failure, report the last confirmed write and the missing step.
-
-## Initial entry from factory.yaml blueprint.start.to
-
-1. Enter triage.
+New work starts at triage.
 
 ## triage
 
-See factory.yaml blueprint.stages.triage, workers/triage/worker.md and stages/triage.md.
+Defined in factory.yaml blueprint.stages.triage, workers/triage/worker.md and stages/triage.md.
 
-Inputs — An open issue, the latest decisions and related work.
+- Input: An open issue, the latest decisions and related work.
+- Output: A classification, evidence, scope, risks and acceptance checks.
 
-Outputs — A classification, evidence, scope, risks and acceptance checks.
+Approval bounded_approval, needed when: The classification is BOUNDED. Question for the maintainer: "Do you approve the linked bounded scope for implementation without a separate plan?" Expected answer: APPROVED with the current scope link, or REVISE with feedback.
 
-Gate bounded_approval. The classification is BOUNDED.
+Starts through automations/triage/automation.md:
 
-Ask the maintainer. Do you approve the linked bounded scope for implementation without a separate plan?
+- issue_opened: Opening a matching issue starts it, including an issue you open. Do not also add a label.
+- issue_labeled: Adding "factory:triage" to the issue starts it. You may add it once if the repository policy allows.
 
-Required answer. APPROVED with the current scope link, or REVISE with feedback.
-
-Stop if the answer is missing, stale or rejected.
-
-### Entry through automations/triage/automation.md
-
-- An eligible person or Copilot session can open one matching issue for issue_opened. Do not also add a label.
-- An eligible writer or Copilot session can add "factory:triage" once. Check the input and policy first.
-
-Decisions for this worker in source order
-
-1. The classification is SPEC and the requester permits planning. After publication, check the destination filter. Add "factory:needs-spec" once to the same item for spec. Preserve other labels. See automations/spec/automation.md triggers[0].
-2. The classification is BOUNDED and bounded_approval returned APPROVED. Only the human maintainer who records the current decision may add "factory:ready" for implement. Never add it yourself. See automations/implement/automation.md triggers[0].
-3. The issue is a duplicate, needs input, has an answer or lacks authorization. End this path.
+Next, the first condition that matches decides:
+1. The classification is SPEC and the requester permits planning. The triage session adds "factory:needs-spec" to start spec.
+2. The classification is BOUNDED and bounded_approval returned APPROVED. A maintainer answers bounded_approval and, if they approve, adds "factory:ready" to start implement. Never add this label for them.
+3. The issue is a duplicate, needs input, has an answer or lacks authorization. The path ends.
 
 ## spec
 
-See factory.yaml blueprint.stages.spec, workers/spec/worker.md and stages/spec.md.
+Defined in factory.yaml blueprint.stages.spec, workers/spec/worker.md and stages/spec.md.
 
-Inputs — An explicit planning request, current requirements and available triage evidence.
+- Input: An explicit planning request, current requirements and available triage evidence.
+- Output: A plan link, numbered acceptance criteria and any open questions.
 
-Outputs — A plan link, numbered acceptance criteria and any open questions.
+Approval plan_approval, needed when: The plan has no open questions. Question for the maintainer: "Do you approve this exact plan for implementation?" Expected answer: APPROVED with the current plan link, or REVISE with feedback.
 
-Gate plan_approval. The plan has no open questions.
+Starts through automations/spec/automation.md:
 
-Ask the maintainer. Do you approve this exact plan for implementation?
+- issue_labeled: Adding "factory:needs-spec" to the issue starts it. You may add it once if the repository policy allows.
 
-Required answer. APPROVED with the current plan link, or REVISE with feedback.
-
-Stop if the answer is missing, stale or rejected.
-
-### Entry through automations/spec/automation.md
-
-- An eligible writer or Copilot session can add "factory:needs-spec" once. Check the input and policy first.
-
-Decisions for this worker in source order
-
-1. No questions remain and plan_approval returned APPROVED. Only the human maintainer who records the current decision may add "factory:ready" for implement. Never add it yourself. See automations/implement/automation.md triggers[0].
-2. The plan needs revision or more information. End this path.
+Next, the first condition that matches decides:
+1. No questions remain and plan_approval returned APPROVED. A maintainer answers plan_approval and, if they approve, adds "factory:ready" to start implement. Never add this label for them.
+2. The plan needs revision or more information. The path ends.
 
 ## implement
 
-See factory.yaml blueprint.stages.implement, workers/implement/worker.md and stages/implement.md.
+Defined in factory.yaml blueprint.stages.implement, workers/implement/worker.md and stages/implement.md.
 
-Inputs — The open issue, the current bounded scope or plan and a maintainer approval link.
+- Input: The open issue, the current bounded scope or plan and a maintainer approval link.
+- Output: One linked draft PR, the head SHA and test evidence.
 
-Outputs — One linked draft PR, the head SHA and test evidence.
+Starts through automations/implement/automation.md:
 
-### Entry through automations/implement/automation.md
+- issue_labeled: Only a person with write access starts it, by adding "factory:ready"; Copilot cannot. Never add this label.
 
-- Only a maintainer may request issue_labeled with "factory:ready". Copilot cannot trigger this route. Never add this label.
+Before adding the label, a maintainer answers one of these approvals with APPROVED on the issue:
 
-Require a real label event from a human maintainer with write access. Verify that the same actor explicitly approved the current proposal in a linked comment. Match exactly one applicable decision below. A manual run or a label alone cannot authorize action. For missing, stale or rejected approval, changed requirements or open questions, stop and request a new decision. Check again before publication.
+- bounded_approval, asked by triage: "Do you approve the linked bounded scope for implementation without a separate plan?" Expected answer: APPROVED with the current scope link, or REVISE with feedback.
+- plan_approval, asked by spec: "Do you approve this exact plan for implementation?" Expected answer: APPROVED with the current plan link, or REVISE with feedback.
 
-From triage via bounded_approval. The classification is BOUNDED and bounded_approval returned APPROVED. Gate bounded_approval. The classification is BOUNDED.
-
-Ask the maintainer. Do you approve the linked bounded scope for implementation without a separate plan?
-
-Required answer. APPROVED with the current scope link, or REVISE with feedback.
-
-From spec via plan_approval. No questions remain and plan_approval returned APPROVED. Gate plan_approval. The plan has no open questions.
-
-Ask the maintainer. Do you approve this exact plan for implementation?
-
-Required answer. APPROVED with the current plan link, or REVISE with feedback.
-
-Decisions for this worker in source order
-
-1. End this path.
+Next: The path ends.
 
 ## review
 
-See factory.yaml blueprint.stages.review, workers/review/worker.md and stages/pr.md.
+Defined in factory.yaml blueprint.stages.review, workers/review/worker.md and stages/pr.md.
 
-Inputs — An open factory PR, its current head SHA and the approved scope.
+- Input: An open factory PR, its current head SHA and the approved scope.
+- Output: One independent review report for the current SHA.
 
-Outputs — One independent review report for the current SHA.
+Starts through automations/review/automation.md:
 
-### Entry through automations/review/automation.md
+- pull_request_opened: GitHub starts it on this event. Never create the event to start work.
+- pull_request_synchronize: GitHub starts it on this event. Never create the event to start work.
 
-- Wait for the external pull_request_opened event. Never create it to start work.
-- Wait for the external pull_request_synchronize event. Never create it to start work.
-
-Decisions for this worker in source order
-
-1. End this path.
+Next: The path ends.
 
 ## verify
 
-See factory.yaml blueprint.stages.verify, workers/verify/worker.md and stages/pr.md.
+Defined in factory.yaml blueprint.stages.verify, workers/verify/worker.md and stages/pr.md.
 
-Inputs — An open factory PR, its current head SHA and the approved criteria.
+- Input: An open factory PR, its current head SHA and the approved criteria.
+- Output: One independent verification report for the current SHA.
 
-Outputs — One independent verification report for the current SHA.
+Starts through automations/verify/automation.md:
 
-### Entry through automations/verify/automation.md
+- pull_request_opened: GitHub starts it on this event. Never create the event to start work.
+- pull_request_synchronize: GitHub starts it on this event. Never create the event to start work.
 
-- Wait for the external pull_request_opened event. Never create it to start work.
-- Wait for the external pull_request_synchronize event. Never create it to start work.
-
-Decisions for this worker in source order
-
-1. End this path.
+Next: The path ends.
 
 ## remediate
 
-See factory.yaml blueprint.stages.remediate, workers/revision/worker.md and stages/pr.md.
+Defined in factory.yaml blueprint.stages.remediate, workers/revision/worker.md and stages/pr.md.
 
-Inputs — A human maintainer must post the full current PR head SHA and selected findings before adding the request label.
+- Input: A human maintainer must post the full current PR head SHA and selected findings before adding the request label.
+- Output: One push to the PR branch and one report with the new SHA and test results.
 
-Outputs — One push to the PR branch and one report with the new SHA and test results.
+Starts through automations/remediate/automation.md:
 
-### Entry through automations/remediate/automation.md
+- pull_request_labeled: Only a person with write access starts it, by adding "factory:revise"; Copilot cannot. Never add this label.
 
-- Only a maintainer may request pull_request_labeled with "factory:revise". Copilot cannot trigger this route. Never add this label.
+Next: The path ends.
 
-Decisions for this worker in source order
+## observer
 
-1. End this path.
+Runs worker observer outside the stage workflow. Defined in automations/observer/automation.md and workers/observer/worker.md.
 
-## Worker observer through automations/observer/automation.md
+- cron_fired: The schedule starts it. Do not start it from chat.
+- automation_failed: GitHub starts it on this event. Never create the event to start work.
 
-- The schedule starts this worker at `15 7 * * *` UTC. Do not start it from chat.
-- Wait for the external automation_failed event. Never create it to start work.
+## pr-observer
 
-## Worker observer through automations/pr-observer/automation.md
+Runs worker observer outside the stage workflow. Defined in automations/pr-observer/automation.md and workers/observer/worker.md.
 
-- Wait for the external automation_failed event. Never create it to start work.
+- automation_failed: GitHub starts it on this event. Never create the event to start work.

@@ -45,6 +45,15 @@ func resource(event string) string {
 	}
 	return ""
 }
+
+// A route is one ordered transition out of a stage. Prompts and the Foreman
+// skill describe it for different readers.
+type route struct {
+	when, stage, label, item string
+	approval                 *named[gate]
+}
+
+func noun(event string) string { return strings.ReplaceAll(resource(event), "_", " ") }
 func (r *run) require(tools ...string) error {
 	for _, tool := range tools {
 		if !slices.Contains(r.spec.Tools, tool) {
@@ -172,12 +181,8 @@ func (f *Factory) checkEntry(r *run) error {
 func mapDecisions(r *run, st *stage, index map[string][]entry) error {
 	usedGate := false
 	for i, e := range st.To {
-		prefix := fmt.Sprintf("%d. ", i+1)
-		if e.When != "" {
-			prefix += e.When + " "
-		}
 		if e.Stage == "end" {
-			r.routes = append(r.routes, prefix+"End this path.")
+			r.routes = append(r.routes, route{when: e.When, stage: e.Stage})
 			continue
 		}
 		var approval *named[gate]
@@ -211,18 +216,14 @@ func mapDecisions(r *run, st *stage, index map[string][]entry) error {
 			if len(index[e.Stage]) != 1 || !dest.run.spec.ActorWrite {
 				return fmt.Errorf("to[%d] -> %s at %s: use one label entry and require_actor_write_permission for this gate", i, e.Stage, dest.path())
 			}
-			decision := fmt.Sprintf("From %s via %s. %s %s", r.Stage, approval.Name, e.When, gateText(*approval))
+			decision := fmt.Sprintf("- %s, asked by %s: \"%s\" Expected answer: %s", approval.Name, r.Stage, approval.Value.Prompt, approval.Value.Outputs)
 			if !slices.Contains(dest.run.approvals, decision) {
 				dest.run.approvals = append(dest.run.approvals, decision)
 			}
-			prefix += fmt.Sprintf("Only the human maintainer who records the current decision may add %q for %s. Never add it yourself.", label, e.Stage)
-		} else {
-			if err := r.require("github/update_issue_labels"); err != nil {
-				return err
-			}
-			prefix += fmt.Sprintf("After publication, check the destination filter. Add %q once to the same item for %s. Preserve other labels.", label, e.Stage)
+		} else if err := r.require("github/update_issue_labels"); err != nil {
+			return err
 		}
-		r.routes = append(r.routes, prefix+" See "+dest.path()+".")
+		r.routes = append(r.routes, route{when: e.When, stage: e.Stage, label: label, item: noun(dest.trigger.Event), approval: approval})
 	}
 	if len(st.Gates) > 0 && !usedGate {
 		return fmt.Errorf("gates.%s: reference the gate in a transition to a human label event", st.Gates[0].Name)

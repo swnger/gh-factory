@@ -20,4 +20,3 @@ x-copilot:
     - report_progress
     - create_pull_request
 ---
-Require the issue label event and a human decision. Reject a manual request.

@@ -19,4 +19,3 @@ x-copilot:
     - github/add_issue_comment
     - report_progress
 ---
-Require the PR label event from the human maintainer who requested the revision. Reject a manual request.
