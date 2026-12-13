@@ -107,7 +107,7 @@ Give the question and expected answer. Refer to a conditional gate by name
 in the condition for the next stage. Use one destination label event that
 requires write access and excludes Copilot. A maintainer records the decision
 with a link to the current proposal and adds the label. The next session
-checks the actor, answer and current inputs again. Manual entry cannot
+checks the answer, its author and the current inputs again. Manual entry cannot
 replace that event. A rejected or stale decision stops publication.
 
 For example, this valid OFS gate list requires two ordered pauses.

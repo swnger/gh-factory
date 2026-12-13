@@ -38,7 +38,7 @@ type run struct {
 	auth      any
 	secrets   []string
 	servers   map[string]any
-	routes    []string
+	routes    []route
 	approvals []string
 }
 

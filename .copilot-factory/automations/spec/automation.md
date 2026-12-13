@@ -18,4 +18,3 @@ x-copilot:
     - github/add_issue_comment
     - github/update_issue_labels
 ---
-Check that the planning request is current. A direct request must include the issue context.
