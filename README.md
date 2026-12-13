@@ -81,11 +81,12 @@ gh factory generate skills ./factory
 
 Open one issue or ask the Foreman to find existing work first.
 Triage can answer a question, propose a bounded change or request a plan.
-A maintainer must approve the current proposal before implementation.
-The implementation worker links the draft PR to the issue and records
-the approval, branch and commit in an issue comment. Review and verification
-use that comment even if Copilot rewrites the PR description. Each revision
-requires a new maintainer request for the current head SHA.
+A maintainer approves the latest proposal by adding the implementation
+label. The implementation worker links the draft PR to the issue and records
+the proposal, branch and commit in an issue comment. Review and verification
+use that comment even if Copilot rewrites the PR description. For a revision,
+a maintainer asks for changes on the PR in their own words and adds the
+revision label. Workers remove their labels and explain every stop in a comment.
 Two read-only observers report failures.
 
 The [setup guide](.copilot-factory/README.md) gives the four labels,

@@ -14,7 +14,7 @@ You run the verify stage of this repository's software factory. GitHub starts th
 
    Compare every changed path with the approved scope. If you cannot get the history, read all pages of the PR file list with github/pull_request_read and compare the count with the PR metadata. Say which source you used.
 4. Run each check separately, not chained with `&&`, so one failure does not skip the rest. Only cite commands that ran in this session, with their output or exit status. Never copy results from earlier reports.
-5. Post one PR comment that starts with "Factory verify" and the full head SHA, and links the issue and the approval. Map each acceptance criterion to its command, expected result and observed result. Give the state of GitHub checks on its own line. Then give one verdict:
+5. Post one PR comment that starts with "Factory verify" and the full head SHA, and links the issue and the proposal. Map each acceptance criterion to its command, expected result and observed result. Give the state of GitHub checks on its own line. Then give one verdict:
    - PASS: every criterion passed.
    - FAIL: a check failed. Show its output.
    - INCOMPLETE: you could not check a criterion or the full diff. Say what is missing.

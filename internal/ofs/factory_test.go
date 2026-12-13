@@ -206,7 +206,7 @@ func TestCompilerDiagnostics(t *testing.T) {
 		{"factory.yaml", "stages/pr.md", "stages/gone.md", "prompt.file"},
 		{"factory.yaml", "to: end", "to: implement", "reachable end"},
 		{"factory.yaml", "to: triage", "to: implement", ""},
-		{"factory.yaml", "bounded_approval returned", "decision returned", "allow_copilot_triggers"},
+		{"factory.yaml", "granted bounded_approval", "granted a decision", "allow_copilot_triggers"},
 		{"factory.yaml", "bounded_approval:", "second: {prompt: Ask, outputs: Response}\n        bounded_approval:", "multiple ordered pauses"},
 		{workerPath("foreman"), "workerRole: foreman", "workerRole: custom", "exactly one foreman"},
 		{workerPath("triage"), "workerRole: triage", "workerRole: foreman", "exactly one foreman"},
@@ -227,7 +227,6 @@ func TestCompilerDiagnostics(t *testing.T) {
 		{automationPath("triage"), "event: issue_opened", "event: pull_request_opened", "write_scope"},
 		{automationPath("observer"), "triage, spec, implement", "triage, spec, implement, verify", "automation_ids"},
 		{"stages/spec.md", "Read the issue", strings.Repeat("x", 9900), "10000"},
-		{"stages/implement.md", `adds "factory:ready" to an issue`, "adds the label to an issue", `name "factory:ready", the label that starts stage implement`},
 		{"stages/triage.md", `Add "factory:needs-spec" to this issue`, "Add the planning label to this issue", `name "factory:needs-spec", the label that starts stage spec`},
 		{"stages/spec.md", `"Do you approve this exact plan for implementation?"`, `"Do you approve this plan?"`, "quote the question of gate plan_approval"},
 		{"stages/spec.md", "Do you approve this exact plan for implementation?", "Do you approve this exact\n   plan for implementation?", ""},
@@ -247,6 +246,19 @@ func TestCompilerDiagnostics(t *testing.T) {
 				t.Fatalf("want %q, got %v", test.want, err)
 			}
 		})
+	}
+}
+
+func TestStagePromptNamesItsStartLabel(t *testing.T) {
+	dir := referenceCopy(t)
+	path := filepath.Join(dir, "stages", "implement.md")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, dir, "stages/implement.md", strings.ReplaceAll(string(data), `"factory:ready"`, "the label"))
+	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), `name "factory:ready", the label that starts stage implement`) {
+		t.Fatalf("expected a missing start label, got %v", err)
 	}
 }
 

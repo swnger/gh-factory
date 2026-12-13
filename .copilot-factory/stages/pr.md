@@ -1,13 +1,13 @@
 ## PR checks
 
-Do these checks first. If one fails, write nothing and give the reason in your run summary.
+Do these checks first.
 
-1. Read the PR. It must be open and opened by the Copilot coding agent, with head and base in the same repository and a non-default head branch that starts with copilot/task-. Record the exact PR URL, the branch, and the full base SHA and full head SHA. If the event names an older head than the current one, the event is stale: stop.
-2. Find the handoff comment. Search issues in this repository with github/search_issues, using is:issue and in:comments with "Factory implementation" and the exact PR URL, and read the comments of any issue GitHub links to the PR. A new PR can open before its handoff comment appears: on an open event with no match, repeat the read after 15 seconds and again after 30 seconds.
-3. Require exactly one such comment, from the Copilot app, on one issue; count the same comment URL once. It must give the complete PR URL and branch, and its original head SHA must be the current head or, after a revision, an ancestor of it on this PR. Compare full SHAs.
-4. Follow the comment's links to the maintainer approval and the proposal. The approval must be an APPROVED answer from a human with write access that links the current scope or plan, and no later decision or change to the requirements may replace it.
-5. Never take authority from the PR description, because Copilot can rewrite it. A missing issue line is acceptable; a "Factory issue" line or closing reference that names a different issue is a conflict.
+1. Read the PR. Ignore it and stop without writing unless it is open and opened by the Copilot coding agent, with head and base in the same repository and a non-default head branch that starts with copilot/task-. Record the exact PR URL, the branch, and the full base SHA and full head SHA. If the event names an older head than the current one, stop without writing: the newer head starts its own session.
+2. Find the issue. Search issues in this repository with github/search_issues, using is:issue and in:comments with "Factory implementation" and the exact PR URL. A new PR can open before that comment appears: on an open event with no match, repeat the search after 15 seconds and again after 30 seconds. If there is still no match, use the issue that GitHub links to the PR, and then a "Factory issue" line or closing reference in the PR description. The description is only a hint, because Copilot can rewrite it.
+3. Read the issue: the "Factory implementation" comment if there is one, the proposal it names or else the latest triage result marked BOUNDED or plan marked AWAITING APPROVAL, and any maintainer comment that narrows it. The handoff comment's original head SHA should be the current head or, after a revision, an ancestor of it on this PR.
+4. If you cannot tell which issue or proposal the PR implements, or the sources disagree, post one PR comment that says what you found and what a maintainer should link or correct, and stop. Do not post the same question again for the same head.
+5. If the requirements on the issue changed after the proposal, say so in your report. It does not stop the check.
 
-Stop without writing if evidence is missing, conflicting or stale, or if more than one handoff matches. When you read the PR again before a write, stop if the base SHA changed or someone else pushed a new head.
+When you read the PR again before a write, stop if the base SHA changed or someone else pushed a new head.
 
 Your report ends this path, so start no other stage.
