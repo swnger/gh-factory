@@ -18,6 +18,15 @@ go build .
 gh extension install .
 ```
 
+## Evaluate recorded runs
+
+`gh factory eval capture --issue NUMBER --pr NUMBER` reads GitHub history.
+Run `gh factory eval ui` in a checkout with a committed factory to browse it,
+freeze cases, grade reports offline with Vally and compare revisions. Use
+`-R OWNER/REPO` on both commands to read history from a different repository.
+The [eval guide](docs/evals.md) walks through the review pair, local SQLite
+storage and the comparison contract. Eval commands never enable automations.
+
 ## Start a factory
 
 Run these commands in a new target repository. Use a local Git checkout
@@ -149,6 +158,7 @@ other clones or CI jobs.
 
 ```sh
 go test ./...
+node --test internal/evals/testdata/compare.test.cjs
 go vet ./...
 go build .
 gh factory validate

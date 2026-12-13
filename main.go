@@ -14,6 +14,7 @@ import (
 
 	"github.com/cli/go-gh/v2/pkg/repository"
 	"github.com/spf13/cobra"
+	"github.com/swnger/gh-factory/internal/evals"
 	"github.com/swnger/gh-factory/internal/githubapi"
 	"github.com/swnger/gh-factory/internal/lockfile"
 	"github.com/swnger/gh-factory/internal/ofs"
@@ -218,7 +219,7 @@ func command() *cobra.Command {
 	}}
 	prompts.Flags().BoolVar(&checkPrompts, "check", false, "Report missing, stale or unexpected files without writing")
 	generate.AddCommand(skills, prompts)
-	root.AddCommand(initCmd, validate, pullCmd, deleteCmd, generate)
+	root.AddCommand(initCmd, validate, pullCmd, deleteCmd, generate, evals.Command(target))
 	for _, action := range []string{"plan", "apply"} {
 		var groups bool
 		c := &cobra.Command{Use: action + " [dir]", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {

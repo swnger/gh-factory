@@ -13,8 +13,13 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm install -g @microsoft/vally-cli@0.23.0
       - run: go vet ./...
       - run: go test ./...
+      - run: node --test internal/evals/testdata/compare.test.cjs
       - run: go build .
       - run: go run . validate examples/repo-triage
       - name: Test the built CLI in a new directory

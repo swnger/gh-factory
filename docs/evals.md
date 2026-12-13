@@ -1,0 +1,144 @@
+# Evaluate recorded factory runs
+
+Use `gh factory eval` to inspect historical sessions, save immutable inputs and
+check recorded outputs locally. The only command that contacts GitHub is
+`capture`. It reads with your existing `gh` login. No eval command deploys a
+factory, changes an issue, runs a worker or invokes a model judge.
+
+## Inspect an issue with a review and a re-review
+
+Build and install the extension as in the [README](../README.md). Run these
+commands from this clone with a recent GitHub CLI and read access to the
+repository's agent tasks. For grading, install Node.js 22.15+ and put the
+[Vally CLI](https://microsoft.github.io/vally/reference/cli/grade/) on `PATH`
+before starting the UI. Browsing needs neither Node nor Vally.
+
+```sh
+npm install -g @microsoft/vally-cli@0.23.0
+repo=OWNER/REPO
+gh factory eval capture -R "$repo" --issue 19 --pr 20 --logs
+gh factory eval ui -R "$repo" --ref 3f45a28 --ref 35cffd4 --ref 310a35d
+```
+
+Open the loopback URL printed by the CLI. Stop it with Ctrl+C. `-R` identifies
+the **history** repository. The **reference** comes from local Git commits in
+the current checkout, never uncommitted edits. The first `--ref` supplies the
+map. Without flags the UI uses HEAD and recent factory changes. Fetch the
+commits first if you have a shallow clone. A different stage topology gets a
+stage list instead of the reference diagram.
+
+1. Substitute your repository, issue and PR numbers above. Choose the issue
+   and **Review**. Open either row for the overlapping
+   timeline, trigger, report, optional rendered log and GitHub history. The
+   session state says whether the worker completed, not whether its grade passed.
+2. Create a study under **Studies**, then return to the blueprint. Select both
+   reviews and choose **Save set**. Name the set and select the study.
+3. If the initial commit introduced a defect, choose its head and **Request fix**.
+   For the corrected head choose **Clean**. These controls fill editable text
+   checks. Confirm the expected outcomes independently. Use the full `Head SHA:`
+   line, since a later report can mention the previous commit. Remove the
+   autofix check when comparing verdicts across different routing policies.
+4. Save, then choose **Grade recording**. Inspect each trial's output, check
+   evidence, grading inputs and Vally trajectory. **Source trace** opens the
+   pinned recording. Derive a new set to change checks. Studies link existing
+   sets and experiments, so one recording can answer several questions.
+5. Choose **Full trace** to freeze all captured sessions as one case. For
+   example, require `Factory revision` and `Review: NO BLOCKERS` on separate
+   lines. A full-trace grade checks concatenated reports in session-start order.
+   It cannot verify that one worker consumed another worker's output.
+
+Each line is a case-sensitive substring. Prefix it with `!` to require absence.
+Vally grades a minimal ATIF document containing the case hash and report with
+static `output-contains` graders. Its tool and usage counters describe that
+document, not the cloud worker. Missing reports, blank checks and execution
+errors stay ungraded. Blueprint coverage counts each mapped session once
+when its recorded report passes or fails. Direct coverage takes priority
+over full-trace coverage. Imported outputs appear in experiments and revision
+comparisons, but never fill gaps in the original recording.
+
+## What the recording proves
+
+`capture` pages through repository tasks and reads sessions for exact numbered
+automation titles. Give the associated PR explicitly, or omit `--pr` for an
+issue-only run. The association is your assertion. Unnumbered tasks and
+unavailable workspaces are not reconstructed. Factory infers a report only
+when one unedited Copilot comment on the triggering issue or PR matches the
+heading and session interval uniquely. Ambiguous comments remain in History.
+
+The blueprint matches automation display names in the first reference. For
+names missing there, the other loaded revisions must agree on a stage that
+still exists. For example, `Factory / Revision` counts toward **Remediate**
+when an older reference supplies that mapping. The UI shows the original
+name and mapping commit. These attempts never highlight a route in the
+reference blueprint, including Autofix. Removed stages such as separate
+verification, conflicting fallback mappings and unknown workers stay outside
+the map. The current PR description and events may include later changes.
+A reference commit does not establish the deployed automation revision.
+
+`--logs` is optional. Logs, prompts, comments, grades and imported traces can
+contain private information. The CLI creates `history.sqlite` under
+`$XDG_DATA_HOME/gh-factory/evals/owner/repo` (default `~/.local/share/...`),
+or in the private directory supplied with `--data-dir` on every command.
+Keep it outside Git. The browser runs on IPv4 loopback only; do not forward
+its port. The local app loads the selected repository's whole history into
+memory. Use a trusted machine and close the UI before copying the directory.
+
+Repeat `capture` with the same issue to refresh the current view, then reload
+the browser. Include the PR and log flags again if needed. Frozen snapshots
+survive refreshes. A stale tab must reload before writing. Each grade makes
+a new experiment. The SQLite library keeps Factory's manifests and Vally's
+JSON results directly, independent of a running Vally server. To regrade
+offline or inspect the manifests (stdout may contain private data):
+
+```sh
+gh factory eval sets -R "$repo"
+gh factory eval grade -R "$repo" SET-ID
+```
+
+## Compare two recorded revisions
+
+**Compare revisions → Rules** reads stage outputs, routes, gates, triggers
+and changed definitions side by side. **Performance** requires separately
+recorded outputs with known revisions. Historical grades alone don't qualify.
+There is no live replay executor. To import an offline recorder's output, use
+one JSON file per side, replacing the placeholders with values from `sets`
+and your recorder. This example shows one case and one repeat.
+
+```json
+{
+  "Name": "Base verdicts",
+  "Set": "SET-ID",
+  "Revision": "BASE-COMMIT",
+  "Model": "MODEL-AND-SETTINGS-DIGEST",
+  "Harness": "HARNESS-DIGEST",
+  "Events": "SIMULATED-EVENTS-DIGEST",
+  "Repeats": 1,
+  "Outputs": [
+    {"Case": "CASE-HASH", "Repeat": 1, "Report": "ACTUAL OUTPUT"}
+  ]
+}
+```
+
+```sh
+gh factory eval import -R "$repo" base.json
+gh factory eval import -R "$repo" target.json
+```
+
+Use the same frozen set, model settings, harness and event stream. The recorder
+must attest to those inputs; Factory cannot infer them from the text. Supply
+the total `Tokens` across workers and wall-clock `ElapsedMS` per trial if
+known. Count overlapping time only once. Omitted metrics stay unknown.
+`Trace` can hold JSON evidence. Supply `Error` instead of `Report` if a trial
+failed to execute. Factory resolves local commits and grades the submitted
+text with the frozen checks. It never accepts a supplied pass/fail verdict.
+
+Reload and open **Compare revisions** from the frozen set or an experiment to
+keep that selection. Choose both commits and the two experiments. The UI pairs
+case hashes and one-based repeats. It withholds deltas for unmatched settings,
+different Vally versions, missing grades or incomplete coverage. Identical
+names or cases in a newly saved set don't reuse results. Inspect individual
+gains and regressions before interpreting the pass-rate difference.
+
+Run `go test ./...` and `node --test internal/evals/testdata/*.cjs` to test
+locally. The offline grading tests skip locally when `vally` is absent.
+GitHub Actions installs Node.js 24 and Vally 0.23.0 and requires these tests.
