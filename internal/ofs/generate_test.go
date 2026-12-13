@@ -7,87 +7,116 @@ import (
 	"testing"
 )
 
-func TestForemanSafetyAndDrift(t *testing.T) {
+func TestSkillsSafetyAndDrift(t *testing.T) {
 	dir := referenceCopy(t)
 	put(t, dir, ".copilot-factory.lock.json", "private-lock-id")
+	put(t, dir, "skills/build/SKILL.md", "---\nname: build\ndescription: How to build offline.\n---\nRun the build.\n")
+	put(t, dir, "skills/build/scripts/build.sh", "#!/bin/sh\nmake\n")
 	f, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := filepath.Join(t.TempDir(), "preview")
-	if err := f.GenerateForeman(out, true); err == nil || !strings.Contains(err.Error(), "missing") {
+	for slug, a := range f.Automations {
+		if strings.Contains(a.Prompt, "Run the build.") {
+			t.Fatal("shared skill inlined into", slug)
+		}
+	}
+	root := filepath.Join(t.TempDir(), "skills")
+	if err := f.GenerateSkills(root, true); err == nil || !strings.Contains(err.Error(), "missing") {
 		t.Fatalf("expected missing files, got %v", err)
 	}
-	if _, err := os.Stat(out); !os.IsNotExist(err) {
+	if _, err := os.Stat(root); !os.IsNotExist(err) {
 		t.Fatal("check created output")
 	}
-	put(t, out, "notes.md", "user content")
-	if err := f.GenerateForeman(out, false); err == nil || !strings.Contains(err.Error(), "no generated SKILL.md") {
-		t.Fatalf("expected user directory protection, got %v", err)
+	// A handwritten skill with a generated name blocks the write; one with
+	// another name stays unchanged.
+	put(t, root, "build/SKILL.md", "---\nname: build\ndescription: Mine\n---\nhandwritten")
+	put(t, root, "mine/SKILL.md", "---\nname: mine\ndescription: Mine\n---\nhandwritten")
+	if err := f.GenerateSkills(root, false); err == nil || !strings.Contains(err.Error(), "no generated SKILL.md") {
+		t.Fatalf("expected user folder protection, got %v", err)
 	}
-	if files, err := os.ReadDir(out); err != nil || len(files) != 1 {
-		t.Fatal("partial output", files, err)
+	if _, err := os.Stat(filepath.Join(root, "foreman")); !os.IsNotExist(err) {
+		t.Fatal("partial output")
 	}
-	if err := os.Remove(filepath.Join(out, "notes.md")); err != nil {
+	if err := os.RemoveAll(filepath.Join(root, "build")); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.GenerateForeman(out, false); err != nil {
+	if err := f.GenerateSkills(root, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.GenerateForeman(out, true); err != nil {
+	if err := f.GenerateSkills(root, true); err != nil {
 		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(root, "mine", "SKILL.md")); !strings.HasSuffix(string(data), "handwritten") {
+		t.Fatal("changed a handwritten skill")
+	}
+	if data, _ := os.ReadFile(filepath.Join(root, "build", "scripts", "build.sh")); string(data) != "#!/bin/sh\nmake\n" {
+		t.Fatal("skill resources must be copied byte for byte")
+	}
+	if data, _ := os.ReadFile(filepath.Join(root, "build", "SKILL.md")); string(data) != "---\nname: build\ndescription: How to build offline.\n---\n"+generated+"Run the build.\n" {
+		t.Fatalf("unexpected published skill %q", data)
 	}
 	docs, err := f.documents()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for name, text := range docs {
-		if strings.Contains(text, "private-lock-id") || strings.Contains(text, dir) {
+		if strings.Contains(text, "private-lock-id") || strings.Contains(text, dir) || strings.Contains(text, "Run the build.") {
 			t.Fatal("unrelated data in", name)
 		}
 	}
 	if !strings.HasPrefix(docs["SKILL.md"], "---\nname: foreman\ndescription: ") || !strings.Contains(docs["SKILL.md"], "\n---\n"+generated) {
 		t.Fatal("frontmatter must precede ownership")
 	}
-	// The skill copies the definitions verbatim, so the Foreman reads what reviewers read.
-	for _, name := range append([]string{"factory.yaml"}, func() (paths []string) {
-		for _, slug := range f.Slugs() {
-			paths = append(paths, automationPath(slug))
-		}
-		return
-	}()...) {
+	// The Foreman skill copies the definitions verbatim, so it reads what reviewers read.
+	names := []string{"factory.yaml"}
+	for _, slug := range f.Slugs() {
+		names = append(names, automationPath(slug))
+	}
+	for _, name := range names {
 		source, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		copied, err := os.ReadFile(filepath.Join(out, name))
+		copied, err := os.ReadFile(filepath.Join(root, "foreman", name))
 		if err != nil || string(copied) != string(source) {
 			t.Fatal("copy differs from source", name, err)
 		}
 	}
-	put(t, out, "SKILL.md", docs["SKILL.md"]+"stale")
-	put(t, out, "automations/retired/automation.md", "old")
-	err = f.GenerateForeman(out, true)
-	for _, want := range []string{"stale", "unexpected"} {
+	put(t, root, "foreman/SKILL.md", docs["SKILL.md"]+"stale")
+	put(t, root, "foreman/automations/retired/automation.md", "old")
+	if err := os.RemoveAll(filepath.Join(dir, "skills", "build")); err != nil {
+		t.Fatal(err)
+	}
+	if f, err = Load(dir); err != nil {
+		t.Fatal(err)
+	}
+	err = f.GenerateSkills(root, true)
+	for _, want := range []string{"stale", "unexpected " + filepath.Join(root, "foreman", "automations"), "unexpected " + filepath.Join(root, "build")} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("expected %s, got %v", want, err)
 		}
 	}
-	if data, _ := os.ReadFile(filepath.Join(out, "SKILL.md")); string(data) != docs["SKILL.md"]+"stale" {
+	if data, _ := os.ReadFile(filepath.Join(root, "foreman", "SKILL.md")); string(data) != docs["SKILL.md"]+"stale" {
 		t.Fatal("check changed skill")
 	}
-	if err := f.GenerateForeman(out, false); err != nil {
+	if err := f.GenerateSkills(root, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.GenerateForeman(out, true); err != nil {
+	if err := f.GenerateSkills(root, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(out, "automations", "retired", "automation.md")); !os.IsNotExist(err) {
-		t.Fatal("kept a copy of a deleted automation")
+	for _, gone := range []string{filepath.Join(root, "foreman", "automations", "retired"), filepath.Join(root, "build")} {
+		if _, err := os.Stat(gone); !os.IsNotExist(err) {
+			t.Fatal("kept generated output without a source:", gone)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "mine", "SKILL.md")); err != nil {
+		t.Fatal("removed a handwritten skill")
 	}
 }
 
-func TestForemanSymlinks(t *testing.T) {
+func TestSkillsSymlinks(t *testing.T) {
 	f, err := Load(referenceCopy(t))
 	if err != nil {
 		t.Fatal(err)
@@ -101,16 +130,19 @@ func TestForemanSymlinks(t *testing.T) {
 	if err := os.Symlink(dest, link); err != nil {
 		t.Skip(err)
 	}
-	if err := f.GenerateForeman(filepath.Join(link, "nested"), false); err == nil {
+	if err := f.GenerateSkills(filepath.Join(link, "nested"), false); err == nil {
 		t.Fatal("followed symlink parent")
 	}
-	if err := os.Symlink(filepath.Join(root, "missing"), filepath.Join(dest, "SKILL.md")); err != nil {
+	if err := os.MkdirAll(filepath.Join(dest, "foreman"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "missing"), filepath.Join(dest, "foreman", "SKILL.md")); err != nil {
 		t.Skip(err)
 	}
-	if err := f.GenerateForeman(dest, false); err == nil {
+	if err := f.GenerateSkills(dest, false); err == nil {
 		t.Fatal("followed output symlink")
 	}
-	if files, err := os.ReadDir(dest); err != nil || len(files) != 1 {
+	if files, err := os.ReadDir(filepath.Join(dest, "foreman")); err != nil || len(files) != 1 {
 		t.Fatal("partial output")
 	}
 }

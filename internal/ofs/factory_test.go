@@ -149,7 +149,6 @@ x-copilot: {tools: [two], require_actor_write_permission: false}
 Worker text.
 `)
 	put(t, dir, "skills/check/SKILL.md", "---\nname: check\ndescription: Check\n---\nShared text.")
-	put(t, dir, "workers/dev/skills/check/SKILL.md", "---\nname: check\ndescription: Check\n---\n## Check\n\nWorker skill.")
 	put(t, dir, "skills/report/SKILL.md", "---\nname: report\ndescription: Report\n---\nReport results.")
 	for name, setting := range map[string]string{"inherited": "model: null", "clear": "harness: {reasoningLevel: null}", "empty": "harness: {model: '', reasoningLevel: ''}"} {
 		put(t, dir, automationPath(name), "---\nworker: dev\n"+setting+"\ntriggers: [{provider: github, event: issue_opened}]\n---\nEvent.")
@@ -162,8 +161,15 @@ Worker text.
 	if a.Model != "inherited" || a.Effort != "high" || a.ActorWrite || !reflect.DeepEqual(a.Tools, []string{"two"}) {
 		t.Fatalf("bad inheritance %#v", a)
 	}
-	if want := "Worker text.\n\n## Check\n\nWorker skill.\n\nReport results.\n\nEvent."; a.Prompt != want {
-		t.Fatalf("expected only the selected skill bodies between worker and event instructions, got %q", a.Prompt)
+	if want := "Worker text.\n\nEvent."; a.Prompt != want {
+		t.Fatalf("shared skills are published, not added to prompts: got %q", a.Prompt)
+	}
+	if body := f.source.skills["check"]["SKILL.md"]; body != "---\nname: check\ndescription: Check\n---\n"+generated+"Shared text." {
+		t.Fatalf("expected the skill with the marker after its frontmatter, got %q", body)
+	}
+	put(t, dir, "workers/dev/skills/check/SKILL.md", "---\nname: check\ndescription: Check\n---\nWorker skill.")
+	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "cannot limit a skill to one worker") {
+		t.Fatalf("expected worker skills to be rejected, got %v", err)
 	}
 	if f.Automations["clear"].Effort != "" || f.Automations["empty"].Effort != "" || f.Automations["empty"].Model != "" || !strings.Contains(f.runs["clear"].origin["reasoningLevel"], "clear/automation.md") {
 		t.Fatal("clear or provenance lost")

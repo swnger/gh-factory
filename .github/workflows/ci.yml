@@ -24,12 +24,12 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then cli="$cli.exe"; fi
           "$cli" validate
           "$cli" generate prompts --check
-          "$cli" generate foreman --check
+          "$cli" generate skills --check
           cd "$(mktemp -d)"
           git init -q
           git remote add origin https://github.com/acme/payments.git
           "$cli" init
           "$cli" validate
           "$cli" generate prompts --check
-          "$cli" generate foreman
-          "$cli" generate foreman --check
+          "$cli" generate skills
+          "$cli" generate skills --check

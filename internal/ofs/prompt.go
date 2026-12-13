@@ -10,7 +10,7 @@ import (
 // files show everything a session reads.
 func (f *Factory) prompt(r *run) (string, error) {
 	var parts []string
-	texts := []string{f.source.workers[r.Worker].instructions(), r.Body}
+	texts := []string{strings.TrimSpace(f.source.workers[r.Worker].Body), r.Body}
 	if st := f.source.stages[r.Stage]; st != nil {
 		texts = append(texts, st.Procedure)
 	}

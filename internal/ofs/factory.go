@@ -113,11 +113,10 @@ type manifest struct {
 
 type worker struct {
 	layer       `yaml:",inline"`
-	Description string            `yaml:"description,omitempty"`
-	Role        string            `yaml:"workerRole,omitempty"`
-	Spawn       []string          `yaml:"spawnableBy,omitempty"`
-	Body        string            `yaml:"-"`
-	Skills      map[string]string `yaml:"-"`
+	Description string   `yaml:"description,omitempty"`
+	Role        string   `yaml:"workerRole,omitempty"`
+	Spawn       []string `yaml:"spawnableBy,omitempty"`
+	Body        string   `yaml:"-"`
 }
 type automation struct {
 	layer    `yaml:",inline"`
@@ -132,6 +131,7 @@ type automation struct {
 type source struct {
 	manifest
 	text        string
+	skills      map[string]map[string]string
 	workers     map[string]*worker
 	foreman     string
 	stages      map[string]*stage
@@ -177,16 +177,19 @@ func directories(dir string) ([]string, error) {
 	return names, nil
 }
 
-func skills(root, base string, shared map[string]string) (map[string]string, error) {
-	result := map[string]string{}
-	maps.Copy(result, shared)
-	dir := filepath.Join(root, base)
-	names, err := directories(dir)
+// readSkills reads each shared skill folder whole. Copilot loads repository
+// skills by description in every session, so the compiler publishes them
+// instead of adding them to prompts. It marks each SKILL.md after its
+// frontmatter and copies the other files byte for byte.
+func readSkills(dir string) (map[string]map[string]string, error) {
+	root := filepath.Join(dir, "skills")
+	names, err := directories(root)
 	if err != nil {
 		return nil, err
 	}
+	result := map[string]map[string]string{}
 	for _, name := range names {
-		path := filepath.Join(dir, name, "SKILL.md")
+		path := filepath.Join(root, name, "SKILL.md")
 		var header struct{ Name, Description string }
 		body, err := readDoc(path, "skill", &header)
 		if err != nil {
@@ -195,7 +198,32 @@ func skills(root, base string, shared map[string]string) (map[string]string, err
 		if header.Name != name || strings.TrimSpace(header.Description) == "" || strings.TrimSpace(body) == "" {
 			return nil, fmt.Errorf("%s: supply a matching name, description and instructions", path)
 		}
-		result[name] = body
+		if name == "foreman" {
+			return nil, fmt.Errorf("%s: choose another name; the generated Foreman skill uses foreman", path)
+		}
+		files := map[string]string{}
+		err = filepath.WalkDir(filepath.Join(root, name), func(file string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			rel, err := filepath.Rel(filepath.Join(root, name), file)
+			if err != nil {
+				return err
+			}
+			data, err := os.ReadFile(file)
+			files[filepath.ToSlash(rel)] = string(data)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		text, err := readText(path)
+		if err != nil {
+			return nil, err
+		}
+		end := 3 + strings.Index(text[3:]+"\n", "\n---\n") + len("\n---\n")
+		files["SKILL.md"] = text[:end] + generated + text[end:]
+		result[name] = files
 	}
 	return result, nil
 }
@@ -212,7 +240,6 @@ func readSource(dir string) (*source, error) {
 		return nil, err
 	}
 	var err error
-	var shared map[string]string
 	if s.text, err = readText(filepath.Join(dir, "factory.yaml")); err != nil {
 		return nil, err
 	}
@@ -224,8 +251,7 @@ func readSource(dir string) (*source, error) {
 			s.Repos[i].Forge = s.Forges[0]
 		}
 	}
-	shared, err = skills(dir, "skills", nil)
-	if err != nil {
+	if s.skills, err = readSkills(dir); err != nil {
 		return nil, err
 	}
 	names, err := directories(filepath.Join(dir, "workers"))
@@ -247,9 +273,8 @@ func readSource(dir string) (*source, error) {
 		if w.Role == "" {
 			w.Role = "custom"
 		}
-		w.Skills, err = skills(dir, "workers/"+name+"/skills", shared)
-		if err != nil {
-			return nil, err
+		if _, err := os.Lstat(filepath.Join(dir, "workers", name, "skills")); err == nil {
+			return nil, &targetError{fmt.Errorf("workers/%s/skills: Copilot cannot limit a skill to one worker. Put the text in %s, or move the skill to skills/ to offer it to every session", name, workerPath(name))}
 		}
 		s.workers[name] = w
 	}

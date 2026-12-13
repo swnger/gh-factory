@@ -11,33 +11,81 @@ import (
 	"strings"
 )
 
-// GenerateForeman writes the Foreman skill. The directory belongs to the
-// generator once it holds a marked SKILL.md, so a write into any other
-// nonempty directory fails.
-func (f *Factory) GenerateForeman(dir string, check bool) error {
-	docs, err := f.documents()
+// GenerateSkills writes the Foreman skill and each shared skill into its own
+// folder under root, such as .github/skills. It manages only folders whose
+// SKILL.md carries the generated marker: it refuses to write into any other
+// nonempty folder and removes marked folders whose source is gone. Folders
+// it does not own stay unchanged.
+func (f *Factory) GenerateSkills(root string, check bool) error {
+	foreman, err := f.documents()
 	if err != nil {
 		return err
 	}
-	return publish(dir, docs, check, func(existing map[string]bool) error {
-		if len(existing) == 0 {
-			return nil
+	sets := map[string]map[string]string{"foreman": foreman}
+	maps.Copy(sets, f.source.skills)
+	root = filepath.Clean(root)
+	if err := safeParents(root); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	var drift, refused []error
+	var stale []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if _, ok := sets[name]; ok || !entry.IsDir() {
+			continue
 		}
-		path := filepath.Join(dir, "SKILL.md")
-		if existing["SKILL.md"] {
-			old, err := readText(path)
-			if err != nil {
-				return err
-			}
-			if strings.HasPrefix(old, "---\n") {
-				_, old, _ = strings.Cut(old[3:], "\n---\n")
-			}
-			if strings.HasPrefix(old, generated) {
-				return nil
-			}
+		if marked(filepath.Join(root, name)) {
+			drift = append(drift, fmt.Errorf("unexpected %s", filepath.Join(root, name)))
+			stale = append(stale, name)
 		}
-		return fmt.Errorf("%s: no generated SKILL.md in this nonempty directory. Choose a preview directory with --output-dir", dir)
-	})
+	}
+	for _, name := range slices.Sorted(maps.Keys(sets)) {
+		dir := filepath.Join(root, name)
+		if err := publish(dir, sets[name], true); err != nil {
+			drift = append(drift, err)
+		}
+		files, err := os.ReadDir(dir)
+		if err == nil && len(files) > 0 && !marked(dir) {
+			refused = append(refused, fmt.Errorf("%s: this folder has no generated SKILL.md. Move it, or choose a preview directory with --output-dir", dir))
+		}
+	}
+	if check || len(drift) == 0 {
+		return errors.Join(drift...)
+	}
+	if len(refused) > 0 {
+		return errors.Join(refused...)
+	}
+	for _, name := range slices.Sorted(maps.Keys(sets)) {
+		if err := publish(filepath.Join(root, name), sets[name], false); err != nil {
+			return err
+		}
+	}
+	for _, name := range stale {
+		if err := os.RemoveAll(filepath.Join(root, name)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// marked reports whether dir holds a SKILL.md that the generator wrote.
+func marked(dir string) bool {
+	info, err := os.Lstat(filepath.Join(dir, "SKILL.md"))
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	text, err := readText(filepath.Join(dir, "SKILL.md"))
+	if err != nil {
+		return false
+	}
+	if strings.HasPrefix(text, "---\n") {
+		_, text, _ = strings.Cut(text[3:], "\n---\n")
+	}
+	return strings.HasPrefix(text, markerPrefix)
 }
 
 // GeneratePrompts writes each composed prompt to prompts/<slug>.md in the
@@ -48,13 +96,13 @@ func (f *Factory) GeneratePrompts(factoryDir string, check bool) error {
 	for _, slug := range f.Slugs() {
 		docs[slug+".md"] = f.Automations[slug].Prompt
 	}
-	return publish(filepath.Join(factoryDir, "prompts"), docs, check, nil)
+	return publish(filepath.Join(factoryDir, "prompts"), docs, check)
 }
 
 // publish makes dir hold exactly docs, keyed by slash-separated relative paths.
 // The check path only reads. A write stages every file first and restores the
 // original files if any rename fails.
-func publish(dir string, docs map[string]string, check bool, claim func(existing map[string]bool) error) error {
+func publish(dir string, docs map[string]string, check bool) error {
 	dir = filepath.Clean(dir)
 	if err := safeParents(dir); err != nil {
 		return err
@@ -106,11 +154,6 @@ func publish(dir string, docs map[string]string, check bool, claim func(existing
 	if check || len(drift) == 0 {
 		return errors.Join(drift...)
 	}
-	if claim != nil {
-		if err := claim(existing); err != nil {
-			return err
-		}
-	}
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
@@ -161,6 +204,15 @@ func publish(dir string, docs map[string]string, check bool, claim func(existing
 			return rollback(err)
 		}
 		installed = append(installed, name)
+	}
+	// Remove folders that only held removed files. Remove fails on a
+	// nonempty folder, which ends the walk up for that file.
+	for _, name := range removals {
+		for p := filepath.Dir(filepath.Join(dir, filepath.FromSlash(name))); p != dir; p = filepath.Dir(p) {
+			if os.Remove(p) != nil {
+				break
+			}
+		}
 	}
 	return nil
 }
