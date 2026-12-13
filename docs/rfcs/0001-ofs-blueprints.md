@@ -264,12 +264,9 @@ For skill generation, the default input is `.copilot-factory`. Default output is
 | Output | Derivation |
 |---|---|
 | `foreman/SKILL.md` | Skill frontmatter with the Foreman worker's `description`, then the Foreman worker's instructions. |
-| `foreman/factory.yaml` | A verbatim copy of the manifest: the repository, stages, ordered conditions and gate questions. |
-| `foreman/automations/<slug>/automation.md` | Verbatim copies of each automation: events, filters, tools, actor and write restrictions. |
-
 | `<name>/` | A copy of `skills/<name>/` from the factory, with the generated marker after the `SKILL.md` frontmatter. Copilot offers it to every session and loads it by description, so it never goes into a run prompt. |
 
-The compiler adds no text to the skills. Define each routing rule in the appropriate OFS worker, stage, gate or skill, where the Foreman reads it.
+The compiler adds no instructions to the skills. The reference Foreman reads `factory.yaml` and the relevant `automations/<slug>/automation.md` directly from the factory directory. Do not bundle copies with the skill.
 
 Generate stable bytes. Exclude timestamps, local absolute paths, credentials, lockfile IDs and unrelated prompts. Preserve semantic order. Mark generated file ownership after the `SKILL.md` frontmatter. The generator manages only folders with a marked `SKILL.md`, and removes marked folders and files whose source is gone. Refuse to write into an unmarked folder with a generated name, leave other handwritten skills unchanged, and refuse to follow output symlinks. Use a preview directory to review generated files before committing them. Validate all outputs before writing.
 

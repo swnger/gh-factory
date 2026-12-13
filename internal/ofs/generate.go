@@ -17,11 +17,11 @@ import (
 // nonempty folder and removes marked folders whose source is gone. Folders
 // it does not own stay unchanged.
 func (f *Factory) GenerateSkills(root string, check bool) error {
-	foreman, err := f.documents()
+	foreman, err := f.foremanSkill()
 	if err != nil {
 		return err
 	}
-	sets := map[string]map[string]string{"foreman": foreman}
+	sets := map[string]map[string]string{"foreman": {"SKILL.md": foreman}}
 	maps.Copy(sets, f.source.skills)
 	root = filepath.Clean(root)
 	if err := safeParents(root); err != nil {

@@ -113,6 +113,9 @@ func TestOfflineInit(t *testing.T) {
 			if _, err := cli(t, "generate", "prompts", test.dir, "--check"); err != nil {
 				t.Fatal("init must write current prompts:", err)
 			}
+			if _, err := cli(t, "generate", "skills", test.dir, "--output-dir", "preview"); err != nil {
+				t.Fatal(err)
+			}
 			for _, name := range []string{filepath.Join("automations", "spec", "automation.md"), filepath.Join("stages", "triage.md"), filepath.Join("stages", "spec.md")} {
 				path := filepath.Join(test.dir, name)
 				data, err := os.ReadFile(path)
@@ -127,15 +130,8 @@ func TestOfflineInit(t *testing.T) {
 			if _, err := cli(t, append([]string{"init"}, test.args...)...); err == nil {
 				t.Fatal("second init succeeded")
 			}
-			if _, err := cli(t, "generate", "skills", test.dir, "--output-dir", "preview"); err != nil {
-				t.Fatal(err)
-			}
-			b, err := os.ReadFile(filepath.Join("preview", "foreman", "automations", "spec", "automation.md"))
-			if err != nil || !strings.Contains(string(b), "request-plan") || strings.Contains(string(b), "factory:needs-spec") {
-				t.Fatal("lost custom trigger", err)
-			}
 			if _, err := cli(t, "generate", "skills", test.dir, "--output-dir", "preview", "--check"); err != nil {
-				t.Fatal(err)
+				t.Fatal("a trigger change should not require regenerating Foreman:", err)
 			}
 			if _, err := cli(t, "apply", test.dir); err == nil || !strings.Contains(err.Error(), "generate prompts") {
 				t.Fatalf("apply must refuse stale prompts before it contacts GitHub: %v", err)

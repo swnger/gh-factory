@@ -14,28 +14,18 @@ const (
 	generated    = markerPrefix + "skills. Edit the OFS source files. -->\n"
 )
 
-// documents returns the Foreman skill: the Foreman worker's description and
-// instructions, with verbatim copies of factory.yaml and each automation file
-// for reference. The compiler adds only the skill name and the ownership marker.
-func (f *Factory) documents() (map[string]string, error) {
+func (f *Factory) foremanSkill() (string, error) {
 	s := f.source
 	lead := s.workers[s.foreman]
 	if strings.TrimSpace(lead.Body) == "" || strings.TrimSpace(lead.Description) == "" {
-		return nil, fmt.Errorf("%s: add a description and Foreman instructions before generation", workerPath(s.foreman))
+		return "", fmt.Errorf("%s: add a description and Foreman instructions before generation", workerPath(s.foreman))
 	}
 	header, err := yaml.Marshal(struct {
 		Name        string `yaml:"name"`
 		Description string `yaml:"description"`
 	}{"foreman", strings.TrimSpace(lead.Description)})
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	docs := map[string]string{
-		"SKILL.md":     "---\n" + string(header) + "---\n" + generated + "\n" + strings.TrimSpace(lead.Body) + "\n",
-		"factory.yaml": s.text,
-	}
-	for slug, a := range s.automations {
-		docs["automations/"+slug+"/automation.md"] = a.text
-	}
-	return docs, nil
+	return "---\n" + string(header) + "---\n" + generated + "\n" + strings.TrimSpace(lead.Body) + "\n", nil
 }
