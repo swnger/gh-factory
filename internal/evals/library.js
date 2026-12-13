@@ -240,7 +240,53 @@ function experiment() {
     )
   );
 }
-function render() {
+function pageHash() {
+  switch (s.page) {
+    case "blueprint":
+      return "";
+    case "revisions":
+      return comparisonHash();
+    case "trace":
+      return "#trace?" + new URLSearchParams({ id: s.id, tab: s.detail });
+    case "compare":
+      return "#experiment?" + new URLSearchParams({ id: s.experiment, trial: s.trial });
+    case "study":
+    case "set":
+      return `#${s.page}?` + new URLSearchParams({ id: s[s.page] });
+    case "save":
+    case "organize":
+      // Unsaved forms belong to the page that opened them.
+      return location.hash;
+    default:
+      return "#" + s.page;
+  }
+}
+function restorePage(hash) {
+  if (hash.startsWith(comparePrefix)) return restoreComparison(hash);
+  const [page, query] = hash.slice(1).split("?");
+  const params = new URLSearchParams(query);
+  const id = params.get("id");
+  s.page = "blueprint";
+  if (["runs", "sets", "exps", "studies"].includes(page)) s.page = page;
+  else if (page === "trace" && Object.hasOwn(cases, id) && cases[id].id) {
+    s.page = "trace";
+    s.id = id;
+    const tab = params.get("tab");
+    s.detail = ["Inputs", "Log", "History"].includes(tab) ? tab : "Report";
+  } else if (page === "experiment" && Object.hasOwn(db.Experiments, id)) {
+    s.page = "compare";
+    s.experiment = id;
+    const trial = params.get("trial");
+    s.trial = /^\d+$/.test(trial) && db.Experiments[id].Trials[+trial] ? +trial : null;
+  } else if (
+    (page === "set" && Object.hasOwn(db.Sets, id)) ||
+    (page === "study" && Object.hasOwn(db.Studies, id))
+  ) {
+    s.page = page;
+    s[page] = id;
+  }
+}
+function render(restoring = false) {
   const pages = {
     blueprint,
     trace,
@@ -291,11 +337,13 @@ function render() {
   };
   root.innerHTML = nav() + pages[s.page]();
   s.notice = "";
-  const hash = comparisonHash();
-  const comparing = location.hash.startsWith(comparePrefix);
-  const url = location.pathname + location.search + hash;
-  if (Boolean(hash) !== comparing) history.pushState(null, "", url);
-  else if (comparing && hash !== location.hash) history.replaceState(null, "", url);
+  const hash = pageHash();
+  if (hash !== location.hash) {
+    const url = location.pathname + location.search + hash;
+    if (restoring || hash.split("?")[0] === location.hash.split("?")[0])
+      history.replaceState(history.state, "", url);
+    else history.pushState({ fromApp: true }, "", url);
+  }
   if (byId("pickAll")) byId("pickAll").indeterminate = !byId("pickAll").checked && available().some(selected);
   if (s.page === "compare")
     root.querySelector(`[data-do="trial:${s.trial}"]`).setAttribute("aria-current", "true");
@@ -470,8 +518,11 @@ root.onclick = async (e) => {
       case "pair":
         s[act] = +v;
         break;
+      case "traceBack":
+        if (history.state?.fromApp) return history.back();
+        s.page = "blueprint";
+        break;
       case "attempt":
-        s.returnPage = "go:" + page;
         s.page = "trace";
         s.detail = "Report";
         s.id = v.replace(/\.all$/, ".0");
@@ -610,9 +661,10 @@ window.addEventListener("resize", () => {
 });
 function openLocation() {
   if (!db) return;
-  if (location.hash.startsWith(comparePrefix)) restoreComparison(location.hash);
-  else if (s.page === "revisions") s.page = "blueprint";
-  render();
+  if (s.page === "save") s.picks = s.oldPicks;
+  restorePage(location.hash);
+  if (s.notice) window.scrollTo(0, 0);
+  render(true);
   if (s.page === "revisions") root.querySelector(".evidence")?.scrollIntoView({ block: "nearest" });
 }
 window.addEventListener("hashchange", openLocation);

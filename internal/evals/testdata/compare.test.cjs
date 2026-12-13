@@ -164,6 +164,35 @@ test("Blueprint defaults to the latest imported pair even when the reference has
   assert.deepEqual({ ...context.latestComparison() }, { bench: "s", base: 2, target: 1 });
 });
 
+test("trace and library links restore saved selections and reject missing records", () => {
+  const db = history(["Review", "Review"]);
+  context.prepare();
+  db.Sets.s = set;
+  db.Experiments.e = base;
+  db.Studies = { study: {} };
+  for (const hash of [
+    "#trace?id=source.1&tab=Inputs",
+    "#sets",
+    "#set?id=s",
+    "#exps",
+    "#experiment?id=e&trial=0",
+    "#studies",
+    "#study?id=study",
+  ]) {
+    context.restorePage(hash);
+    assert.equal(context.pageHash(), hash);
+  }
+  for (const hash of [
+    "#trace?id=source.all",
+    "#trace?id=source.2",
+    "#set?id=__proto__",
+    "#experiment?id=missing",
+  ]) {
+    context.restorePage(hash);
+    assert.equal(context.pageHash(), "");
+  }
+});
+
 test("comparison links restore stable choices across revision reordering and reject stale links", () => {
   const db = history([]);
   db.Revisions.push({ SHA: "target", Files: {} }, { SHA: "base", Files: { rule: "changed" } });

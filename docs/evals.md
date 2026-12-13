@@ -34,6 +34,8 @@ stage list instead of the reference diagram.
    under **Filter** and select **Review**. Open either row for the overlapping
    timeline, trigger, report, optional rendered log and GitHub history. The
    session state says whether the worker completed, not whether its grade passed.
+   Browser Back returns to the previous view. Copy the address to reopen the
+   selected session and tab, saved set, experiment trial or study on this server.
 2. On the blueprint, check both review rows and choose **Define checks**.
    Name the set. Optionally link it to a study created under **Studies**.
 3. Open **Build from verdict**. If the initial commit introduced a defect, confirm its head and choose

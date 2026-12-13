@@ -311,7 +311,7 @@ function trace() {
   const title = head(
     esc(r.Source.Title),
     "",
-    back(s.returnPage, "Back") +
+    back("traceBack", "Back") +
       link("issues/" + r.n, "#" + r.n) +
       (r.PR ? link("pull/" + r.PR, "PR #" + r.PR) : ""),
   );
