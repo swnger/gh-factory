@@ -149,6 +149,10 @@ func Init(dir string, repo githubapi.Repo, template fs.FS) (*Factory, error) {
 			if err != nil {
 				return err
 			}
+			// Only existing lockfiles need the retired verification automation.
+			if path == automationPath("verify") {
+				return nil
+			}
 			if d.IsDir() {
 				return nil
 			}
@@ -187,7 +191,7 @@ func Init(dir string, repo githubapi.Repo, template fs.FS) (*Factory, error) {
 			return os.WriteFile(dest, data, 0644)
 		})
 	}, func(compiled *Factory) error {
-		if compiled.Repo != repo || compiled.Type != "shared" || len(compiled.Automations) != 8 || compiled.source.Blueprint == nil {
+		if compiled.Repo != repo || compiled.Type != "shared" || len(compiled.Automations) != 7 || compiled.source.Blueprint == nil {
 			return fmt.Errorf("incomplete reference template for %s", repo)
 		}
 		f = compiled

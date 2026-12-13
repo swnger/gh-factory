@@ -86,11 +86,14 @@ Open one issue or ask the Foreman to find existing work first.
 Triage can answer a question, propose a bounded change or request a plan.
 A maintainer approves the latest proposal by adding the implementation
 label. The implementation worker links the draft PR to the issue and records
-the proposal, branch and commit in an issue comment. Review and verification
-use that comment even if Copilot rewrites the PR description. For a revision,
-a maintainer asks for changes on the PR in their own words and adds the
-revision label. Workers remove their labels and explain every stop in a comment.
-Two read-only observers report failures.
+the proposal, branch and commit in an issue comment. An independent reviewer
+reports both review and verification verdicts on draft creation and each push.
+For confirmed defects within scope it requests `factory:autofix`. The same
+implementation worker revises the PR in a fresh session. The prompts limit
+automatic fixes to two pushes per PR. A verified maintainer's request on
+the current PR head takes priority, even after the limit. The same label
+starts either check. A person decides when to merge. Two read-only observers
+report failures.
 
 The [setup guide](.copilot-factory/README.md) gives the four labels,
 permissions and checks. The [smaller example](examples/repo-triage)
@@ -115,8 +118,10 @@ local configuration only. A successful check gives no proof of deployment.
 
 ## Manage automation IDs
 
-**The eight reference automations use shared ownership. All eight are enabled.
-Deployment can cause charges.** Test changes in an isolated repository first.
+**The reference factory enables seven shared automations, including an
+automatic PR writer. Deployment can cause charges.** The checked-in factory
+also keeps `verify` disabled for existing lockfiles. New factories omit it.
+Test the label handoff without push access in an isolated repository first.
 Use `gh factory apply` only after approval. Apply checks the live catalog
 before it writes to GitHub.
 

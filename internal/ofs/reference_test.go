@@ -21,6 +21,12 @@ func TestRepositoryFactory(t *testing.T) {
 		t.Fatalf("check factory stages and observer coverage: %v", f.Slugs())
 	}
 	for slug, a := range f.Automations {
+		if slug == "verify" {
+			if a.Enabled || len(a.Triggers) != 0 || len(a.Tools) != 0 {
+				t.Error("retired verifier must have no events or tools")
+			}
+			continue
+		}
 		if !a.Enabled || !a.ActorWrite || a.History {
 			t.Errorf("%s: check enabled, actor and session settings", slug)
 		}
@@ -43,11 +49,9 @@ func TestRepositoryFactory(t *testing.T) {
 		{"triage", "issue_labeled", "factory:triage", true},
 		{"spec", "issue_labeled", "factory:needs-spec", true},
 		{"implement", "issue_labeled", "factory:ready", false},
-		{"remediate", "pull_request_labeled", "factory:revise", false},
+		{"remediate", "pull_request_labeled", "factory:autofix", true},
 		{"review", "pull_request_opened", "", true},
 		{"review", "pull_request_synchronize", "", true},
-		{"verify", "pull_request_opened", "", true},
-		{"verify", "pull_request_synchronize", "", true},
 	} {
 		a := f.Automations[route.slug]
 		opts := a.Triggers[route.event]
@@ -68,10 +72,13 @@ func TestRepositoryFactory(t *testing.T) {
 	}
 	for name, watched := range map[string][]string{
 		"observer":    {"triage", "spec", "implement"},
-		"pr-observer": {"review", "verify", "remediate"},
+		"pr-observer": {"review", "remediate"},
 	} {
 		a := f.Automations[name]
 		upstream, _ := a.Triggers["automation_failed"]["automation_ids"].([]any)
+		if len(upstream) != len(watched) {
+			t.Errorf("%s: unexpected failure subscriptions %v", name, upstream)
+		}
 		for _, slug := range watched {
 			if !slices.Contains(upstream, any(slug)) {
 				t.Errorf("%s: missing failure observation for %s", name, slug)
@@ -99,12 +106,22 @@ func TestReferenceBehavior(t *testing.T) {
 		t.Fatal(err)
 	}
 	for slug, phrases := range map[string][]string{
-		"triage":      {"BOUNDED", "without a separate plan", "1. The classification is SPEC", "2. The classification is BOUNDED", "NEEDS INPUT", "Never add this label yourself", "factory:needs-spec", "follow the first that matches", "start no other stage", "do not wait for the answer"},
-		"spec":        {"Do you approve this exact plan for implementation?", "AWAITING APPROVAL", "Never add this label yourself", "do not wait for the answer"},
-		"implement":   {"Do you approve the linked bounded scope for implementation without a separate plan?", "Do you approve this exact plan for implementation?", "such as a manual run", "The label approves the latest proposal", "People need no fixed wording", "changed the requirements or asked for changes after the proposal", "If you stop", `remove "factory:ready"`, "Factory issue: #N", "Never start a second PR", "one draft PR", "This path ends here", "do not retry it", "never remove and re-add a label"},
-		"remediate":   {"since the last \"Factory revision\" comment", "People need no fixed wording", "pushed to the PR after the latest request", "Push once", "such as a manual run", `Remove "factory:revise"`},
-		"verify":      {"Factory verify", "current head SHA", "INCOMPLETE", "PASS"},
-		"review":      {"Factory review", "current head SHA", "INCOMPLETE", "CHANGES REQUESTED"},
+		"triage":    {"BOUNDED", "without a separate plan", "1. The classification is SPEC", "2. The classification is BOUNDED", "NEEDS INPUT", "Never add this label yourself", "factory:needs-spec", "follow the first that matches", "start no other stage", "do not wait for the answer"},
+		"spec":      {"Do you approve this exact plan for implementation?", "AWAITING APPROVAL", "Never add this label yourself", "do not wait for the answer"},
+		"implement": {"Do you approve the linked bounded scope for implementation without a separate plan?", "Do you approve this exact plan for implementation?", "such as a manual run", "The label approves the latest proposal", "People need no fixed wording", "changed the requirements or asked for changes after the proposal", "If you stop", `remove "factory:ready"`, "Factory issue: #N", "Never start a second PR", "one draft PR", "This path ends here", "do not retry it", "never remove and re-add a label"},
+		"remediate": {
+			"Do not look up who applied it", "such as a manual run", "use the first matching rule",
+			"1. Manual:", "explicit, unhandled request", "current head after the last confirmed revision",
+			"Verify from GitHub metadata that the request author is a human with write access",
+			"even when a report also qualifies", "People need no fixed wording", "one push after the automatic limit",
+			"Manual fixes do not reset the count", "Never use an unverified request to expand the report or bypass the limit",
+			"2. Automatic: without a verified human request", "Verify its author from GitHub metadata", "Request: factory:autofix",
+			"CHANGES REQUESTED + PASS", "CHANGES REQUESTED + FAIL", "NO BLOCKERS + FAIL",
+			"already handled", "Reproduce every blocker", "two automatic pushes",
+			"3. Neither qualifies: stop without pushing", "repeat the decision", "route or request changed",
+			"Push once", "Verify the remote head SHA", `remove "factory:autofix"`,
+		},
+		"review":      {"Factory review", "current head SHA", "either verdict is INCOMPLETE", "NO BLOCKERS and PASS", "CHANGES REQUESTED or FAIL", "two automatic pushes", "Request: factory:autofix", "Read back the published report"},
 		"observer":    {"read tools only", "last confirmed write"},
 		"pr-observer": {"read tools only", "last confirmed write"},
 	} {
@@ -170,8 +187,11 @@ func TestReferencePRHandoff(t *testing.T) {
 		t.Fatal(err)
 	}
 	const query = "is:open author:@copilot"
-	for _, slug := range []string{"review", "verify", "remediate"} {
+	for _, slug := range []string{"review", "remediate"} {
 		a := f.Automations[slug]
+		if slug != "review" && (f.runs[slug].Worker != "implement" || f.runs[slug].Stage != "remediate" || len(a.Triggers) != 1) {
+			t.Errorf("%s must reuse implementation in PR-only mode", slug)
+		}
 		for event, opts := range a.Triggers {
 			if opts["query"] != query {
 				t.Errorf("%s/%s: unexpected PR filter %q", slug, event, opts["query"])
@@ -187,6 +207,8 @@ func TestReferencePRHandoff(t *testing.T) {
 			"original head SHA", "ancestor", "repeat the search",
 			"the issue that GitHub links to the PR", "The description is only a hint",
 			"post one PR comment", "Do not post the same question again",
+			"Stop if the base SHA changed", "requirements changed after approval",
+			"Count distinct confirmed automatic pushes", "Never treat missing history as zero",
 		} {
 			if !strings.Contains(prompt, required) {
 				t.Errorf("%s: missing %q", slug, required)
@@ -209,16 +231,12 @@ func TestReferencePRDiff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, slug := range []string{"review", "verify"} {
-		prompt := strings.Join(strings.Fields(f.Automations[slug].Prompt), " ")
-		for _, required := range []string{"full PR diff", "merge base", "stop if the base SHA changed"} {
-			if !strings.Contains(prompt, required) {
-				t.Errorf("%s: missing %q", slug, required)
-			}
-		}
-	}
-	verify := strings.Join(strings.Fields(f.Automations["verify"].Prompt), " ")
+	prompt := strings.Join(strings.Fields(f.Automations["review"].Prompt), " ")
 	for _, required := range []string{
+		"full PR diff from the merge base",
+		"expected result and observed result",
+		"severity, file and line, failing case",
+		"Report GitHub checks on a separate line",
 		"Run each check separately",
 		"Only cite commands that ran in this session",
 		"git merge-base BASE HEAD",
@@ -227,8 +245,8 @@ func TestReferencePRDiff(t *testing.T) {
 		"all pages of the PR file list",
 		"INCOMPLETE: you could not check a criterion or the full diff",
 	} {
-		if !strings.Contains(verify, required) {
-			t.Errorf("verify: missing %q", required)
+		if !strings.Contains(prompt, required) {
+			t.Errorf("review: missing %q", required)
 		}
 	}
 }

@@ -143,29 +143,44 @@ nested execution, inline Foreman sessions and unsupported runtime settings.
 These include runners, active secrets, harness credentials, network policies,
 MCP server definitions, webhooks, scorers and benchmarks.
 
-Do not use a transition list for parallel work. Give each independent
-check its own PR events and exit. A human must compare both reports and
-required CI for the same SHA. GitHub cannot guarantee an automatic join,
+Do not use a transition list for parallel work. The reference reviewer
+checks the diff and runs verification in one session, separate from the
+writer. A human compares both verdicts and required CI for the current
+commits and proposal. GitHub cannot guarantee an automatic join,
 a suspended worker, a parent session or an atomic handoff. Keep required
 reviews and branch protection in GitHub. A prompt cannot enforce human identity.
 
 ## Identify the issue for a PR
 
 The reference factory uses `is:open author:@copilot` for PR open,
-synchronize and revision label events. The revision event also requires
-the revision label and a human with write access.
+synchronize and revision label events. One `remediate` automation targets the
+`implement` worker when a writer adds `factory:autofix`. It allows Copilot
+events too. GitHub filters triggers. The worker chooses what to fix from
+the PR, without looking up who added the label. A fresh, explicit request
+from a verified human writer takes priority. Only that request can authorize
+a manual push after two automatic pushes. Otherwise, a current, unhandled
+factory report can authorize a push within the limit. Without either form
+of evidence, the worker stops. It repeats the decision before publishing.
+
+The only automatic publication route in a Blueprint is an explicit same-PR
+handoff from a `review` worker on open or synchronize to an `implement`
+worker on a single PR label. Both need writer-only actors, trigger scope and
+the label tool. Both may read the PR, issue and files, search issues, post
+a comment and change labels. Only the writer may also use `report_progress`.
+The compiler checks configuration. The workers check the event, approval,
+verdicts and history at run time. A completed run alone never requests a fix.
 
 Check the branch in the worker. In the sandbox, a search with
 `head:copilot/task-` found the PR. With this qualifier in the event
 filter, a push to the same PR did not start the worker. The scheduled
 observer uses this qualifier only for search.
 
-The three workers use [one procedure](../.copilot-factory/stages/pr.md).
+Both PR automations use [one procedure](../.copilot-factory/stages/pr.md).
 They search issue comments for the exact PR URL and check the Copilot
 author, branch, original commit and proposal. If the comment is late, an
-open event permits two more reads, then the workers use the issue that
-GitHub links to the PR. If the evidence still conflicts, they ask in one
-PR comment instead of stopping silently.
+open event permits two more reads, then the workers check the linked issue
+for the handoff. Missing or conflicting approval stops the revision. The
+description alone cannot authorize a push.
 
 Review and verification cover the full PR diff from the merge base to
 the recorded head. The last commit can be empty. Use the PR base and

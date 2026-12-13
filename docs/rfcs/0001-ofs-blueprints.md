@@ -1,6 +1,7 @@
 # RFC — Compile Open Factory Spec Blueprints for GitHub Copilot
 
-**Status** Proposed · Revision 4 · 12 December 2026  
+**Status** Proposed · Revision 5 · 13 December 2026
+
 **Repository** [swnger/gh-factory](https://github.com/swnger/gh-factory) · [Reference branch](https://github.com/swnger/gh-factory/tree/codex/reference-factory)  
 **Audience** Maintainers and the Codex session that implements the proposal
 
@@ -24,7 +25,7 @@ Use the [OFS 0.1 specification](https://github.com/warpdotdev/open-factory-spec/
 
 Use one source format and one parser. Require `workerDefaults` and the OFS worker definitions. Require a Blueprint for stage targets. Use the same format for examples, tests and CLI scaffolding.
 
-The [reference factory](https://github.com/swnger/gh-factory/tree/c3a26dedc646a2f16bcc18883958b28215c16c97/.copilot-factory) illustrates the target workflow. Its eight automations and [handwritten Foreman](https://github.com/swnger/gh-factory/tree/c3a26dedc646a2f16bcc18883958b28215c16c97/.github/skills/foreman) describe the behavior to preserve. Its Go tests passed on Linux and Windows. Live catalog validation, deployment and Teams/Slack skill discovery remain unverified.
+The [original reference factory](https://github.com/swnger/gh-factory/tree/c3a26dedc646a2f16bcc18883958b28215c16c97/.copilot-factory) and [handwritten Foreman](https://github.com/swnger/gh-factory/tree/c3a26dedc646a2f16bcc18883958b28215c16c97/.github/skills/foreman) record the starting workflow. Section 5 replaces the two PR reports with a single review and adds automatic revisions. See the [verification record](../verification.md) for test coverage.
 
 ### What the compiler can promise
 
@@ -181,15 +182,14 @@ The implementation trigger has different semantics. A maintainer approves the la
 | `triage` | Start stage. An open issue starts triage once. For an existing issue, request another investigation with `factory:triage`. |
 | `spec` | Stage target for `factory:needs-spec`. Triage can request it when planning is authorized. A direct planning request needs enough issue context. |
 | `implement` | Stage target for `factory:ready`. Require current approval of a bounded result or plan. Publish one draft PR with the exact `Factory issue: #N` line. |
-| `review` | Independent stage target on PR open and synchronize. Report findings against the current head SHA. |
-| `verify` | Separate stage target on the same events. Map criteria to observed checks for the same SHA. |
-| `remediate` | Stage target for `factory:revise`. Require a maintainer request with the current SHA and selected findings. One push starts fresh review and verification. |
+| `review` | On PR open and synchronize, including drafts, review the full diff and independently verify the acceptance criteria. Publish one report with two verdicts. |
+| `remediate` | Start the `implement` worker when `factory:autofix` is added. First honor a fresh explicit request from a verified human writer. Otherwise require a current unhandled factory report and reproduce every blocker. Without either, stop. Who added the label does not determine the route. |
 | `observer` | Worker-targeted automation. Scan daily at 07:15 UTC and observe failures from triage, spec and implement. Read only. |
-| `pr-observer` | Worker-targeted automation. Observe failures from review, verify and remediate. Read only. |
+| `pr-observer` | Worker-targeted automation. Observe failures from review and remediate. Read only. |
 
-**Preserve independent checks.** An ordered list of `to` conditions selects one destination. It cannot start both review and verification. OFS §5.3 allows stages outside the main path when an automation targets them directly. End the issue path at draft publication. Define review, verify and remediation as separately targeted stages, each with its own end. The PR event starts both checks. A maintainer compares both reports and required CI for the latest SHA. Do not imply an automatic join or a single long-lived session.
+**Keep the reviewer independent of the writer.** End the issue path at draft publication. On each PR event a fresh reviewer checks the issue handoff, approved proposal, base and head. Run both passes even after a failure. Request automatic work only for confirmed in-scope defects with complete evidence. Clean, stale, incomplete or disputed findings never start a writer. Keep `verify` disabled without events or tools for existing lockfiles. Omit it from new installations.
 
-**Preserve human control.** The revision request is an external entry condition on a new PR run. Keep the SHA and findings requirement in the relevant OFS instructions. Do not encode it as an automatic transition from either report. A label filter cannot verify identity or scope. Enforce access restrictions and required reviews in GitHub. Refuse publication if authority or current evidence cannot be established.
+**Preserve human control.** Only an explicit same-PR reviewer handoff permits a Copilot-triggered publication route. A label filter cannot verify identity or scope. Both revision routes must confirm authority, current evidence and history before one tested push to the existing branch. That push starts a new review. Stop automatic work after two automatic pushes, a recurring defect or uncertain history. A manual request never resets the count. A maintainer checks both verdicts, required CI and unresolved conversations before merge.
 
 **Preserve independent observers.** The pinned target schema permits at most three upstream automation IDs per failure trigger. Keep the two existing subscriptions and one daily scan. An observer reports failures and partial writes. It never advances work.
 
@@ -210,7 +210,7 @@ The implementation trigger has different semantics. A maintainer approves the la
 - Preserve named gate questions, answers and order. For the first version support only gates that map to a verifiable GitHub response and an existing resumption event. Stop before action when an answer is missing, stale or rejected. If multiple ordered pauses cannot be preserved, reject that definition.
 - Never grant tools automatically, widen write scope, enable Copilot events implicitly or bypass branch protection. Reject unsupported runners, secrets, nested execution, shared-session dependencies or mandatory joins when the target cannot preserve them.
 - Check platform limits after composition, including the 10,000-character prompt limit in the current loader. Do not truncate policy or instructions. Report conflicting targets, unsupported filters and missing permissions before apply.
-- Reread issue state or the PR head before writing. Reuse an existing handoff. On partial failure identify the last confirmed write. A worker removes its trigger label when it finishes or stops and explains a stop in a comment, so adding the label again is the retry. Document that concurrent events can still race.
+- Reread issue state or the PR head before writing. Reuse an existing handoff. Remove only the request label the worker owns on completion or a safe stop. On partial failure identify the last confirmed write and ask a maintainer to reconcile it. Concurrent events can race. Never toggle a label to retry automatically.
 
 ## 7. CLI and generated artifacts
 
@@ -233,7 +233,7 @@ To select a directory and repository explicitly, use `gh factory init ./factory 
 | `factory.yaml` | Target repository, worker defaults and the complete Blueprint with transitions and human gates. |
 | `workers/<name>/worker.md` | The Foreman and all workers required by the reference workflow. |
 | `stages/<name>.md` | The procedures referenced by the Blueprint. Include every referenced resource and skill. |
-| `automations/<slug>/automation.md` | All eight event and schedule definitions, including both observers, with their filters and permissions. |
+| `automations/<slug>/automation.md` | All seven event and schedule definitions, including both observers, with their filters and permissions. |
 | `prompts/<slug>.md` | The final prompt of each automation, generated from the source above. |
 | `README.md` | How to customize the workflow, provision its four labels, verify permissions and review the plan before deployment. |
 
@@ -286,7 +286,7 @@ Return the item URL, action, evidence and next owner. Distinguish a recorded req
 
 1. **Inspect the reference workflow.** Read the repository instructions, reference commit and pinned OFS source. Check the target repository’s available triggers, tools and policy when authorized. Distinguish missing access from a rejected capability.
 2. **Implement one OFS loader.** Validate the pinned schemas and cross-file rules. Resolve inheritance and check target support. Use this loader for all commands that consume factory definitions.
-3. **Define the reference factory in OFS.** Express the eight automations in `.copilot-factory`. Define their workers, stage prompts, transitions, gates and event filters. Use this definition as the canonical template for `gh factory init`. Update the command help, examples, tests and documentation.
+3. **Define the reference factory in OFS.** Express the seven enabled automations in `.copilot-factory`. Define their workers, stage prompts, transitions, gates and event filters. Use this definition as the canonical template for `gh factory init`. Update the command help, examples, tests and documentation.
 4. **Compile and test.** Check the resolved payloads, actor restrictions, tool permissions and handoffs against section 5. Test planning with a fake client and a test lockfile. A remote automation payload cannot reveal the original Blueprint. Never invent a graph during import.
 5. **Generate the skill.** Verify all three documents against the resolved factory and add drift checks. Run `gh factory validate --live .copilot-factory` with authorized access before deployment. An unavailable catalog does not block offline work.
 6. **Pilot separately.** With explicit deployment approval, test in an isolated repository. Check the live catalog and actual behavior. Do not change production settings as part of this RFC.
@@ -295,7 +295,7 @@ Return the item URL, action, evidence and next owner. Distinguish a recorded req
 
 | Case | Expected result |
 |---|---|
-| Default initialization in a local checkout | The new factory targets the inferred repository and validates offline. It includes all eight automations and exactly one Foreman worker. No greeting automation, lockfile or generated skill exists. |
+| Default initialization in a local checkout | The new factory targets the inferred repository and validates offline. It includes all seven automations and exactly one Foreman worker. No greeting automation, lockfile or generated skill exists. |
 | Explicit directory and `-R acme/payments` outside a checkout | Initialization works without credentials or network. The reference workflow and policy match section 5. No source-repository assumptions remain. |
 | Existing destination, failed inference or invalid template | Return a diagnostic and leave the filesystem unchanged. A second init preserves user edits. |
 | Initialize, customize, then generate | A change to a stage trigger appears in the skill's copy of the automation. No second template or route table requires an edit. |
@@ -305,8 +305,9 @@ Return the item URL, action, evidence and next owner. Distinguish a recorded req
 | Two matching handoffs, excluded actor or absent label tool | Explain ambiguity or blocked action. Do not grant access. |
 | Bounded request, complex request, missing input and rejected plan | Only authorized work reaches implementation. Preserve the no-spec path. |
 | Direct invocation, stale approval or changed requirements | No code publication. Ask for the missing decision. |
-| Draft PR and one authorized revision | One PR and separate review and verification reports for each SHA. No automatic merge. |
-| Observer failure filters | Two sets of three upstream slugs, one daily scan, no self-trigger or writes. |
+| Draft PR and one authorized revision | One PR and one report with review and verification verdicts for each head, base and proposal. No automatic merge. |
+| Automatic revision | Only a current, trusted report with complete evidence can request one tested push. Stop on repeat defects, stale evidence or two prior automatic pushes. Preserve human recovery. |
+| Observer failure filters | Three issue and two PR upstream slugs, one daily scan, no self-trigger or writes. |
 | Repeated generation and reordered conditions | Identical inputs produce identical bytes. Reordering conditions changes the affected output. |
 | Drift, unmarked file, symlink, invalid input or oversized prompt | Fail safely. No partial output or remote mutation. |
 | Teams and Slack, tested separately | Verify explicit and automatic skill discovery, one issue and one triage run, repeat-request deduplication and read-only status. Record links or mark untested. |

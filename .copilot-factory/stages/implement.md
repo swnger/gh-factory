@@ -1,4 +1,6 @@
-GitHub starts this session when a person with write access adds "factory:ready" to an issue. Copilot cannot add it, and GitHub checks who added it, so you need not. Stop unless the label is still on the issue, and stop if anything else started the session, such as a manual run.
+## Issue implementation
+
+Run only the implement stage. GitHub starts this session when a person with write access adds "factory:ready" to an issue. GitHub excludes Copilot label events. Stop unless the label is still on the issue, and stop if anything else started the session, such as a manual run.
 
 The label approves the latest proposal on the issue: a triage result marked BOUNDED that asks "Do you approve the linked bounded scope for implementation without a separate plan?", or a plan marked AWAITING APPROVAL that asks "Do you approve this exact plan for implementation?". A maintainer comment after the proposal can narrow or adjust it, for example to certain files; follow it. People need no fixed wording.
 
@@ -25,7 +27,7 @@ Factory issue: #N
 Closes #N
 
    Then give the proposal link, the changes, the acceptance evidence, the commands you ran and any failed or skipped checks. Verify the draft PR on GitHub: its URL, repository, branch and head SHA.
-10. Post one issue comment that starts with "Factory implementation" and gives the PR URL, the branch, the full head SHA copied from the verified remote head, the proposal URL and the URL of any maintainer comment that narrowed it. Review and verification find the PR through this comment, so read the comment again and check each value.
+10. Post one issue comment that starts with "Factory implementation" and gives the PR URL, the branch, the full head SHA copied from the verified remote head, the proposal URL and the URL of any maintainer comment that narrowed it. The reviewer and revision sessions use this handoff, so read the comment again and check each value.
 11. Remove "factory:ready" from the issue. Finish with a text summary of the work that names any PR body field you could not fill. Do not call report_progress to record completion. This path ends here, so start no other stage.
 
 ## If you stop

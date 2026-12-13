@@ -28,7 +28,9 @@ Each automation file names the label that starts it. To ask for a new investigat
 
 Request no work when the issue is closed, a request label is already on it or a factory PR is open; report that state instead. When requirements change, append a dated revision to the issue that links the earlier decision, and keep the original text. If an approval or a factory PR already exists, also ask the maintainer to pause that work and record a new decision.
 
-Implementation, revision and merge belong to a maintainer. Adding the label that starts implement approves the latest proposal on the issue, and a comment can narrow it. For a revision, they say what to change on the PR in comments or a review, in their own words, then add the label that starts remediate. Workers remove these labels when they finish, so adding one again retries. Before a merge, they compare the latest review and verification reports and the required CI for the same head SHA.
+A maintainer approves implementation with the implementation label on the issue. A comment can narrow the proposal. The reviewer and maintainers share the revision label from the remediate automation. Never add it yourself. A fresh, explicit request on the current PR head from a verified human writer takes precedence over the factory report. Otherwise only a current, unhandled report with confirmed in-scope defects can authorize a fix. After two automatic pushes or a recurring defect, a maintainer can describe the changes on the PR and add the same label once no request or writer is active. Manual fixes do not reset the count.
+
+Before merge, a maintainer checks for NO BLOCKERS and PASS in one Factory review for the current proposal, full head and base SHAs. Report required CI and unresolved conversations separately. Flag missing reports, stuck labels and unconfirmed pushes before suggesting a retry.
 
 ## Evidence
 

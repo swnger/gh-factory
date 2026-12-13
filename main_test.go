@@ -83,7 +83,7 @@ func TestOfflineInit(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, want := range []string{"acme/payments", "shared", "8 enabled", "charges", "validate", "generate skills"} {
+			for _, want := range []string{"acme/payments", "shared", "7 enabled", "charges", "validate", "generate skills"} {
 				if !strings.Contains(out, want) {
 					t.Fatalf("missing %s in %s", want, out)
 				}

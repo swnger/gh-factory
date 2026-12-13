@@ -1,25 +1,11 @@
 ---
 displayName: Factory / Verification
-stage: verify
-enabled: true
+worker: observer
+enabled: false
 triggers:
   - provider: github
-    event: pull_request_opened
-    filter:
-      query: 'is:open author:@copilot'
-    x-copilot:
-      allow_copilot_triggers: true
-  - provider: github
-    event: pull_request_synchronize
-    filter:
-      query: 'is:open author:@copilot'
-    x-copilot:
-      allow_copilot_triggers: true
+    event: manual
 x-copilot:
-  tools:
-    - github/pull_request_read
-    - github/search_issues
-    - github/issue_read
-    - github/get_file_contents
-    - github/add_issue_comment
+  tools: []
 ---
+This automation is retired. Report that Factory / Review now verifies the PR. Take no action.

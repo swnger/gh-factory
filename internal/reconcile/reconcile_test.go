@@ -567,9 +567,19 @@ func TestCompiledBlueprintPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := lockfile.New(f.Repo.String())
-	api := &server{autos: map[string]githubapi.Automation{}}
+	l.Automations["verify"] = "legacy"
+	l.Automations["remediate"] = "writer"
+	api := &server{autos: map[string]githubapi.Automation{
+		"legacy": {ID: "legacy", Create: githubapi.Create{Type: f.Type, Spec: githubapi.Spec{Enabled: true}}},
+		"writer": {ID: "writer", Create: githubapi.Create{Type: f.Type, Spec: githubapi.Spec{
+			Enabled: true,
+			Triggers: githubapi.Triggers{"pull_request_labeled": {
+				"labels": []any{"factory:revise"}, "allow_copilot_triggers": false,
+			}},
+		}}},
+	}}
 	plan, err := Build(t.Context(), api, f, l, Options{})
-	if err != nil || len(plan.Changes) != 8 || len(api.writes) != 0 {
+	if err != nil || len(plan.Changes) != 8 || !slices.Contains(plan.Changes, "update automation: verify") || !slices.Contains(plan.Changes, "update automation: remediate") || len(api.writes) != 0 {
 		t.Fatalf("initial plan %v %v", plan, err)
 	}
 	if err := plan.Apply(t.Context(), dir); err != nil {
@@ -578,6 +588,13 @@ func TestCompiledBlueprintPlan(t *testing.T) {
 	l, err = lockfile.Read(dir, f.Repo.String())
 	if err != nil {
 		t.Fatal(err)
+	}
+	if l.Automations["verify"] != "legacy" || api.autos["legacy"].Enabled {
+		t.Fatal("upgrade must disable the locked verifier in place")
+	}
+	trigger := api.autos["writer"].Triggers["pull_request_labeled"]
+	if l.Automations["remediate"] != "writer" || !reflect.DeepEqual(trigger["labels"], []any{"factory:autofix"}) || trigger["allow_copilot_triggers"] != true {
+		t.Fatal("upgrade must reuse the existing revision automation for both actors", trigger)
 	}
 	for _, slug := range []string{"observer", "pr-observer"} {
 		actual := api.autos[l.Automations[slug]].Triggers["automation_failed"]["automation_ids"].([]any)
@@ -592,7 +609,7 @@ func TestCompiledBlueprintPlan(t *testing.T) {
 	if err != nil || len(plan.Changes) != 0 {
 		t.Fatal("expected convergence", plan, err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "workers", "verify", "worker.md"), []byte("---\nworkerRole: verify\n---\nCheck the exact revision again."), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "workers", "review", "worker.md"), []byte("---\nworkerRole: review\n---\nCheck the exact revision again."), 0644); err != nil {
 		t.Fatal(err)
 	}
 	f, err = ofs.Load(dir)
@@ -600,13 +617,13 @@ func TestCompiledBlueprintPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan, err = Build(t.Context(), api, f, l, Options{})
-	if err != nil || !slices.Equal(plan.Changes, []string{"update automation: verify"}) || len(api.writes) != 0 {
+	if err != nil || !slices.Equal(plan.Changes, []string{"update automation: review"}) || len(api.writes) != 0 {
 		t.Fatal("missing source drift", plan, err)
 	}
 	if err := plan.Apply(t.Context(), dir); err != nil {
 		t.Fatal(err)
 	}
-	if got := api.autos[l.Automations["verify"]].Prompt; got != f.Automations["verify"].Prompt {
+	if got := api.autos[l.Automations["review"]].Prompt; got != f.Automations["review"].Prompt {
 		t.Fatal("applied prompt differs from plan")
 	}
 	api.writes = nil
@@ -621,7 +638,7 @@ func TestCompiledBlueprintPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"update automation: remediate", "update automation: review", "update automation: verify"}
+	want := []string{"update automation: remediate", "update automation: review"}
 	if !slices.Equal(plan.Changes, want) || len(api.writes) != 0 {
 		t.Fatalf("shared PR procedure: got %v, want %v", plan.Changes, want)
 	}

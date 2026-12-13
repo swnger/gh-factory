@@ -47,9 +47,8 @@ func resource(event string) string {
 	return ""
 }
 
-// A route is one ordered transition out of a stage. Validation checks that
-// the stage prompt names its label.
-type route struct{ stage, label string }
+// Keep the resolved automation: multiple entries can target one stage.
+type route struct{ slug, label string }
 
 func (r *run) require(tools ...string) error {
 	for _, tool := range tools {
@@ -77,8 +76,8 @@ func (f *Factory) mapRoutes() error {
 			if r.spec.Enabled && strings.HasSuffix(t.Event, "_labeled") {
 				for _, v := range labelNames(t) {
 					key := t.Event + " " + strings.ToLower(v)
-					if prev, ok := labels[key]; ok && prev.run.Stage != r.Stage {
-						return fmt.Errorf("%s filter.labels: conflicts with %s; use distinct labels for different stages", e.path(), prev.path())
+					if prev, ok := labels[key]; ok && (prev.run.Stage != r.Stage || prev.copilot() != e.copilot()) {
+						return fmt.Errorf("%s filter.labels: conflicts with %s; use distinct labels for different stages or actors", e.path(), prev.path())
 					}
 					labels[key] = e
 				}
@@ -143,19 +142,27 @@ func (f *Factory) checkEntry(r *run) error {
 	}
 	if role == "implement" || publish {
 		if !r.spec.ActorWrite || len(r.Triggers) != 1 {
-			return fmt.Errorf("require_actor_write_permission must be true with a single human label event")
+			return fmt.Errorf("require_actor_write_permission must be true with a single label event")
 		}
 		e := entry{r, r.Triggers[0], 0}
-		if e.copilot() || e.label() == "" {
-			return fmt.Errorf("triggers: require a single label and exclude Copilot for publication")
+		if e.label() == "" {
+			return fmt.Errorf("triggers: require a single label for publication")
 		}
-		if e.trigger.Event == "issue_labeled" && r.gated {
+		if err := r.require("github/update_issue_labels"); err != nil {
+			return err
+		}
+		if e.trigger.Event == "issue_labeled" && r.gated && !e.copilot() {
 			return r.require("github/issue_read", "github/search_pull_requests", "github/pull_request_read", "github/add_issue_comment", "report_progress", "create_pull_request")
 		}
 		if e.trigger.Event == "pull_request_labeled" && !slices.Contains(r.spec.Tools, "create_pull_request") {
+			if e.copilot() {
+				if err := f.checkReviewHandoff(e); err != nil {
+					return err
+				}
+			}
 			return r.require("github/pull_request_read", "github/issue_read", "github/add_issue_comment", "report_progress")
 		}
-		return fmt.Errorf("triggers: require an issue approval gate or a human PR revision request before publication")
+		return fmt.Errorf("triggers: require an issue approval gate or a PR revision request without create_pull_request")
 	}
 	if role == "review" || role == "verify" {
 		for i, t := range r.Triggers {
@@ -175,11 +182,61 @@ func (f *Factory) checkEntry(r *run) error {
 	return nil
 }
 
+// Only a mapped, same-PR review edge can authorize an automatic writer.
+// A label filter alone says nothing about which automation requested it.
+func (f *Factory) checkReviewHandoff(dest entry) error {
+	writer := dest.run
+	if f.source.workers[writer.Worker].Role != "implement" {
+		return fmt.Errorf("automatic PR revisions require an implement worker")
+	}
+	found := false
+	for _, reviewer := range f.runs {
+		if !slices.Contains(reviewer.routes, route{slug: writer.slug, label: dest.label()}) {
+			continue
+		}
+		if f.source.workers[reviewer.Worker].Role != "review" || !reviewer.spec.ActorWrite {
+			return fmt.Errorf("%s: only a review worker with require_actor_write_permission can request automatic revisions", automationPath(reviewer.slug))
+		}
+		for event := range reviewer.spec.Triggers {
+			if event != "pull_request_opened" && event != "pull_request_synchronize" {
+				return fmt.Errorf("%s: automatic revisions require PR open or synchronize events", automationPath(reviewer.slug))
+			}
+		}
+		if err := reviewer.checkRevisionScope(false); err != nil {
+			return err
+		}
+		found = found || reviewer.spec.Enabled || !writer.spec.Enabled
+	}
+	if !found {
+		return fmt.Errorf("allow_copilot_triggers requires a matching review handoff for %q", dest.label())
+	}
+	return writer.checkRevisionScope(true)
+}
+
+func (r *run) checkRevisionScope(writer bool) error {
+	for event, opts := range r.spec.Triggers {
+		if opts["write_scope"] == "repository" {
+			return fmt.Errorf("%s %s: automatic revisions require trigger write_scope", automationPath(r.slug), event)
+		}
+	}
+	for _, tool := range r.spec.Tools {
+		switch tool {
+		case "github/pull_request_read", "github/issue_read", "github/search_issues", "github/get_file_contents", "github/add_issue_comment", "github/update_issue_labels":
+			continue
+		case "report_progress":
+			if writer {
+				continue
+			}
+		}
+		return fmt.Errorf("%s x-copilot.tools: %s is outside the automatic revision tool set", automationPath(r.slug), tool)
+	}
+	return nil
+}
+
 func mapDecisions(r *run, st *stage, index map[string][]entry) error {
 	usedGate := false
 	for i, e := range st.To {
 		if e.Stage == "end" {
-			r.routes = append(r.routes, route{stage: e.Stage})
 			continue
 		}
 		var approval *named[gate]
@@ -217,7 +274,7 @@ func mapDecisions(r *run, st *stage, index map[string][]entry) error {
 		} else if err := r.require("github/update_issue_labels"); err != nil {
 			return err
 		}
-		r.routes = append(r.routes, route{stage: e.Stage, label: label})
+		r.routes = append(r.routes, route{slug: dest.run.slug, label: label})
 	}
 	if len(st.Gates) > 0 && !usedGate {
 		return fmt.Errorf("gates.%s: reference the gate in a transition to a human label event", st.Gates[0].Name)
@@ -270,12 +327,9 @@ func (f *Factory) checkHandoffs() error {
 			}
 		}
 		for _, rt := range r.routes {
-			if rt.label == "" {
-				continue
-			}
 			allowed[rt.label] = true
 			if !mentions(text, rt.label) {
-				return fmt.Errorf("%sname %q, the label that starts stage %s", where, rt.label, rt.stage)
+				return fmt.Errorf("%sname %q, the label that starts stage %s", where, rt.label, f.runs[rt.slug].Stage)
 			}
 		}
 		for _, g := range st.Gates {

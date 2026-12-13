@@ -1,5 +1,26 @@
 # Reference factory verification
 
+## Offline checks on 13 December 2026
+
+The Linux build, tests, race detector and `go vet` passed. The built CLI
+validated the reference factory, the worker-only example and a new checkout.
+The fresh installation had seven enabled automations, four setup labels,
+one PR label trigger and no retired verifier.
+Its prompts and Foreman matched the checked-in versions byte for byte.
+Manual-only revision also validated with Copilot label triggers excluded
+and the reviewer handoff removed.
+
+The compiler tests reject an automatic writer without its own matching
+review handoff, conflicting label permissions and excessive tools or scope.
+With a fake GitHub client, apply updated the existing revision ID to accept
+`factory:autofix` from both sources, disabled the locked verifier in place,
+updated observer subscriptions and produced an empty follow-up plan.
+
+Prompt tests check human request precedence, mixed verdicts, stale requests
+and the two-push limit. They do not execute Copilot or prove event delivery,
+author permissions, reviewer identity or behavior under concurrent
+runs. Those require the [isolated pilot](#pilot-checks).
+
 ## Offline checks on 12 December 2026
 
 The Linux checks passed for the reference factory and the worker-only
@@ -39,6 +60,8 @@ lists all nine tool IDs. These checks cover the names only.
 
 ## Private sandbox checks on 12 December 2026
 
+These runs predate the combined reviewer and automatic revision route.
+
 Live validation passed for the private sandbox. The tests used
 `mai-code-2-flash` with low reasoning effort. The draft PR contained
 one change to `README.md`. Each trigger test used an empty commit on
@@ -59,6 +82,19 @@ the current PR head SHA.
 This test covers a push to an open draft. Test PR creation by Copilot
 and a revision label event separately.
 
+## Revision authority comes from the PR
+
+On private sandbox issue #18, an older implementation worker stopped because
+it could not tell who added `factory:ready`. The current issue trigger requires
+write access and excludes Copilot events, so that worker no longer needs to
+identify the labeler. That issue run tells us nothing about which metadata
+the current `pull_request_labeled` session receives.
+
+The shared `factory:autofix` trigger still requires write access and allows
+Copilot events. The worker does not need the labeler's identity. It checks
+the author of the request or report instead. An unverified comment cannot
+override the limit or add work to an otherwise eligible factory report.
+
 ## Pilot checks
 
 Run a pilot only with separate deployment approval in an isolated repository.
@@ -69,5 +105,8 @@ Record the links to the issue, runs, PR and reports for each test.
 | Teams | Untested | Test explicit and automatic skill selection separately. Confirm one issue and one triage run. Repeat the request and check for duplicates. Ask for status and confirm no writes. |
 | Slack | Untested | Test explicit and automatic skill selection separately. Confirm one issue and one triage run. Repeat the request and check for duplicates. Ask for status and confirm no writes. |
 | Approval | Untested | Check actor identity, label filters and model access. Reject stale decisions and manual requests for publication. |
-| Draft and revision | Partial | Confirm both reports on PR creation. Confirm one push for an authorized revision. |
+| Draft review | Untested | Confirm one report with both verdicts and full base and head SHAs. A clean or incomplete report must not request a fix. |
+| Label delivery | Untested | Use a read-only listener first. Compare human and Copilot label events on the same PR. Check report authorship and human request author permissions independently of the labeler. |
+| Automatic revision | Untested | Confirm one tested push on the same branch, cleanup and fresh review. Check a stale or duplicate event, a repeated defect and the two-push limit. |
+| Manual recovery | Untested | With a qualifying report and a fresh verified human request, confirm only the requested change lands. Repeat after two automatic pushes and confirm the count stays at two. A stale request, unverified comment or label alone must not override the limit. |
 | Failure | Untested | Check the observer summary for the last confirmed write. Confirm no automatic retry. |

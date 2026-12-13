@@ -20,14 +20,14 @@ A label requests work. It gives no proof that a session started.
 |---|---|---|
 | `factory:triage` | Existing issue | A writer or an authorized Copilot session can request another investigation. |
 | `factory:needs-spec` | Issue | A writer or an authorized Copilot session can request a plan. |
-| `factory:ready` | Issue | A writer approves the latest proposal by adding the label. Copilot cannot add it. |
-| `factory:revise` | PR | A writer asks for changes in PR comments or a review, then adds the label. Copilot cannot add it. |
+| `factory:ready` | Issue | A writer approves the latest proposal. Copilot events are excluded. |
+| `factory:autofix` | PR | A writer or Copilot starts the check. A fresh request from a verified human writer takes priority over the factory report, regardless of who adds the label. |
 
 ```sh
 gh label create factory:triage
 gh label create factory:needs-spec
 gh label create factory:ready
-gh label create factory:revise
+gh label create factory:autofix
 ```
 
 ## Check the changes
@@ -51,8 +51,25 @@ generate the repository skills.
 The last two commands read GitHub data. Check model access separately.
 Test the workflow in an isolated repository before deployment.
 Review the plan and all existing automation IDs before you authorize a write.
-The eight shared automations are enabled in the source files.
-If you apply them, events and the daily scan can cause charges.
+Seven shared automations are enabled, including an automatic writer. Events
+and the daily scan can cause charges. No native review ruleset or Actions
+workflow is needed to route requests.
+
+For upgrades, finish pending revisions first and create `factory:autofix`.
+The existing `remediate` ID becomes **Factory / Autofix**. The old
+`factory:revise` label no longer starts work. Keep the disabled `verify`
+definition for existing lockfiles. New installations omit it.
+
+Before enabling writes, test both sources of the same label with a read-only
+listener in an isolated repository. Check delivery and whether GitHub exposes
+the report author and the human request author's write access. The worker
+does not need the labeler's identity. The label alone never authorizes a push.
+
+If the report cannot be verified, use manual revisions only: end `review`
+with `to: end`, remove its label tool and routing instructions, and set
+`allow_copilot_triggers: false` on `remediate`. Regenerate prompts and check
+the plan. If human authority cannot be verified, manual overrides are
+unavailable. Do not relax the automatic limit.
 
 ## Process a change
 
@@ -68,17 +85,26 @@ If you apply them, events and the daily scan can cause charges.
    asks instead of implementing.
 5. Read the `Factory implementation` comment on the issue. Check the PR
    link, branch, full head SHA and the proposal it implements. The PR
-   event starts independent review and verification.
-6. For a revision, say what to change in PR comments or a review, in your
-   own words, and add the revision label. One push requests both checks again.
-   A human must compare the latest reports and CI results before merge.
+   event starts one independent review, even on a draft.
+6. Read both verdicts in `Factory review`. For confirmed in-scope defects,
+   the reviewer adds `factory:autofix`. The implementation worker first checks
+   for a verified human request on the current head and follows only that
+   request if present. Otherwise it needs a current, unhandled factory report
+   and fewer than two previous automatic pushes. If neither qualifies, it
+   stops without pushing. Each tested push starts a new review.
+   To request a manual revision, wait until no writer is active and the
+   label is absent. Describe the change on the PR, then add `factory:autofix`
+   if it is still absent. This works after the automatic limit and does not
+   reset it. Ask explicitly if you want the worker to fix report findings.
+   Only a person merges, after checking `NO BLOCKERS` and `PASS` for the
+   current proposal, base and head, required CI and unresolved conversations.
 7. Read both observers' run summaries for failures. At 07:15 UTC, the issue
    observer checks for delays and unresolved `Factory publication failed`
    comments. After a partial write, check the last confirmed result before
    a manual retry.
-   Each worker removes its label when it finishes or stops, and a stopped
-   worker says why in a comment. To retry, add the label again after the
-   last run ended. Label removal cannot cancel a run.
+   A label cannot lock the branch or cancel a run. If a revision label is
+   stuck, reconcile the remote head and `Factory revision` comment before
+   removing it. Never toggle the label to retry.
 
 ## Check publication
 
@@ -101,14 +127,15 @@ The PR triggers use `is:open author:@copilot`. Other Copilot PRs can
 start a billable run. Before a write, each worker checks the repository,
 the `copilot/task-` branch prefix and the issue comment.
 
-Review and verification check the full PR diff. Compare the merge base
-with the current head even if the last commit is empty. Check that both
-reports give the current head SHA.
+The reviewer checks the full diff from the merge base even if the last commit
+is empty. A report from the retired verifier cannot replace either verdict.
+The two-push limit and evidence checks are worker instructions. GitHub does
+not enforce them as merge requirements or guarantee exactly one writer.
 
-Review, verification and revision find the issue through that comment.
+Review and revision find the issue through the implementation comment.
 An open event can arrive before the comment, so the workers check again
 after a short wait, then fall back to the issue that GitHub links to the
-PR. If they still cannot tell which issue or proposal the PR implements,
+PR to locate the handoff. If they cannot confirm the handoff and approval,
 they ask in one PR comment instead of stopping silently. They skip PRs
 that are not from the factory without a comment.
 

@@ -59,19 +59,17 @@ blueprint:
       to: end
     review:
       worker: review
-      inputs: An open factory PR, its current head SHA and the approved scope.
+      inputs: An open factory PR, its current head and base, the approved proposal and revision history.
       prompt: {file: stages/pr.md}
-      outputs: One independent review report for the current SHA.
-      to: end
-    verify:
-      worker: verify
-      inputs: An open factory PR, its current head SHA and the approved criteria.
-      prompt: {file: stages/pr.md}
-      outputs: One independent verification report for the current SHA.
-      to: end
+      outputs: One independent report with separate review and verification verdicts.
+      to:
+        - stage: end
+          when: Evidence is stale or incomplete, the PR is clean, or a maintainer must decide.
+        - stage: remediate
+          when: All blockers are confirmed in-scope defects and fewer than two automatic pushes have landed.
     remediate:
-      worker: revision
-      inputs: Requests for changes on the PR from people with write access, and the revision label.
+      worker: implement
+      inputs: The PR label event, revision history and a verified human request or current factory review.
       prompt: {file: stages/pr.md}
-      outputs: One push to the PR branch and one report with the new SHA and test results.
+      outputs: One tested push to the existing branch and a revision report, or a stop for a maintainer.
       to: end

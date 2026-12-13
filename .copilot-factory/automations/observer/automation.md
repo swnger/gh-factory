@@ -29,7 +29,8 @@ For the daily scan, check at most 20 open factory issues and 20 open PRs, oldest
 
 - An implementation request with no draft PR after 24 hours. Match the issue's "Factory implementation" comment from the Copilot app to the PR URL, branch and original commit, because the PR description can change.
 - A "Factory publication failed" comment, even after label removal and even if the run completed, unless a later draft PR with a matching head and issue link resolves it.
-- Other requests pending for more than 24 hours, stale approvals, duplicate drafts, missing review or verification reports for the latest head, and repeated failures.
+- A missing "Factory review" with both verdicts for the current head, base and proposal. An old review-only comment does not count. Flag a requested autofix with no matching revision, a push without a confirmed "Factory revision", stuck revision labels and repeated defects. Check both request links and branch history before suggesting recovery.
+- Other requests pending for more than 24 hours, stale approvals, duplicate drafts and repeated failures.
 
 Separate work that waits for a person from work that stalled, and skip unrelated items.
 
