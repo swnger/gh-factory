@@ -110,6 +110,9 @@ func TestOfflineInit(t *testing.T) {
 			if _, err := cli(t, "validate", test.dir); err != nil {
 				t.Fatal(err)
 			}
+			if _, err := cli(t, "generate", "prompts", test.dir, "--check"); err != nil {
+				t.Fatal("init must write current prompts:", err)
+			}
 			for _, name := range []string{filepath.Join("automations", "spec", "automation.md"), filepath.Join("stages", "triage.md"), filepath.Join("stages", "spec.md")} {
 				path := filepath.Join(test.dir, name)
 				data, err := os.ReadFile(path)
@@ -135,6 +138,15 @@ func TestOfflineInit(t *testing.T) {
 			}
 			if _, err := cli(t, "generate", "foreman", test.dir, "--output-dir", "preview", "--check"); err != nil {
 				t.Fatal(err)
+			}
+			if _, err := cli(t, "apply", test.dir); err == nil || !strings.Contains(err.Error(), "generate prompts") {
+				t.Fatalf("apply must refuse stale prompts before it contacts GitHub: %v", err)
+			}
+			if _, err := cli(t, "generate", "prompts", test.dir); err != nil {
+				t.Fatal(err)
+			}
+			if data, err := os.ReadFile(filepath.Join(test.dir, "prompts", "spec.md")); err != nil || !strings.Contains(string(data), "request-plan") {
+				t.Fatal("prompt lost the custom label", err)
 			}
 			if err := os.WriteFile(file, []byte("invalid"), 0644); err != nil {
 				t.Fatal(err)

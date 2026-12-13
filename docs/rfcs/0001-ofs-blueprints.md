@@ -234,6 +234,7 @@ To select a directory and repository explicitly, use `gh factory init ./factory 
 | `workers/<name>/worker.md` | The Foreman and all workers required by the reference workflow. |
 | `stages/<name>.md` | The procedures referenced by the Blueprint. Include every referenced resource and skill. |
 | `automations/<slug>/automation.md` | All eight event and schedule definitions, including both observers, with their filters and permissions. |
+| `prompts/<slug>.md` | The final prompt of each automation, generated from the source above. |
 | `README.md` | How to customize the workflow, provision its four labels, verify permissions and review the plan before deployment. |
 
 Use one canonical OFS template for the CLI and the reference example. Bundle it with the CLI so initialization needs no download. Keep repository-specific values in the manifest where possible. Stage instructions must use the target repository's build and test guidance. Never copy a fixed repository name, the gh-factory Go test commands, remote IDs, credentials or a lockfile into another project.
@@ -242,6 +243,10 @@ Use one canonical OFS template for the CLI and the reference example. Bundle it 
 - Render to a temporary directory, load and validate the complete factory offline, then publish it as a new directory. Refuse an existing destination, including a symlink. A failed or repeated initialization must leave the target unchanged.
 - Create editable source only. Keep the Foreman worker in the factory. Generate the client skill separately with `gh factory generate foreman` after customization. Initialization must leave `.github/skills/` untouched.
 - Match the reference configuration for ownership and enabled state. Print the destination, target, ownership, enabled automation count and next local commands. Explain that applying shared automations can incur charges. Initialization must never contact GitHub, create labels, deploy automations or start runs.
+
+### Write the final prompts
+
+`gh factory generate prompts [dir]` writes each composed prompt to `prompts/<slug>.md` in the factory directory, byte for byte as apply sends it. The command owns that folder and removes files for deleted automations. `--check` reports missing, stale or unexpected files without writing. `plan` warns and `apply` refuses when a written prompt differs from the source, so a reviewer always reads the prompt that GitHub receives.
 
 ### Generate the Foreman skill
 

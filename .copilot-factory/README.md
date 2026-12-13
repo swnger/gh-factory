@@ -37,6 +37,7 @@ factory directory, give that directory to each command.
 
 ```sh
 gh factory validate
+gh factory generate prompts
 gh factory generate foreman --output-dir preview/foreman
 gh factory generate foreman
 gh factory generate foreman --check
@@ -44,7 +45,9 @@ gh factory validate --live
 gh factory plan
 ```
 
-Review the preview before you generate the repository skill.
+Read the diff of `prompts/` to see what each session reads. Apply refuses
+when those files differ from the source. Review the preview before you
+generate the repository skill.
 The last two commands read GitHub data. Check model access separately.
 Test the workflow in an isolated repository before deployment.
 Review the plan and all existing automation IDs before you authorize a write.

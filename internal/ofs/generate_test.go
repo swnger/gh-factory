@@ -141,3 +141,35 @@ func TestForemanOrderAndActors(t *testing.T) {
 		t.Fatal("lost ordered decisions")
 	}
 }
+
+func TestPromptDrift(t *testing.T) {
+	dir := referenceCopy(t)
+	replace(t, dir, "stages/spec.md", "Choose the smallest design", "Choose the simplest design")
+	put(t, dir, "prompts/retired.md", "old prompt")
+	f, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = f.GeneratePrompts(dir, true)
+	for _, want := range []string{"stale " + filepath.Join(dir, "prompts", "spec.md"), "unexpected " + filepath.Join(dir, "prompts", "retired.md")} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("want %q, got %v", want, err)
+		}
+	}
+	if err == nil || strings.Contains(err.Error(), "triage.md") {
+		t.Fatalf("only the changed prompt is stale: %v", err)
+	}
+	if err := f.GeneratePrompts(dir, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.GeneratePrompts(dir, true); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "prompts", "spec.md"))
+	if err != nil || string(data) != f.Automations["spec"].Prompt || !strings.Contains(string(data), "Choose the simplest design") {
+		t.Fatal("prompt file differs from the deployed prompt", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "prompts", "retired.md")); !os.IsNotExist(err) {
+		t.Fatal("kept a prompt for a missing automation")
+	}
+}

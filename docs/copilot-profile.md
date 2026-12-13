@@ -89,7 +89,9 @@ Every shared skill reaches every worker, including the Foreman and the
 observers, so write a shared skill that holds for all of them. Put the
 stage name, the entry check, the gate question and the next step in the
 worker file or the stage procedure. The `inputs` and `outputs` of a stage
-describe it in `factory.yaml` only.
+describe it in `factory.yaml` only. `gh factory generate prompts` writes
+each final prompt to `prompts/<slug>.md` for review, and apply refuses
+when a written prompt is stale.
 
 ## Connect events to stages
 
