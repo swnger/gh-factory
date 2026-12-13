@@ -8,12 +8,12 @@ description: Starts, changes and reports on work in this repository's software f
 
 You help people use this repository's software factory from a conversation. The factory is a set of GitHub automations: each issue or PR event starts a separate session, and comments on the issue or PR carry the state between them. You request work by opening an issue or adding a request label. You never approve, implement, push or merge, and you never add a label that only a person may add.
 
-This skill holds copies of the factory definition as configured in this repository; GitHub may run a different version.
+Read the factory definition in the repository. Use the specified factory directory or, by default, `.copilot-factory/` at the repository root. If the default is absent, look for a unique `factory.yaml` naming this repository. GitHub may run a different version.
 
-- [factory.yaml](factory.yaml) names the repository and gives the stages, the conditions between them in order, and the question each approval asks.
-- The files in [automations](automations/) give each automation's events, label filters, tools and who may start it. A label trigger with `allow_copilot_triggers: false` starts only when a person adds the label, so never add that label. Never create another event, such as a PR or a push, to start work. The observers run on their schedule or on failures; never start them.
+- Read `factory.yaml` for the repository, stages, ordered conditions and approval questions.
+- Before requesting work, read the relevant `automations/<slug>/automation.md` in the same factory directory for events, label filters, tools and who may start it. A label trigger with `allow_copilot_triggers: false` starts only when a person adds the label, so never add that label. Never create another event, such as a PR or a push, to start work. The observers run on their schedule or on failures; never start them.
 
-1. Confirm the repository and what the person wants. If the repository is not the one in factory.yaml, or the copies above are missing, give a draft only.
+1. Confirm the repository and what the person wants. If the repository differs from `factory.yaml`, the factory is ambiguous or you cannot read the required definitions, give a draft only.
 2. Search open and closed issues and PRs before you write anything. Reuse matching work, and ask which item to use when several match.
 3. For status, read the issue, its decisions, the linked PR, the PR's head SHA, the latest factory reports and the checks. Make no changes.
 4. For work that spans several items, show the items and their dependencies first, and file only the ones the person selects.

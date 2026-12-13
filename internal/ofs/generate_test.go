@@ -56,48 +56,42 @@ func TestSkillsSafetyAndDrift(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(root, "build", "SKILL.md")); string(data) != "---\nname: build\ndescription: How to build offline.\n---\n"+generated+"Run the build.\n" {
 		t.Fatalf("unexpected published skill %q", data)
 	}
-	docs, err := f.documents()
+	files, err := os.ReadDir(filepath.Join(root, "foreman"))
+	if err != nil || len(files) != 1 || files[0].Name() != "SKILL.md" {
+		t.Fatalf("expected only foreman/SKILL.md, got %v: %v", files, err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, "foreman", "SKILL.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, text := range docs {
-		if strings.Contains(text, "private-lock-id") || strings.Contains(text, dir) || strings.Contains(text, "Run the build.") {
-			t.Fatal("unrelated data in", name)
-		}
+	skill := string(data)
+	if strings.Contains(skill, "private-lock-id") || strings.Contains(skill, dir) || strings.Contains(skill, "Run the build.") {
+		t.Fatal("unrelated data in foreman/SKILL.md")
 	}
-	if !strings.HasPrefix(docs["SKILL.md"], "---\nname: foreman\ndescription: ") || !strings.Contains(docs["SKILL.md"], "\n---\n"+generated) {
+	if !strings.HasPrefix(skill, "---\nname: foreman\ndescription: ") || !strings.Contains(skill, "\n---\n"+generated) {
 		t.Fatal("frontmatter must precede ownership")
 	}
-	// The Foreman skill copies the definitions verbatim, so it reads what reviewers read.
-	names := []string{"factory.yaml"}
-	for _, slug := range f.Slugs() {
-		names = append(names, automationPath(slug))
-	}
-	for _, name := range names {
-		source, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		copied, err := os.ReadFile(filepath.Join(root, "foreman", name))
-		if err != nil || string(copied) != string(source) {
-			t.Fatal("copy differs from source", name, err)
-		}
-	}
-	put(t, root, "foreman/SKILL.md", docs["SKILL.md"]+"stale")
-	put(t, root, "foreman/automations/retired/automation.md", "old")
+	// Older releases bundled the manifest and automation definitions.
+	put(t, root, "foreman/SKILL.md", skill+"stale")
+	put(t, root, "foreman/factory.yaml", "old")
+	put(t, root, "foreman/automations/spec/automation.md", "old")
 	if err := os.RemoveAll(filepath.Join(dir, "skills", "build")); err != nil {
 		t.Fatal(err)
 	}
 	if f, err = Load(dir); err != nil {
 		t.Fatal(err)
 	}
+	obsolete := []string{filepath.Join(root, "foreman", "automations"), filepath.Join(root, "foreman", "factory.yaml"), filepath.Join(root, "build")}
 	err = f.GenerateSkills(root, true)
-	for _, want := range []string{"stale", "unexpected " + filepath.Join(root, "foreman", "automations"), "unexpected " + filepath.Join(root, "build")} {
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Fatalf("expected %s, got %v", want, err)
+	if err == nil || !strings.Contains(err.Error(), "stale") {
+		t.Fatalf("expected stale skill, got %v", err)
+	}
+	for _, path := range obsolete {
+		if !strings.Contains(err.Error(), "unexpected "+path) {
+			t.Fatalf("expected unexpected %s, got %v", path, err)
 		}
 	}
-	if data, _ := os.ReadFile(filepath.Join(root, "foreman", "SKILL.md")); string(data) != docs["SKILL.md"]+"stale" {
+	if data, _ := os.ReadFile(filepath.Join(root, "foreman", "SKILL.md")); string(data) != skill+"stale" {
 		t.Fatal("check changed skill")
 	}
 	if err := f.GenerateSkills(root, false); err != nil {
@@ -106,7 +100,7 @@ func TestSkillsSafetyAndDrift(t *testing.T) {
 	if err := f.GenerateSkills(root, true); err != nil {
 		t.Fatal(err)
 	}
-	for _, gone := range []string{filepath.Join(root, "foreman", "automations", "retired"), filepath.Join(root, "build")} {
+	for _, gone := range obsolete {
 		if _, err := os.Stat(gone); !os.IsNotExist(err) {
 			t.Fatal("kept generated output without a source:", gone)
 		}
@@ -154,14 +148,14 @@ func TestForemanNeedsDescription(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.documents(); err == nil || !strings.Contains(err.Error(), "description") {
+	if err := f.GenerateSkills(t.TempDir(), false); err == nil || !strings.Contains(err.Error(), "description") {
 		t.Fatalf("expected a missing description, got %v", err)
 	}
 	f, err = Load(filepath.Join("..", "..", "examples", "repo-triage"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.documents(); err != nil {
+	if err := f.GenerateSkills(t.TempDir(), false); err != nil {
 		t.Fatal(err)
 	}
 }

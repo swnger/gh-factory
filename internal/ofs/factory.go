@@ -126,11 +126,9 @@ type automation struct {
 	Stage    string `yaml:"stage,omitempty"`
 	Triggers []trigger
 	Body     string `yaml:"-"`
-	text     string
 }
 type source struct {
 	manifest
-	text        string
 	skills      map[string]map[string]string
 	workers     map[string]*worker
 	foreman     string
@@ -239,10 +237,6 @@ func readSource(dir string) (*source, error) {
 	if _, err := readDoc(filepath.Join(dir, "factory.yaml"), "factory", &s.manifest); err != nil {
 		return nil, err
 	}
-	var err error
-	if s.text, err = readText(filepath.Join(dir, "factory.yaml")); err != nil {
-		return nil, err
-	}
 	for i, r := range s.Repos {
 		if len(s.Forges) > 1 && r.Forge == "" {
 			return nil, fmt.Errorf("factory.yaml repositories[%d]: specify codeForge", i)
@@ -251,6 +245,7 @@ func readSource(dir string) (*source, error) {
 			s.Repos[i].Forge = s.Forges[0]
 		}
 	}
+	var err error
 	if s.skills, err = readSkills(dir); err != nil {
 		return nil, err
 	}
@@ -315,9 +310,6 @@ func readSource(dir string) (*source, error) {
 		a := &automation{}
 		a.Body, err = readDoc(filepath.Join(dir, path), "automation", a)
 		if err != nil {
-			return nil, err
-		}
-		if a.text, err = readText(filepath.Join(dir, path)); err != nil {
 			return nil, err
 		}
 		if a.Stage != "" {

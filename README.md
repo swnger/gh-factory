@@ -55,9 +55,12 @@ written prompt differs from the source.
 
 `generate skills` writes one folder per skill in `.github/skills/`, where
 Copilot offers it to every session in the repository by its description.
-The Foreman skill is the Foreman worker's description and instructions,
-plus verbatim copies of `factory.yaml` and each automation file. Each
-folder in `skills/` of the factory directory is copied whole as a shared
+`foreman/SKILL.md` contains only the Foreman worker's description and
+instructions under the generated skill name. The reference Foreman reads
+`factory.yaml` and the relevant `automations/<slug>/automation.md` directly
+from the factory directory. Changing a trigger alone requires no skill update.
+
+Each folder in `skills/` of the factory directory is copied whole as a shared
 skill. Shared skills never go into a prompt, because a session loads a
 skill only when it seems relevant. Put rules a worker must always follow
 in its worker file.
