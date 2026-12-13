@@ -10,22 +10,27 @@ import (
 
 func main() {
 	args := os.Args[1:]
-	if len(args) < 8 || strings.Join(args[:6], " ") != "api --hostname github.com --method GET -H" || !strings.HasPrefix(args[6], "X-GitHub-Api-Version: ") {
+	host := os.Getenv("TEST_GH_HOST")
+	if len(args) == 6 && args[0] == "agent-task" && args[1] == "view" && strings.Join(args[3:], " ") == "--log -R "+host+"/a/b" {
+		fmt.Print(host + ":" + args[2])
+		return
+	}
+	if len(args) < 8 || strings.Join(args[:6], " ") != "api --hostname "+host+" --method GET -H" || !strings.HasPrefix(args[6], "X-GitHub-Api-Version: ") {
 		os.Exit(1)
 	}
 	switch strings.Join(args[7:], " ") {
 	case "repos/a/b/issues/7":
-		fmt.Println(`{"html_url":"https://github.com/a/b/issues/7"}`)
+		fmt.Printf(`{"html_url":"https://%s/a/b/issues/7","title":"Check invoice totals","created_at":"2025-01-01T00:00:00Z"}`, host)
 	case "repos/a/b/issues/8":
-		fmt.Println(`{"html_url":"https://github.com/a/b/pull/8"}`)
+		fmt.Printf(`{"html_url":"https://%s/a/b/pull/8"}`, host)
 	case "repos/a/b/issues/7/comments?per_page=100 --paginate --slurp":
-		fmt.Println(`[[],[{"id":22,"html_url":"https://github.com/a/b/issues/7#issuecomment-22","user":{"login":"Copilot"},"created_at":"2025-01-01T00:01:00Z","updated_at":"2025-01-01T00:01:00Z","body":"## Factory triage\nBOUNDED"}]]`)
+		fmt.Printf(`[[],[{"id":22,"html_url":"https://%s/a/b/issues/7#issuecomment-22","user":{"login":"Copilot"},"created_at":"2025-01-01T00:01:00Z","updated_at":"2025-01-01T00:01:00Z","body":"## Factory triage\nBOUNDED"}]]`, host)
 	case "repos/a/b/pulls/8":
-		fmt.Println(`{"id":8000000008,"html_url":"https://github.com/a/b/pull/8"}`)
+		fmt.Printf(`{"id":8000000008,"html_url":"https://%s/a/b/pull/8"}`, host)
 	case "repos/a/b/pulls/8/commits?per_page=100 --paginate --slurp":
 		fmt.Println(`[[{"sha":"0123456789abcdef0123456789abcdef01234567"}]]`)
 	case "repos/a/b/issues/8/comments?per_page=100 --paginate --slurp":
-		fmt.Println(`[[],[{"id":23,"html_url":"https://github.com/a/b/pull/8#issuecomment-23","user":{"login":"Copilot"},"created_at":"2025-01-01T00:04:00Z","updated_at":"2025-01-01T00:04:00Z","body":"## Factory verify 0123456789abcdef0123456789abcdef01234567\nPASS"}]]`)
+		fmt.Printf(`[[],[{"id":23,"html_url":"https://%s/a/b/pull/8#issuecomment-23","user":{"login":"Copilot"},"created_at":"2025-01-01T00:04:00Z","updated_at":"2025-01-01T00:04:00Z","body":"## Factory verify 0123456789abcdef0123456789abcdef01234567\nPASS"}]]`, host)
 	case "repos/a/b/issues/7/events?per_page=100 --paginate --slurp", "repos/a/b/issues/8/events?per_page=100 --paginate --slurp":
 		fmt.Println(`[[]]`)
 	case "agents/repos/a/b/tasks?per_page=100 --paginate --slurp":

@@ -62,6 +62,8 @@ test("withhold deltas on different contracts, duplicates, missing repeats and un
 });
 function history(automations) {
   const fixture = {
+    Repo: "owner/repo",
+    QualifiedRepo: "github.com/owner/repo",
     Revisions: [
       {
         SHA: "current",
@@ -93,6 +95,26 @@ function history(automations) {
   vm.runInContext("db = fixture", context);
   return fixture;
 }
+
+test("trace links and copied commands stay on the selected host", () => {
+  for (const host of ["github.com", "octo.ghe.com"]) {
+    const db = history(["Review"]);
+    db.Repo = host === "github.com" ? "a/b" : "octo.ghe.com/a/b";
+    db.QualifiedRepo = host + "/a/b";
+    db.DataDir = "history";
+    const run = db.Sources.source;
+    run.PR = 8;
+    run.Attempts[0].Task = "verify";
+    run.Attempts[0].Report = { Body: "PASS", html_url: `https://${host}/a/b/pull/8#issuecomment-23` };
+    context.prepare();
+    context.restorePage("#trace?id=source.0&tab=Report");
+    const page = context.trace();
+    for (const path of ["issues/1", "pull/8", "pull/8#issuecomment-23", "tasks/verify"])
+      assert.ok(page.includes(`href="https://${host}/a/b/${path}"`), path);
+    assert.equal(context.cli("capture"), `gh factory evals capture -R ${host}/a/b --data-dir history`);
+    context.restorePage("");
+  }
+});
 
 test("only grades of the recording count; direct supersedes trace even on failure", () => {
   const db = history(["Review", "Review", "Review"]);
@@ -249,7 +271,6 @@ test("performance finds paired imports and shows both changes in a tie before op
 
 test("suggest imported alternatives only for the same factory and frozen set", () => {
   const db = history([]);
-  db.Repo = "owner/repo";
   db.DataDir = "data";
   const other = { SHA: "other", Files: { rule: "different" } };
   db.Revisions.push(other, { SHA: "base", Files: {} }, { SHA: "target", Files: {} });
@@ -262,11 +283,10 @@ test("suggest imported alternatives only for the same factory and frozen set", (
 test("empty history guides capture into the active directory without selecting a stage", () => {
   const db = history([]);
   db.Current = {};
-  db.Repo = "owner/repo";
   db.DataDir = "my history";
   context.prepare();
   const page = context.blueprint();
-  assert.match(page, /capture -R owner\/repo --data-dir &#39;my history&#39;/);
+  assert.match(page, /capture -R github\.com\/owner\/repo --data-dir &#39;my history&#39;/);
   assert.doesNotMatch(page, /Browse runs|aria-pressed="true"/);
 });
 

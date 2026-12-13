@@ -35,6 +35,9 @@ func initFactory(dir string, repo githubapi.Repo) (*ofs.Factory, error) {
 const groupsUsage = "Enable the experimental group API (off by default; without it, group configuration is kept but not applied)"
 
 func target(value string) (githubapi.Repo, error) {
+	if value == "" {
+		value = os.Getenv("GH_REPO")
+	}
 	if value != "" {
 		return githubapi.ParseRepo(value)
 	}
@@ -42,7 +45,7 @@ func target(value string) (githubapi.Repo, error) {
 	// Git remotes directly so init works before the first login.
 	data, err := exec.Command("git", "remote", "-v").Output()
 	if err != nil {
-		return githubapi.Repo{}, fmt.Errorf("cannot infer repository. Use -R OWNER/REPO: %w", err)
+		return githubapi.Repo{}, fmt.Errorf("cannot infer repository. Use -R [HOST/]OWNER/REPO: %w", err)
 	}
 	var candidate githubapi.Repo
 	ambiguous := false
@@ -51,11 +54,16 @@ func target(value string) (githubapi.Repo, error) {
 		if len(fields) != 3 || fields[2] != "(fetch)" {
 			continue
 		}
-		remote, err := repository.ParseWithHost(fields[1], "")
-		if err != nil || !strings.EqualFold(remote.Host, "github.com") {
+		url := fields[1]
+		// go-gh only recognizes git@ in scp syntax. GHE.com uses tenant@tenant.ghe.com.
+		if userHost, path, ok := strings.Cut(url, ":"); ok && strings.Contains(userHost, "@") {
+			url = "ssh://" + userHost + "/" + path
+		}
+		remote, err := repository.ParseWithHost(url, "")
+		if err != nil || remote.Host == "" {
 			continue
 		}
-		repo, err := githubapi.ParseRepo(remote.Owner + "/" + remote.Name)
+		repo, err := githubapi.NewRepo(remote.Host, remote.Owner, remote.Name)
 		if err != nil {
 			continue
 		}
@@ -68,7 +76,7 @@ func target(value string) (githubapi.Repo, error) {
 		candidate = repo
 	}
 	if candidate.Name == "" || ambiguous {
-		return githubapi.Repo{}, fmt.Errorf("cannot infer one GitHub repository. Use -R OWNER/REPO")
+		return githubapi.Repo{}, fmt.Errorf("cannot infer one GitHub repository. Use -R [HOST/]OWNER/REPO")
 	}
 	return candidate, nil
 }
@@ -110,7 +118,7 @@ func command() *cobra.Command {
 		fmt.Fprintf(cmd.OutOrStdout(), "Initialized %s for %s (%s ownership, %d enabled automations). Applying shared automations can incur charges.\nRead each final prompt in %s.\nNext local commands\n  gh factory validate %q\n  gh factory generate skills %q\n", dir, repo, f.Type, enabled, filepath.Join(dir, "prompts"), dir, dir)
 		return nil
 	}}
-	initCmd.Flags().StringVarP(&initRepo, "repo", "R", "", "Target GitHub repository (OWNER/REPO)")
+	initCmd.Flags().StringVarP(&initRepo, "repo", "R", "", "Target GitHub repository ([HOST/]OWNER/REPO)")
 	pullCmd := &cobra.Command{Use: "pull [dir]", Short: "Import live automations into a new factory directory", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		repo, err := target(pullRepo)
 		if err != nil {
@@ -134,7 +142,7 @@ func command() *cobra.Command {
 		fmt.Fprintf(cmd.OutOrStdout(), "Imported %s into %s\n", repo, dir)
 		return nil
 	}}
-	pullCmd.Flags().StringVarP(&pullRepo, "repo", "R", "", "Source GitHub repository (OWNER/REPO)")
+	pullCmd.Flags().StringVarP(&pullRepo, "repo", "R", "", "Source GitHub repository ([HOST/]OWNER/REPO)")
 	pullCmd.Flags().StringVar(&pull.Group, "group", "", "Import a single group by ID (requires --experimental-groups)")
 	pullCmd.Flags().StringVar(&pull.Type, "type", "", "Filter by personal or shared ownership")
 	pullCmd.Flags().BoolVar(&pull.Ungrouped, "ungrouped", false, "Import only ungrouped automations (requires --experimental-groups)")

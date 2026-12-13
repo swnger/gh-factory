@@ -24,16 +24,22 @@ type Client struct {
 
 func New(repo Repo) (*Client, error) {
 	client, err := api.NewHTTPClient(api.ClientOptions{
-		Host: "github.com", Headers: map[string]string{"X-GitHub-Api-Version": Version},
+		Host: repo.Hostname(), Headers: map[string]string{"X-GitHub-Api-Version": Version},
 	})
 	if err != nil {
 		return nil, err
+	}
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if req.URL.Scheme != "https" || req.URL.Host != via[0].URL.Host || len(via) >= 10 {
+			return http.ErrUseLastResponse
+		}
+		return nil
 	}
 	return &Client{http: client, repo: repo}, nil
 }
 
 func (c *Client) request(ctx context.Context, method, path string, input, result any) error {
-	return c.do(ctx, method, "agents/repos/"+c.repo.String()+"/"+path, input, result)
+	return c.do(ctx, method, "agents/repos/"+c.repo.FullName()+"/"+path, input, result)
 }
 
 func (c *Client) do(ctx context.Context, method, endpoint string, input, result any) error {
@@ -45,7 +51,7 @@ func (c *Client) do(ctx context.Context, method, endpoint string, input, result 
 		}
 		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "https://api.github.com/"+endpoint, body)
+	req, err := http.NewRequestWithContext(ctx, method, "https://api."+c.repo.Hostname()+"/"+endpoint, body)
 	if err != nil {
 		return err
 	}

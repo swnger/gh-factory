@@ -57,21 +57,21 @@ type task struct {
 	}
 }
 
-func get(ctx context.Context, path string, dest any, pages bool) error {
-	args := []string{"api", "--hostname", "github.com", "--method", "GET", "-H", "X-GitHub-Api-Version: " + githubapi.Version, path}
+func get(ctx context.Context, host, path string, dest any, pages bool) error {
+	args := []string{"api", "--hostname", host, "--method", "GET", "-H", "X-GitHub-Api-Version: " + githubapi.Version, path}
 	if pages {
 		args = append(args, "--paginate", "--slurp")
 	}
 	b, err := exec.CommandContext(ctx, "gh", args...).Output()
 	if err != nil {
-		return fmt.Errorf("GET %s: %w (check gh login and read access)", path, err)
+		return fmt.Errorf("GET %s on %s: %w (check gh login and read access)", path, host, err)
 	}
 	return json.Unmarshal(b, dest)
 }
 
-func pages[T any](ctx context.Context, path string) ([]T, error) {
+func pages[T any](ctx context.Context, host, path string) ([]T, error) {
 	var data [][]T
-	if err := get(ctx, path+"?per_page=100", &data, true); err != nil {
+	if err := get(ctx, host, path+"?per_page=100", &data, true); err != nil {
 		return nil, err
 	}
 	return slices.Concat(data...), nil
@@ -141,22 +141,27 @@ func (r *Run) linkReports() {
 	}
 }
 
-func capture(ctx context.Context, repo string, issue, pr int, logs bool) (Run, error) {
-	r := Run{Repo: repo, Issue: issue, PR: pr, ID: strconv.Itoa(issue), Captured: time.Now().UTC()}
-	rest := "repos/" + repo + "/"
-	if err := get(ctx, rest+"issues/"+strconv.Itoa(issue), &r.Source, false); err != nil {
+func capture(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool) (Run, error) {
+	r := Run{Repo: repo.String(), Issue: issue, PR: pr, ID: strconv.Itoa(issue), Captured: time.Now().UTC()}
+	host := repo.Hostname()
+	rest := "repos/" + repo.FullName() + "/"
+	web := "https://" + repo.Qualified()
+	if err := get(ctx, host, rest+"issues/"+strconv.Itoa(issue), &r.Source, false); err != nil {
 		return r, err
 	}
-	if !strings.HasSuffix(r.Source.URL, "/issues/"+strconv.Itoa(issue)) {
-		return r, fmt.Errorf("expected an issue for --issue %d", issue)
+	if !strings.EqualFold(r.Source.URL, web+"/issues/"+strconv.Itoa(issue)) {
+		return r, fmt.Errorf("expected an issue in %s for --issue %d", repo, issue)
 	}
 	if pr > 0 {
 		path := rest + "pulls/" + strconv.Itoa(pr)
-		if err := get(ctx, path, &r.Pull, false); err != nil {
+		if err := get(ctx, host, path, &r.Pull, false); err != nil {
 			return r, err
 		}
+		if !strings.EqualFold(r.Pull.URL, web+"/pull/"+strconv.Itoa(pr)) {
+			return r, fmt.Errorf("expected a pull request in %s for --pr %d", repo, pr)
+		}
 		var err error
-		r.Commits, err = pages[json.RawMessage](ctx, path+"/commits")
+		r.Commits, err = pages[json.RawMessage](ctx, host, path+"/commits")
 		if err != nil {
 			r.Warnings = append(r.Warnings, "PR commits unavailable")
 		}
@@ -166,12 +171,12 @@ func capture(ctx context.Context, repo string, issue, pr int, logs bool) (Run, e
 			continue
 		}
 		path := rest + "issues/" + strconv.Itoa(n)
-		comments, err := pages[Document](ctx, path+"/comments")
+		comments, err := pages[Document](ctx, host, path+"/comments")
 		if err != nil {
 			return r, err
 		}
 		r.Comments = append(r.Comments, comments...)
-		events, err := pages[json.RawMessage](ctx, path+"/events")
+		events, err := pages[json.RawMessage](ctx, host, path+"/events")
 		if err != nil {
 			r.Warnings = append(r.Warnings, fmt.Sprintf("Events unavailable for #%d", n))
 		}
@@ -179,7 +184,7 @@ func capture(ctx context.Context, repo string, issue, pr int, logs bool) (Run, e
 	}
 	path := "agents/" + rest + "tasks"
 	var batches []struct{ Tasks []task }
-	if err := get(ctx, path+"?per_page=100", &batches, true); err != nil {
+	if err := get(ctx, host, path+"?per_page=100", &batches, true); err != nil {
 		return r, err
 	}
 	seen := map[string]bool{}
@@ -190,7 +195,7 @@ func capture(ctx context.Context, repo string, issue, pr int, logs bool) (Run, e
 				continue
 			}
 			var detail task
-			if err := get(ctx, path+"/"+t.ID, &detail, false); err != nil {
+			if err := get(ctx, host, path+"/"+t.ID, &detail, false); err != nil {
 				return r, err
 			}
 			if detail.ID != t.ID || len(detail.Sessions) != detail.Count || r.match(detail) != label {
@@ -205,7 +210,7 @@ func capture(ctx context.Context, repo string, issue, pr int, logs bool) (Run, e
 				a.Trigger = t.Name
 				a.Automation = label
 				if logs {
-					b, err := exec.CommandContext(ctx, "gh", "agent-task", "view", a.ID, "--log", "-R", "github.com/"+repo).Output()
+					b, err := exec.CommandContext(ctx, "gh", "agent-task", "view", a.ID, "--log", "-R", repo.Qualified()).Output()
 					if err != nil {
 						r.Warnings = append(r.Warnings, "No log for "+a.ID)
 					} else {

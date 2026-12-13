@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/swnger/gh-factory/internal/githubapi"
+	"github.com/swnger/gh-factory/internal/lockfile"
 )
 
 func TestDeleteRequiresConfirmation(t *testing.T) {
@@ -86,7 +87,92 @@ func TestInvalidCaptureLeavesNoHistory(t *testing.T) {
 	}
 }
 
+func TestTargetHost(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("GH_HOST", "fallback.ghe.com")
+	t.Setenv("GH_REPO", "")
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", args, out)
+		}
+	}
+	check := func(value, want string) {
+		t.Helper()
+		repo, err := target(value)
+		if err != nil || repo.String() != want {
+			t.Fatalf("target(%q) = %s, %v; want %s", value, repo, err, want)
+		}
+	}
+	git("init", "-q")
+	git("remote", "add", "upstream", "https://github.com/a/b.git")
+	check("", "a/b")
+	git("remote", "add", "work", "https://octo.ghe.com/a/b.git")
+	if _, err := target(""); err == nil {
+		t.Fatal("ambiguous hosts without origin")
+	}
+	git("remote", "add", "origin", "octo@octo.ghe.com:a/b.git")
+	check("", "octo.ghe.com/a/b")
+	git("remote", "set-url", "origin", "https://OCTO.ghe.com/a/b.git")
+	check("", "octo.ghe.com/a/b")
+	t.Setenv("GH_REPO", "a/b")
+	check("", "fallback.ghe.com/a/b")
+	t.Setenv("GH_REPO", "team-2.ghe.com/a/b")
+	check("", "team-2.ghe.com/a/b")
+	check("a/b", "fallback.ghe.com/a/b")
+	check("GITHUB.COM/a/b", "a/b")
+	t.Setenv("GH_HOST", "")
+	check("a/b", "a/b")
+	for _, bad := range []string{"ghe.com", "api.octo.ghe.com", "octo.ghe.com.test", "-bad.ghe.com", "bad-.ghe.com", "https://octo.ghe.com", "octo.ghe.com:443", "user@octo.ghe.com"} {
+		t.Setenv("GH_HOST", bad)
+		for _, value := range []string{"a/b", bad + "/a/b"} {
+			if _, err := target(value); err == nil {
+				t.Errorf("accepted %q with GH_HOST=%q", value, bad)
+			}
+		}
+	}
+}
+
+func TestFactoryPinsTenant(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("GH_HOST", "Octo.ghe.com")
+	if _, err := cli(t, "init", "factory", "-R", "a/b"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GH_HOST", "github.com")
+	if out, err := cli(t, "validate", "factory"); err != nil || !strings.Contains(out, "octo.ghe.com/a/b") {
+		t.Fatalf("lost tenant: %s, %v", out, err)
+	}
+	if err := lockfile.New("a/b").Save("factory"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GH_CONFIG_DIR", t.TempDir())
+	t.Setenv("GH_TOKEN", "")
+	t.Setenv("GITHUB_TOKEN", "")
+	t.Setenv("PATH", t.TempDir())
+	for _, args := range [][]string{{"validate", "--live", "factory"}, {"plan", "factory"}, {"apply", "factory"}, {"delete", "triage", "factory", "--yes"}} {
+		if _, err := cli(t, args...); err == nil || !strings.Contains(err.Error(), "repository mismatch") {
+			t.Errorf("%v must reject GitHub.com IDs before authentication: %v", args, err)
+		}
+	}
+}
+
+func TestEvalsDefaultDirectories(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", base)
+	t.Setenv("GH_HOST", "octo.ghe.com")
+	for selector, key := range map[string]string{"github.com/A/B": "a/b", "A/B": "octo.ghe.com/a/b"} {
+		if _, err := cli(t, "evals", "sets", "-R", selector); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(base, "gh-factory", "evals", key, "history.sqlite")); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestOfflineInit(t *testing.T) {
+	t.Setenv("GH_HOST", "")
 	for _, test := range []struct {
 		name, remote, dir string
 		args              []string

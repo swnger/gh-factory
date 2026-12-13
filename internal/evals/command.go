@@ -30,7 +30,9 @@ func Command(target func(string) (githubapi.Repo, error)) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		name := strings.ToLower(targetRepo.String())
+		targetRepo.Owner = strings.ToLower(targetRepo.Owner)
+		targetRepo.Name = strings.ToLower(targetRepo.Name)
+		name := targetRepo.String()
 		if dir == "" {
 			base := os.Getenv("XDG_DATA_HOME")
 			if base == "" {
@@ -59,9 +61,9 @@ func Command(target func(string) (githubapi.Repo, error)) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return serve(ctx, out, db, name, dir, port, refs)
+			return serve(ctx, out, db, targetRepo, dir, port, refs)
 		case "capture":
-			r, err := capture(ctx, name, issue, pr, logs)
+			r, err := capture(ctx, targetRepo, issue, pr, logs)
 			if err != nil {
 				return err
 			}
@@ -107,7 +109,7 @@ func Command(target func(string) (githubapi.Repo, error)) *cobra.Command {
 		Use: "evals", Aliases: []string{"eval"}, Short: "Start the local evals UI or manage recorded factory runs",
 		Args: cobra.NoArgs, RunE: run,
 	}
-	root.PersistentFlags().StringVarP(&repo, "repo", "R", "", "History repository (OWNER/REPO)")
+	root.PersistentFlags().StringVarP(&repo, "repo", "R", "", "History repository ([HOST/]OWNER/REPO)")
 	root.PersistentFlags().StringVar(&dir, "data-dir", "", "Private directory for history.sqlite")
 	root.Flags().IntVar(&port, "port", 0, "Loopback port (default: automatic)")
 	root.Flags().StringArrayVar(&refs, "ref", nil, "Local blueprint commit, reference first (repeatable)")
@@ -142,7 +144,7 @@ func decode(r io.Reader, v any) error {
 //go:embed index.html *.js
 var uiFiles embed.FS
 
-func serve(ctx context.Context, out io.Writer, db *sql.DB, repo, dir string, port int, refs []string) error {
+func serve(ctx context.Context, out io.Writer, db *sql.DB, repo githubapi.Repo, dir string, port int, refs []string) error {
 	auto := len(refs) == 0
 	if auto {
 		refs = []string{"HEAD"}
@@ -180,7 +182,7 @@ func serve(ctx context.Context, out io.Writer, db *sql.DB, repo, dir string, por
 	return err
 }
 
-func handler(db *sql.DB, repo, dir, addr string, revs []Revision) http.Handler {
+func handler(db *sql.DB, repo githubapi.Repo, dir, addr string, revs []Revision) http.Handler {
 	files := http.FileServerFS(uiFiles)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -199,7 +201,7 @@ func handler(db *sql.DB, repo, dir, addr string, revs []Revision) http.Handler {
 			http.Error(w, "local requests only", 403)
 			return
 		}
-		l, err := load(db, repo)
+		l, err := load(db, repo.String())
 		if err != nil {
 			http.Error(w, err.Error(), 500)
 			return
@@ -246,9 +248,10 @@ func handler(db *sql.DB, repo, dir, addr string, revs []Revision) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(struct {
 			Library
-			Revisions []Revision
-			DataDir   string
-			ID        string
-		}{l, revs, dir, id})
+			QualifiedRepo string
+			Revisions     []Revision
+			DataDir       string
+			ID            string
+		}{l, repo.Qualified(), revs, dir, id})
 	})
 }

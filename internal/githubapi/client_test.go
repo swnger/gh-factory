@@ -16,6 +16,55 @@ type transport func(*http.Request) (*http.Response, error)
 
 func (fn transport) RoundTrip(req *http.Request) (*http.Response, error) { return fn(req) }
 
+func TestCloudAPIHost(t *testing.T) {
+	t.Setenv("GH_CONFIG_DIR", t.TempDir())
+	t.Setenv("GH_TOKEN", "fixture")
+	t.Setenv("GH_HOST", "other.ghe.com")
+	original := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = original })
+	for _, host := range []string{"github.com", "octo.ghe.com"} {
+		repo, err := ParseRepo(host + "/a/b")
+		if err != nil {
+			t.Fatal(err)
+		}
+		http.DefaultTransport = transport(func(req *http.Request) (*http.Response, error) {
+			if req.URL.Scheme != "https" || req.URL.Host != "api."+host || req.Header.Get("Authorization") != "token fixture" || req.Header.Get("X-GitHub-Api-Version") != Version {
+				t.Fatalf("wrong destination, auth or version for %s: %s", host, req.URL)
+			}
+			var body string
+			res := &http.Response{StatusCode: 200, Request: req, Header: http.Header{}}
+			switch req.Method + " " + req.URL.Path {
+			case "GET /repos/a/b/copilot/cloud-agent/configuration":
+				body = `{"is_automations_enabled":true}`
+			case "GET /agents/repos/a/b/automations/configuration":
+				body = `{"automations_enabled":true}`
+			case "GET /agents/repos/a/b/automations/available-triggers":
+				body = `[]`
+			case "GET /agents/repos/a/b/automations/available-tools":
+				body = `{}`
+			case "POST /agents/repos/a/b/automations":
+				res.StatusCode = http.StatusTemporaryRedirect
+				res.Header.Set("Location", "https://api.other.ghe.com/agents/repos/a/b/automations")
+			default:
+				t.Fatalf("unexpected request %s", req.URL)
+			}
+			res.Body = io.NopCloser(strings.NewReader(body))
+			return res, nil
+		})
+		client, err := New(repo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := client.Catalog(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		var httpErr *api.HTTPError
+		if _, err := client.CreateAutomation(t.Context(), Create{}); !errors.As(err, &httpErr) || httpErr.StatusCode != http.StatusTemporaryRedirect {
+			t.Fatalf("expected a rejected cross-host redirect, got %v", err)
+		}
+	}
+}
+
 func testClient(t *testing.T, handle func(*http.Request) string) *Client {
 	t.Helper()
 	return testClientWithStatus(t, http.StatusOK, handle)

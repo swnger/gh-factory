@@ -41,7 +41,7 @@ const esc = (s) =>
 const btn = (a, label, c = "", attrs = "") =>
   `<button type="button" data-do="${a}" class="${c}" ${attrs}>${label}</button>`;
 const link = (path, label, c = "") =>
-  `<a href="https://github.com/${esc(db.Repo + "/" + path)}" target="_blank" rel="noopener noreferrer" class="${c}">${label}${ic("out")}</a>`;
+  `<a href="https://${esc(db.QualifiedRepo + "/" + path)}" target="_blank" rel="noopener noreferrer" class="${c}">${label}${ic("out")}</a>`;
 const signal = (tone, text) => `<span class="signal"><i class="dot ${tone}"></i>${text}</span>`;
 const kv = (k, v) => `<div class="kv"><span>${k}</span><span>${v}</span></div>`;
 const note = (s, icon = "info") => `<div class="note">${ic(icon)}<span>${s}</span></div>`;

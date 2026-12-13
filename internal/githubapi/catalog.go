@@ -32,7 +32,7 @@ func (c *Client) Catalog(ctx context.Context) (*Catalog, error) {
 		WildcardServers: map[string]bool{},
 		Events:          map[string]bool{},
 	}
-	policyPath := "repos/" + c.repo.String() + "/copilot/cloud-agent/configuration"
+	policyPath := "repos/" + c.repo.FullName() + "/copilot/cloud-agent/configuration"
 	if err := c.do(ctx, "GET", policyPath, nil, &catalog.Policy); err != nil {
 		var httpErr *api.HTTPError
 		if errors.As(err, &httpErr) && (httpErr.StatusCode == http.StatusForbidden || httpErr.StatusCode == http.StatusNotFound) {

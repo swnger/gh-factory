@@ -40,6 +40,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "host": {
+          "$ref": "#/$defs/text"
+        },
         "type": {
           "enum": [
             "personal",

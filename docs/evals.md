@@ -23,6 +23,13 @@ gh factory evals capture -R "$repo" --issue 19 --pr 20 --logs
 gh factory evals -R "$repo" --ref 3f45a28 --ref 35cffd4 --ref 310a35d
 ```
 
+For Enterprise Cloud, set `repo=octocorp.ghe.com/acme/payments` and use it
+on **every** eval command, including `sets`, `grade` and `import`. You can
+also use `GH_HOST=octocorp.ghe.com` with `-R acme/payments`. Evals follow
+the [CLI repository selection rules](../README.md#choose-a-github-host)
+independently of the blueprint's deployment host. The UI includes the host
+in copied commands, even for GitHub.com.
+
 Open the loopback URL printed by the CLI. Stop it with Ctrl+C. `-R` identifies
 the **history** repository. The **reference** comes from local Git commits in
 the current checkout, never uncommitted edits. The first `--ref` supplies the
@@ -84,8 +91,11 @@ A reference commit does not establish the deployed automation revision.
 
 `--logs` is optional. Logs, prompts, comments, grades and imported traces can
 contain private information. The CLI creates `history.sqlite` under
-`$XDG_DATA_HOME/gh-factory/evals/owner/repo` (default `~/.local/share/...`),
-or in the private directory supplied with `--data-dir` on every command.
+`$XDG_DATA_HOME/gh-factory/evals/owner/repo` for GitHub.com or
+`$XDG_DATA_HOME/gh-factory/evals/octocorp.ghe.com/owner/repo` for that tenant.
+`XDG_DATA_HOME` defaults to `~/.local/share`. To choose a private directory,
+pass `--data-dir` on every command. Even in a shared database, each host has
+its own recordings, sets, studies and experiments.
 Keep it outside Git. The browser runs on IPv4 loopback only; do not forward
 its port. The local app loads the selected repository's whole history into
 memory. Use a trusted machine and close the UI before copying the directory.

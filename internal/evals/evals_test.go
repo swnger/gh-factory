@@ -22,14 +22,16 @@ func TestCaptureReadOnly(t *testing.T) {
 		t.Fatalf("build fixture: %v: %s", err, out)
 	}
 	t.Setenv("PATH", dir)
-	r, err := capture(t.Context(), "a/b", 7, 0, false)
+	t.Setenv("TEST_GH_HOST", "github.com")
+	repo := githubapi.Repo{Owner: "a", Name: "b"}
+	r, err := capture(t.Context(), repo, 7, 0, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(r.Attempts) != 1 || r.Attempts[0].Prompt != "original trigger" || r.Attempts[0].Report == nil || r.Attempts[0].Report.ID != 22 {
 		t.Fatalf("wrong capture: %+v", r)
 	}
-	r, err = capture(t.Context(), "a/b", 7, 8, false)
+	r, err = capture(t.Context(), repo, 7, 8, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,9 +42,52 @@ func TestCaptureReadOnly(t *testing.T) {
 	if a.Task != "verify" || a.Automation != "Factory / Verification" || a.Report == nil || a.Report.ID != 23 {
 		t.Fatalf("wrong PR verification report: %+v", a)
 	}
-	if _, err := capture(t.Context(), "a/b", 8, 0, false); err == nil || !strings.Contains(err.Error(), "expected an issue") {
+	if _, err := capture(t.Context(), repo, 8, 0, false); err == nil || !strings.Contains(err.Error(), "expected an issue") {
 		t.Fatalf("PR supplied as the issue: %v", err)
 	}
+
+	t.Run("same issue and session IDs in a shared database", func(t *testing.T) {
+		history := t.TempDir()
+		t.Setenv("GH_HOST", "other.ghe.com")
+		for _, host := range []string{"github.com", "octo.ghe.com"} {
+			t.Setenv("TEST_GH_HOST", host)
+			cmd := Command(githubapi.ParseRepo)
+			cmd.SetArgs([]string{"capture", "--issue", "7", "--pr", "8", "--logs", "-R", host + "/A/B", "--data-dir", history})
+			if err := cmd.Execute(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		db, err := open(history)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		for key, host := range map[string]string{"a/b": "github.com", "octo.ghe.com/a/b": "octo.ghe.com"} {
+			selected, err := githubapi.ParseRepo(host + "/a/b")
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest("GET", "http://127.0.0.1:7000/api", nil)
+			req.Header.Set("X-Factory", "local")
+			w := httptest.NewRecorder()
+			handler(db, selected, history, req.Host, nil).ServeHTTP(w, req)
+			var view struct {
+				Library
+				QualifiedRepo string
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &view); err != nil {
+				t.Fatal(err)
+			}
+			run := view.Sources[view.Current["7"]]
+			if view.Repo != key || view.QualifiedRepo != host+"/a/b" || len(view.Sources) != 1 || run.Repo != key || len(run.Attempts) != 2 || len(run.Warnings) != 1 {
+				t.Fatalf("wrong history for %s: %+v", key, view)
+			}
+			pr := run.Attempts[1]
+			if pr.Log != host+":pr-attempt" || pr.Report == nil || pr.Report.URL != "https://"+host+"/a/b/pull/8#issuecomment-23" {
+				t.Fatalf("wrong report or log for %s: %+v", key, pr)
+			}
+		}
+	})
 }
 
 func TestReportAttribution(t *testing.T) {
@@ -188,7 +233,7 @@ func TestBrowserBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	h := handler(db, "a/b", "history", "127.0.0.1:7000", nil)
+	h := handler(db, githubapi.Repo{Owner: "a", Name: "b"}, "history", "127.0.0.1:7000", nil)
 	for _, tc := range []struct {
 		host, origin, header string
 		code                 int
@@ -305,6 +350,7 @@ func TestRevision(t *testing.T) {
 		t.Fatalf("wrong automation: %+v", a)
 	}
 	t.Run("import", func(t *testing.T) {
+		t.Setenv("GH_HOST", "")
 		dir := t.TempDir()
 		db, err := open(dir)
 		if err != nil {

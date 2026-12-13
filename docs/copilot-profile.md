@@ -2,8 +2,9 @@
 
 ## Define a factory
 
-Use one GitHub.com repository. Put the repository and execution defaults in
-`factory.yaml`. This example defines one worker target without a Blueprint.
+Use one repository on GitHub.com or GitHub Enterprise Cloud with data
+residency. Put the repository and execution defaults in `factory.yaml`.
+This example defines one worker target without a Blueprint.
 
 ```yaml
 schemaVersion: "0.1"
@@ -16,6 +17,14 @@ workerDefaults:
     type: github-copilot
     model: ""
     reasoningLevel: high
+```
+
+For `octocorp.ghe.com/acme/payments`, keep the same `owner` and `name` and
+add the host to the top-level `x-copilot` mapping in `factory.yaml`:
+
+```yaml
+x-copilot:
+  host: octocorp.ghe.com
 ```
 
 Create `workers/lead/worker.md`. Exactly one worker must have the Foreman role.
@@ -210,6 +219,7 @@ Use only the following GitHub settings under `x-copilot`.
 
 | Setting | Location and effect |
 |---|---|
+| `host` | Set the manifest's GitHub web hostname: `github.com` (default) or `TENANT.ghe.com`. |
 | `type` | Select personal or shared ownership in the manifest. The default is personal. |
 | `group` | Give the optional group name and description in the manifest. |
 | `tools` | Set the allowed tools on worker defaults, a worker or an automation. The default list is empty. |

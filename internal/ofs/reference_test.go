@@ -8,6 +8,7 @@ import (
 )
 
 func TestRepositoryFactory(t *testing.T) {
+	t.Setenv("GH_HOST", "other.ghe.com") // A hostless manifest still targets GitHub.com.
 	root := filepath.Join("..", "..")
 	f, err := Load(filepath.Join(root, ".copilot-factory"))
 	if err != nil {

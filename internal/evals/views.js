@@ -187,7 +187,7 @@ function tray() {
 }
 function cli(action) {
   const quote = (x) => (/^[\w./-]+$/.test(x) ? x : "'" + x.replaceAll("'", "'\\''") + "'");
-  return `gh factory evals ${action} -R ${quote(db.Repo)} --data-dir ${quote(db.DataDir)}`;
+  return `gh factory evals ${action} -R ${quote(db.QualifiedRepo)} --data-dir ${quote(db.DataDir)}`;
 }
 function captureGuide() {
   return `<div class="plan capture">
@@ -332,7 +332,7 @@ function trace() {
           ? `<div class="row wrap">${kind === "direct" ? "Session grade" : "Full trace grade"}: ${outcome(grade)} ${btn("experiment:" + latest.ID + ":" + latest.Trials.indexOf(grade), esc(db.Sets[latest.Set].Name) + ic("right"), "link")}</div>`
           : "") +
         pre(a.Report.Body) +
-        link((a.Report.URL || "").split("/").slice(5).join("/"), "Comment · " + a.Report.created_at)
+        link(a.Report.html_url.split("/").slice(5).join("/"), "Comment · " + a.Report.created_at)
       : "No unique unedited Copilot report matched this session. Only imported outputs can be graded." +
         (whole
           ? ""

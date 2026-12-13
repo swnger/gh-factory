@@ -98,6 +98,7 @@ type manifest struct {
 	Defaults  layer        `yaml:"workerDefaults"`
 	Blueprint *scope       `yaml:"blueprint,omitempty"`
 	Copilot   struct {
+		Host  string               `yaml:"host,omitempty"`
 		Type  string               `yaml:"type"`
 		Group *githubapi.GroupSpec `yaml:"group,omitempty"`
 		Actor *bool                `yaml:"require_actor_write_permission,omitempty"`

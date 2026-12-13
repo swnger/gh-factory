@@ -18,13 +18,45 @@ go build .
 gh extension install .
 ```
 
+## Choose a GitHub host
+
+GitHub.com is the default. For GitHub Enterprise Cloud with data residency,
+use your tenant's **web hostname**, such as `octocorp.ghe.com`. Sign in before
+making live requests. `init` works without a login.
+
+```sh
+gh auth login --hostname octocorp.ghe.com
+gh factory init -R octocorp.ghe.com/acme/payments
+gh factory validate
+```
+
+`init`, `pull` and `evals` use `-R [HOST/]OWNER/REPO` first, then
+[`GH_REPO`](https://cli.github.com/manual/gh_help_environment), then the Git
+fetch remote (`origin` preferred). A remote supplies its own host, including
+SSH remotes like `octocorp@octocorp.ghe.com:acme/payments.git`. For a bare
+`OWNER/REPO`, set `GH_HOST=octocorp.ghe.com` to change the default. Use
+`-R github.com/acme/payments` to override it for one command.
+
+`init` and `pull` save the tenant in `factory.yaml` under `x-copilot.host`.
+`validate`, `plan`, `apply` and `delete` use that file regardless of shell
+settings. Existing factories without a host still target GitHub.com. Keep a
+separate directory per target: a lockfile from another host will be rejected.
+
+For `octocorp.ghe.com`, web links use `https://octocorp.ghe.com` and
+[REST requests](https://docs.github.com/en/enterprise-cloud@latest/admin/data-residency/about-github-enterprise-cloud-with-data-residency#api-access)
+use `https://api.octocorp.ghe.com`. GitHub Enterprise Server is unsupported.
+GitHub CLI uses `GH_TOKEN` or `GITHUB_TOKEN` ahead of stored logins on both
+cloud hosts. Unset those variables when switching between stored accounts.
+Offline tests verify routing, not whether your tenant offers Copilot
+automations or agent tasks. Check `gh factory validate --live` before deployment.
+
 ## Evaluate recorded runs
 
 Run `gh factory evals` in a checkout with a committed factory to start the
 local UI. Open the URL it prints to browse runs, freeze cases, grade reports
 offline with Vally and compare revisions. To add GitHub history, run
 `gh factory evals capture --issue NUMBER --pr NUMBER` and reload the UI. Use
-`-R OWNER/REPO` on both commands to read history from a different repository.
+`-R [HOST/]OWNER/REPO` on both commands to read history from a different repository.
 The [eval guide](docs/evals.md) walks through the review pair, local SQLite
 storage and the comparison contract. Eval commands never enable automations.
 

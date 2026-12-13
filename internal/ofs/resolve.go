@@ -138,9 +138,9 @@ func (s *source) compile() (*Factory, error) {
 	if r := s.Repos[0]; r.Deferred || r.Forge != "" && r.Forge != "github" {
 		return nil, fmt.Errorf("factory.yaml repositories: use one GitHub repository without deferred checkout")
 	}
-	repo, err := githubapi.ParseRepo(s.Repos[0].Repo.String())
+	repo, err := githubapi.NewRepo(s.Copilot.Host, s.Repos[0].Owner, s.Repos[0].Name)
 	if err != nil {
-		return nil, fmt.Errorf("factory.yaml repositories: %w", err)
+		return nil, fmt.Errorf("factory.yaml: %w", err)
 	}
 	if len(s.Secrets) > 0 || len(s.Servers) > 0 || s.Network != nil || s.Cloud != nil || len(s.Integrations) > 0 || s.ScorerDefaults != nil {
 		return nil, fmt.Errorf("factory.yaml: remove unsupported secrets, mcpServers, networkPolicy, cloudProviders, integrations or scorerDefaults")

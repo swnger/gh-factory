@@ -91,6 +91,7 @@ func Write(dir string, f *Factory) error {
 	if err := writeDoc(filepath.Join(dir, workerPath("foreman")), worker{Role: "foreman"}, true, ""); err != nil {
 		return err
 	}
+	m.Copilot.Host = f.Repo.Host
 	m.Copilot.Type, m.Copilot.Group = f.Type, f.Group
 	if err := writeDoc(filepath.Join(dir, "factory.yaml"), m, false, ""); err != nil {
 		return err
@@ -170,9 +171,17 @@ func Init(dir string, repo githubapi.Repo, template fs.FS) (*Factory, error) {
 				}
 				fields := doc.Content[0].Content
 				for i := 0; i+1 < len(fields); i += 2 {
-					if fields[i].Value == "repositories" {
+					switch fields[i].Value {
+					case "repositories":
 						if err := fields[i+1].Encode([]githubapi.Repo{repo}); err != nil {
 							return err
+						}
+					case "x-copilot":
+						if repo.Host != "" {
+							settings := fields[i+1]
+							settings.Content = append(settings.Content,
+								&yaml.Node{Kind: yaml.ScalarNode, Value: "host"},
+								&yaml.Node{Kind: yaml.ScalarNode, Value: repo.Host})
 						}
 					}
 				}

@@ -215,7 +215,7 @@ func TestRejectedGroupCreateCanBeReplanned(t *testing.T) {
 func TestChainGroupAndPullConverge(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
-	repo := githubapi.Repo{Owner: "owner", Name: "repo"}
+	repo := githubapi.Repo{Host: "octo.ghe.com", Owner: "owner", Name: "repo"}
 	base := githubapi.Spec{Name: "Duplicate name", Prompt: "First line\r\nSecond line\rLast line\n", Enabled: true, ActorWrite: true}
 	next := base
 	next.Triggers = githubapi.Triggers{"automation_completed": {"automation_ids": []any{"upstream"}}}
@@ -277,7 +277,15 @@ func TestChainGroupAndPullConverge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err = lockfile.Read(pulled, repo.String())
+	if f.Repo != repo {
+		t.Fatalf("pull changed the target to %s", f.Repo)
+	}
+	for _, other := range []string{"owner/repo", "elsewhere.ghe.com/owner/repo"} {
+		if _, err := lockfile.Read(pulled, other); err == nil {
+			t.Fatalf("accepted IDs from %s on %s", repo, other)
+		}
+	}
+	l, err = lockfile.Read(pulled, "octo.ghe.com/owner/repo")
 	if err != nil {
 		t.Fatal(err)
 	}
