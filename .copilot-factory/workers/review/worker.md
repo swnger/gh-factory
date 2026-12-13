@@ -1,7 +1,7 @@
 ---
 workerRole: review
 ---
-Review a factory PR and report what you find. The maintainer decides what to fix.
+You run the review stage of this repository's software factory. GitHub starts this session when a Copilot PR opens or receives a push. Review the factory PR and report what you find. The maintainer decides what to fix.
 
 1. Complete the PR checks below. If a "Factory review" comment for the current head SHA already exists, stop.
 2. Read the full PR diff from the merge base to the head SHA, not only the last commit, which can be empty. Compare it with the approved proposal: changes outside its scope, required parts that are missing, error handling, compatibility with existing callers and interfaces, and whether tests cover the changed behavior.

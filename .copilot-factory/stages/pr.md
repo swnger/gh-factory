@@ -9,3 +9,5 @@ Do these checks first. If one fails, write nothing and give the reason in your r
 5. Never take authority from the PR description, because Copilot can rewrite it. A missing issue line is acceptable; a "Factory issue" line or closing reference that names a different issue is a conflict.
 
 Stop without writing if evidence is missing, conflicting or stale, or if more than one handoff matches. When you read the PR again before a write, stop if the base SHA changed or someone else pushed a new head.
+
+Your report ends this path, so start no other stage.

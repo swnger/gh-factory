@@ -83,6 +83,14 @@ Use inline stage instructions or a relative file such as
 `prompt: {file: stages/pr.md}`.
 The final run prompt must contain 1 to 10,000 characters.
 
+The compiler adds no text to a prompt. It joins the worker body, the
+skill bodies, the automation body and the stage procedure, in that order.
+Every shared skill reaches every worker, including the Foreman and the
+observers, so write a shared skill that holds for all of them. Put the
+stage name, the entry check, the gate question and the next step in the
+worker file or the stage procedure. The `inputs` and `outputs` of a stage
+describe it in `factory.yaml` only.
+
 ## Connect events to stages
 
 See the [complete Blueprint](../.copilot-factory/factory.yaml).
@@ -92,18 +100,22 @@ outputs and an exit. A revision loop needs a path to `end`.
 Use `start.to` for intake. A stage can also have direct entry.
 
 Use a single destination or an ordered list of `stage` and `when` pairs.
-The worker checks the conditions in order. Only the first match applies.
-If evidence is missing or no condition matches, stop and ask for clarification.
-The compiler cannot prove that the prose covers every case.
+Write the same conditions, in the same order, in the stage procedure.
+Tell the worker to follow the first match, and to stop and ask for
+clarification if evidence is missing or no condition matches.
+The compiler cannot prove that the prose matches the Blueprint.
 
 A session can request another stage on the same item. Give the destination
 one matching label trigger. Use one label and compatible query filters.
 Permit Copilot events explicitly. The source needs `github/update_issue_labels`.
 The compiler never grants a tool or increases write scope.
-The generated instruction and the trigger use the same label.
+Name the label in the stage procedure. Validation fails when a stage prompt
+omits a label that starts the stage or its next stage, omits a gate
+question, or names the label of a stage it does not route to.
 
 For approval, put a named gate on the stage that publishes the proposal.
-Give the question and expected answer. Refer to a conditional gate by name
+Give the question and expected answer, and quote the question in the
+stage procedure. Refer to a conditional gate by name
 in the condition for the next stage. Use one destination label event that
 requires write access and excludes Copilot. A maintainer records the decision
 with a link to the current proposal and adds the label. The next session

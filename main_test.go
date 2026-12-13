@@ -110,15 +110,17 @@ func TestOfflineInit(t *testing.T) {
 			if _, err := cli(t, "validate", test.dir); err != nil {
 				t.Fatal(err)
 			}
+			for _, name := range []string{filepath.Join("automations", "spec", "automation.md"), filepath.Join("stages", "triage.md"), filepath.Join("stages", "spec.md")} {
+				path := filepath.Join(test.dir, name)
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(data), "factory:needs-spec", "request-plan")), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
 			file := filepath.Join(test.dir, "automations", "spec", "automation.md")
-			data, err := os.ReadFile(file)
-			if err != nil {
-				t.Fatal(err)
-			}
-			edited := strings.ReplaceAll(string(data), "factory:needs-spec", "request-plan")
-			if err := os.WriteFile(file, []byte(edited), 0644); err != nil {
-				t.Fatal(err)
-			}
 			if _, err := cli(t, append([]string{"init"}, test.args...)...); err == nil {
 				t.Fatal("second init succeeded")
 			}

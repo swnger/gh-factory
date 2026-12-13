@@ -221,6 +221,11 @@ func TestCompilerDiagnostics(t *testing.T) {
 		{automationPath("triage"), "event: issue_opened", "event: pull_request_opened", "write_scope"},
 		{automationPath("observer"), "triage, spec, implement", "triage, spec, implement, verify", "automation_ids"},
 		{"stages/spec.md", "Read the issue", strings.Repeat("x", 9900), "10000"},
+		{"stages/implement.md", `adds "factory:ready" to an issue`, "adds the label to an issue", `name "factory:ready", the label that starts stage implement`},
+		{"stages/triage.md", `Add "factory:needs-spec" to this issue`, "Add the planning label to this issue", `name "factory:needs-spec", the label that starts stage spec`},
+		{"stages/spec.md", `"Do you approve this exact plan for implementation?"`, `"Do you approve this plan?"`, "quote the question of gate plan_approval"},
+		{"stages/spec.md", "Do you approve this exact plan for implementation?", "Do you approve this exact\n   plan for implementation?", ""},
+		{"stages/pr.md", "Your report ends this path", `Never add "factory:ready". Your report ends this path`, `remove "factory:ready": it starts stage implement, and stage remediate does not route there`},
 	} {
 		t.Run(test.path+" "+test.old, func(t *testing.T) {
 			dir := referenceCopy(t)
@@ -260,12 +265,7 @@ func TestAmbiguousAndUnsafe(t *testing.T) {
 func TestRevisionLoopWithExit(t *testing.T) {
 	dir := referenceCopy(t)
 	replace(t, dir, "factory.yaml", "- stage: spec", "- stage: triage\n          when: The requester supplied new input.\n        - stage: spec")
-	f, err := Load(dir)
-	if err != nil {
+	if _, err := Load(dir); err != nil {
 		t.Fatal(err)
-	}
-	prompt := f.Automations["triage"].Prompt
-	if !strings.Contains(prompt, "1. The requester supplied new input.") || !strings.Contains(prompt, "2. The classification is SPEC") {
-		t.Fatalf("loop order lost %s", prompt)
 	}
 }
