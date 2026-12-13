@@ -98,11 +98,11 @@ func TestReferenceBehavior(t *testing.T) {
 	}
 	for slug, phrases := range map[string][]string{
 		"triage":      {"BOUNDED", "without a separate plan", "1. The classification is SPEC", "2. The classification is BOUNDED", "NEEDS INPUT", "Never add this label yourself", "factory:needs-spec", "follow the first that matches", "start no other stage", "do not wait for the answer"},
-		"spec":        {"plan_approval", "AWAITING APPROVAL", "Never add this label yourself"},
-		"implement":   {"bounded_approval", "plan_approval", "such as a manual run", "The label alone does not authorize work", "says REVISE", "a change to the requirements", "Factory issue: #N", "Never start a second PR", "one draft PR", "This path ends here", "do not retry it", "never remove and re-add a label"},
-		"remediate":   {"full current PR head SHA", "selected findings", "Push once", "such as a manual run"},
-		"verify":      {"Factory verify", "current SHA", "INCOMPLETE", "PASS"},
-		"review":      {"Factory review", "current SHA", "INCOMPLETE", "CHANGES REQUESTED"},
+		"spec":        {"Do you approve this exact plan for implementation?", "AWAITING APPROVAL", "Never add this label yourself", "do not wait for the answer"},
+		"implement":   {"Do you approve the linked bounded scope for implementation without a separate plan?", "Do you approve this exact plan for implementation?", "such as a manual run", "The label alone does not authorize work", "says REVISE", "a change to the requirements", "Factory issue: #N", "Never start a second PR", "one draft PR", "This path ends here", "do not retry it", "never remove and re-add a label"},
+		"remediate":   {"full current head SHA", "selected findings", "Push once", "such as a manual run"},
+		"verify":      {"Factory verify", "current head SHA", "INCOMPLETE", "PASS"},
+		"review":      {"Factory review", "current head SHA", "INCOMPLETE", "CHANGES REQUESTED"},
 		"observer":    {"read tools only", "last confirmed write"},
 		"pr-observer": {"read tools only", "last confirmed write"},
 	} {

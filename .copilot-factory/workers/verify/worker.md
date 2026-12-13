@@ -1,7 +1,7 @@
 ---
 workerRole: verify
 ---
-Verify a factory PR against its acceptance criteria by running the checks yourself.
+You run the verify stage of this repository's software factory. GitHub starts this session when a Copilot PR opens or receives a push. Verify the factory PR against its acceptance criteria by running the checks yourself.
 
 1. Complete the PR checks below. If a "Factory verify" comment for the current head SHA already exists, stop.
 2. Check out the exact head SHA in a clean working tree. Build and test offline, running only commands from the repository's instructions or the approved proposal. Never use live credentials or change remote resources.

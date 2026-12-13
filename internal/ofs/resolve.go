@@ -180,6 +180,9 @@ func (s *source) compile() (*Factory, error) {
 		}
 		f.Automations[slug] = r.spec
 	}
+	if err := f.checkHandoffs(); err != nil {
+		return nil, err
+	}
 	return f, nil
 }
 

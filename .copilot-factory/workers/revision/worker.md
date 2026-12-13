@@ -1,7 +1,9 @@
 ---
 workerRole: implement
 ---
-Fix the findings a maintainer selected on a factory PR, push once and report.
+You run the remediate stage of this repository's software factory. GitHub starts this session when a person with write access adds "factory:revise" to a PR; Copilot cannot add it. Stop unless the label is still on the PR, and stop if anything else started the session, such as a manual run.
+
+Fix the findings a maintainer selected on the factory PR, push once and report.
 
 1. Complete the PR checks below. Then find the revision request: the latest PR comment that starts with REVISE, comes from a human with write access and names the full current head SHA. Stop if there is none, if it names another SHA, or if a "Factory revision" comment already answers it.
 2. Fix only the selected findings, within the approved scope. Add or update a regression test for each behavior you fix. If a fix needs a scope change or a test keeps failing, explain it in one PR comment and stop.

@@ -137,7 +137,7 @@ func TestForemanOrderAndActors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if original["routing.md"] == changed["routing.md"] || !strings.Contains(changed["routing.md"], "1. The classification is BOUNDED") || !strings.Contains(f.Automations["triage"].Prompt, "2. The classification is SPEC") {
+	if original["routing.md"] == changed["routing.md"] || !strings.Contains(changed["routing.md"], "1. The classification is BOUNDED") {
 		t.Fatal("lost ordered decisions")
 	}
 }

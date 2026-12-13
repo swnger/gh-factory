@@ -2,6 +2,7 @@ package ofs
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -227,6 +228,74 @@ func mapDecisions(r *run, st *stage, index map[string][]entry) error {
 	}
 	if len(st.Gates) > 0 && !usedGate {
 		return fmt.Errorf("gates.%s: reference the gate in a transition to a human label event", st.Gates[0].Name)
+	}
+	return nil
+}
+
+// mentions reports whether text names the label as a whole word.
+func mentions(text, label string) bool {
+	pattern := `(^|[^[:alnum:]_:-])` + regexp.QuoteMeta(label) + `($|[^[:alnum:]_:-])`
+	return regexp.MustCompile(pattern).MatchString(text)
+}
+
+// checkHandoffs compares each stage prompt with the triggers and gates, since
+// the prompt is source text that the compiler never extends. A stage prompt
+// names the labels that start it, the label of each next stage and the
+// question of each gate, and no label of a stage it does not route to.
+func (f *Factory) checkHandoffs() error {
+	starts := map[string]string{}
+	for _, slug := range f.Slugs() {
+		r := f.runs[slug]
+		if r.Stage == "" {
+			continue
+		}
+		for _, t := range r.Triggers {
+			for _, label := range labelNames(t) {
+				starts[label] = r.Stage
+			}
+		}
+	}
+	for _, slug := range f.Slugs() {
+		r := f.runs[slug]
+		st := f.source.stages[r.Stage]
+		if st == nil {
+			continue
+		}
+		procedure := st.File
+		if procedure == "" {
+			procedure = "factory.yaml blueprint.stages." + r.Stage + ".prompt"
+		}
+		where := fmt.Sprintf("%s: in %s or %s, ", automationPath(slug), procedure, workerPath(r.Worker))
+		text := strings.Join(strings.Fields(r.spec.Prompt), " ")
+		allowed := map[string]bool{}
+		for _, t := range r.Triggers {
+			for _, label := range labelNames(t) {
+				allowed[label] = true
+				if !mentions(text, label) {
+					return fmt.Errorf("%sname %q, the label that starts stage %s", where, label, r.Stage)
+				}
+			}
+		}
+		for _, rt := range r.routes {
+			if rt.label == "" {
+				continue
+			}
+			allowed[rt.label] = true
+			if !mentions(text, rt.label) {
+				return fmt.Errorf("%sname %q, the label that starts stage %s", where, rt.label, rt.stage)
+			}
+		}
+		for _, g := range st.Gates {
+			question := strings.Join(strings.Fields(g.Value.Prompt), " ")
+			if !strings.Contains(text, question) {
+				return fmt.Errorf("%squote the question of gate %s: %q", where, g.Name, question)
+			}
+		}
+		for _, label := range slices.Sorted(maps.Keys(starts)) {
+			if !allowed[label] && mentions(text, label) {
+				return fmt.Errorf("%sremove %q: it starts stage %s, and stage %s does not route there", where, label, starts[label], r.Stage)
+			}
+		}
 	}
 	return nil
 }
