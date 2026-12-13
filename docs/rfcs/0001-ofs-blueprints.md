@@ -263,13 +263,13 @@ For skill generation, the default input is `.copilot-factory`. Default output is
 
 | Output | Derivation |
 |---|---|
-| `SKILL.md` | Valid skill frontmatter, reusable instructions, applicable Foreman worker guidance and relative links to the two references. |
-| `factory-capabilities.md` | Repository, slug, display name, enabled state, target, resolved tools, triggers, filters, actor and write restrictions. Explain which sessions can initiate each route. |
-| `routing.md` | Entry paths, decisions in source order, stage contracts, gate questions and answers, event handoffs, escalation paths and limitations. |
+| `SKILL.md` | Skill frontmatter with the Foreman worker's `description`, then the Foreman worker's instructions and the shared skill bodies. |
+| `factory.yaml` | A verbatim copy of the manifest: the repository, stages, ordered conditions and gate questions. |
+| `automations/<slug>/automation.md` | Verbatim copies of each automation: events, filters, tools, actor and write restrictions. |
 
-Define each routing rule in the appropriate OFS worker, stage, gate or skill. Trace each generated rule to its source. Report missing policy instead of guessing from prose.
+The compiler adds no text to the skill. Define each routing rule in the appropriate OFS worker, stage, gate or skill, where the Foreman reads it.
 
-Generate stable bytes. Exclude timestamps, local absolute paths, credentials, lockfile IDs and unrelated prompts. Preserve semantic order. Mark generated file ownership after any frontmatter. Refuse to overwrite unmarked files or follow output symlinks. Use a preview directory to review generated files before committing them. Validate all outputs before writing. Preserve unrelated files.
+Generate stable bytes. Exclude timestamps, local absolute paths, credentials, lockfile IDs and unrelated prompts. Preserve semantic order. Mark generated file ownership after the `SKILL.md` frontmatter. The generator owns the output folder and removes files it no longer produces. Refuse a nonempty folder without a marked `SKILL.md`, and refuse to follow output symlinks. Use a preview directory to review generated files before committing them. Validate all outputs before writing.
 
 `--check` compares expected bytes, reports stale or missing paths and exits nonzero on drift. It must not write files or create directories. Local output describes intended configuration. Use the existing plan command separately to inspect remote differences.
 
@@ -299,7 +299,7 @@ Return the item URL, action, evidence and next owner. Distinguish a recorded req
 | Default initialization in a local checkout | The new factory targets the inferred repository and validates offline. It includes all eight automations and exactly one Foreman worker. No greeting automation, lockfile or generated skill exists. |
 | Explicit directory and `-R acme/payments` outside a checkout | Initialization works without credentials or network. The reference workflow and policy match section 5. No source-repository assumptions remain. |
 | Existing destination, failed inference or invalid template | Return a diagnostic and leave the filesystem unchanged. A second init preserves user edits. |
-| Initialize, customize, then generate | A change to a stage trigger appears in the generated capability reference. No second template or route table requires an edit. |
+| Initialize, customize, then generate | A change to a stage trigger appears in the skill's copy of the automation. No second template or route table requires an edit. |
 | OFS example with `allow_copilot_triggers: false` | The generated reference explains why a Copilot-created issue cannot trigger this route. |
 | OFS model and reasoning defaults | Resolve inherited values and explicit clears according to OFS. No duplicate reasoning field. |
 | Missing Foreman, invalid target, forbidden override, missing prompt or unreachable end | Point to the offending source and reject compilation. |

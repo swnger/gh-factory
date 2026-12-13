@@ -47,14 +47,10 @@ func resource(event string) string {
 	return ""
 }
 
-// A route is one ordered transition out of a stage. Prompts and the Foreman
-// skill describe it for different readers.
-type route struct {
-	when, stage, label, item string
-	approval                 *named[gate]
-}
+// A route is one ordered transition out of a stage. Validation checks that
+// the stage prompt names its label.
+type route struct{ stage, label string }
 
-func noun(event string) string { return strings.ReplaceAll(resource(event), "_", " ") }
 func (r *run) require(tools ...string) error {
 	for _, tool := range tools {
 		if !slices.Contains(r.spec.Tools, tool) {
@@ -153,7 +149,7 @@ func (f *Factory) checkEntry(r *run) error {
 		if e.copilot() || e.label() == "" {
 			return fmt.Errorf("triggers: require a single label and exclude Copilot for publication")
 		}
-		if e.trigger.Event == "issue_labeled" && len(r.approvals) > 0 {
+		if e.trigger.Event == "issue_labeled" && r.gated {
 			return r.require("github/issue_read", "github/search_pull_requests", "github/pull_request_read", "github/add_issue_comment", "report_progress", "create_pull_request")
 		}
 		if e.trigger.Event == "pull_request_labeled" && !slices.Contains(r.spec.Tools, "create_pull_request") {
@@ -183,7 +179,7 @@ func mapDecisions(r *run, st *stage, index map[string][]entry) error {
 	usedGate := false
 	for i, e := range st.To {
 		if e.Stage == "end" {
-			r.routes = append(r.routes, route{when: e.When, stage: e.Stage})
+			r.routes = append(r.routes, route{stage: e.Stage})
 			continue
 		}
 		var approval *named[gate]
@@ -217,14 +213,11 @@ func mapDecisions(r *run, st *stage, index map[string][]entry) error {
 			if len(index[e.Stage]) != 1 || !dest.run.spec.ActorWrite {
 				return fmt.Errorf("to[%d] -> %s at %s: use one label entry and require_actor_write_permission for this gate", i, e.Stage, dest.path())
 			}
-			decision := fmt.Sprintf("- %s, asked by %s: \"%s\" Expected answer: %s", approval.Name, r.Stage, approval.Value.Prompt, approval.Value.Outputs)
-			if !slices.Contains(dest.run.approvals, decision) {
-				dest.run.approvals = append(dest.run.approvals, decision)
-			}
+			dest.run.gated = true
 		} else if err := r.require("github/update_issue_labels"); err != nil {
 			return err
 		}
-		r.routes = append(r.routes, route{when: e.When, stage: e.Stage, label: label, item: noun(dest.trigger.Event), approval: approval})
+		r.routes = append(r.routes, route{stage: e.Stage, label: label})
 	}
 	if len(st.Gates) > 0 && !usedGate {
 		return fmt.Errorf("gates.%s: reference the gate in a transition to a human label event", st.Gates[0].Name)

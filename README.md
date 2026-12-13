@@ -53,8 +53,12 @@ exactly as apply sends it. The command owns that folder and removes the
 files of deleted automations. `plan` warns and `apply` refuses when a
 written prompt differs from the source.
 
-The generator refuses unmarked files and symbolic links. Move handwritten
-files to a safe location before the first generation. See the
+The Foreman skill is the Foreman worker's description and instructions,
+with the shared skills, plus verbatim copies of `factory.yaml` and each
+automation file. The compiler adds no text of its own. The generator owns
+the skill folder: it removes files it no longer produces, and it refuses a
+nonempty folder without a generated `SKILL.md`, and symbolic links. Move
+handwritten files to a safe location before the first generation. See the
 [original example](docs/handwritten-foreman/SKILL.md).
 `--check` reports missing, stale or unexpected files. It makes no changes.
 
