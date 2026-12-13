@@ -17,6 +17,7 @@ type Automation struct {
 
 type Revision struct {
 	SHA       string `yaml:"-"`
+	Summary   string `yaml:"-"`
 	Name      string
 	Blueprint struct {
 		Start  map[string]any
@@ -30,10 +31,15 @@ func revision(ctx context.Context, ref string) (Revision, error) {
 	r := Revision{Files: map[string]string{}}
 	b, err := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "--end-of-options", ref+"^{commit}").Output()
 	if err != nil {
-		return r, fmt.Errorf("cannot resolve local commit %q", ref)
+		return r, fmt.Errorf("cannot resolve local commit %q. Run inside the factory's Git checkout and check that the commit exists", ref)
 	}
 	r.SHA = strings.TrimSpace(string(b))
-	b, err = exec.CommandContext(ctx, "git", "ls-tree", "-r", "--name-only", r.SHA+":.copilot-factory").Output()
+	b, err = exec.CommandContext(ctx, "git", "show", "-s", "--format=%cs · %s", r.SHA).Output()
+	if err != nil {
+		return r, err
+	}
+	r.Summary = strings.TrimSpace(string(b))
+	b, err = exec.CommandContext(ctx, "git", "ls-tree", "--full-tree", "-r", "--name-only", r.SHA+":.copilot-factory").Output()
 	if err != nil {
 		return r, fmt.Errorf("no .copilot-factory at %s", ref)
 	}

@@ -188,7 +188,7 @@ func TestBrowserBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	h := handler(db, "a/b", "127.0.0.1:7000", nil)
+	h := handler(db, "a/b", "history", "127.0.0.1:7000", nil)
 	for _, tc := range []struct {
 		host, origin, header string
 		code                 int
@@ -287,6 +287,16 @@ func TestRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !strings.HasSuffix(r.Summary, " · Blueprint") {
+		t.Fatalf("missing revision subject: %q", r.Summary)
+	}
+	t.Run("from subdirectory", func(t *testing.T) {
+		t.Chdir(".copilot-factory/automations")
+		fromSubdir, err := revision(t.Context(), sha)
+		if err != nil || fromSubdir.Files["factory.yaml"] != factory {
+			t.Fatalf("could not load committed factory from a subdirectory: %v", err)
+		}
+	})
 	if r.SHA != sha || r.Name != "Example" || r.Blueprint.Start["to"] != "review" || r.Blueprint.Stages["review"]["worker"] != "reviewer" || r.Files["factory.yaml"] != factory || len(r.Automations) != 1 {
 		t.Fatalf("wrong committed blueprint: %+v", r)
 	}

@@ -55,7 +55,11 @@ func Command(target func(string) (githubapi.Repo, error)) *cobra.Command {
 		out := cmd.OutOrStdout()
 		switch cmd.Name() {
 		case "evals", "ui":
-			return serve(ctx, out, db, name, port, refs)
+			dir, err = filepath.Abs(dir)
+			if err != nil {
+				return err
+			}
+			return serve(ctx, out, db, name, dir, port, refs)
 		case "capture":
 			r, err := capture(ctx, name, issue, pr, logs)
 			if err != nil {
@@ -138,7 +142,7 @@ func decode(r io.Reader, v any) error {
 //go:embed index.html *.js
 var uiFiles embed.FS
 
-func serve(ctx context.Context, out io.Writer, db *sql.DB, repo string, port int, refs []string) error {
+func serve(ctx context.Context, out io.Writer, db *sql.DB, repo, dir string, port int, refs []string) error {
 	auto := len(refs) == 0
 	if auto {
 		refs = []string{"HEAD"}
@@ -166,7 +170,7 @@ func serve(ctx context.Context, out io.Writer, db *sql.DB, repo string, port int
 	}
 	defer ln.Close()
 	addr := ln.Addr().String()
-	srv := http.Server{Handler: handler(db, repo, addr, revisions), ReadHeaderTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
+	srv := http.Server{Handler: handler(db, repo, dir, addr, revisions), ReadHeaderTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
 	stop := context.AfterFunc(ctx, func() { srv.Close() })
 	defer stop()
 	fmt.Fprintf(out, "Factory evals: http://%s/\n", addr)
@@ -176,7 +180,7 @@ func serve(ctx context.Context, out io.Writer, db *sql.DB, repo string, port int
 	return err
 }
 
-func handler(db *sql.DB, repo, addr string, revs []Revision) http.Handler {
+func handler(db *sql.DB, repo, dir, addr string, revs []Revision) http.Handler {
 	files := http.FileServerFS(uiFiles)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -243,7 +247,8 @@ func handler(db *sql.DB, repo, addr string, revs []Revision) http.Handler {
 		json.NewEncoder(w).Encode(struct {
 			Library
 			Revisions []Revision
+			DataDir   string
 			ID        string
-		}{l, revs, id})
+		}{l, revs, dir, id})
 	})
 }
