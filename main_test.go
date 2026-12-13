@@ -130,11 +130,9 @@ func TestOfflineInit(t *testing.T) {
 			if _, err := cli(t, "generate", "foreman", test.dir, "--output-dir", "preview"); err != nil {
 				t.Fatal(err)
 			}
-			for _, name := range []string{"factory-capabilities.md", "routing.md"} {
-				b, err := os.ReadFile(filepath.Join("preview", name))
-				if err != nil || !strings.Contains(string(b), "request-plan") || strings.Contains(string(b), "factory:needs-spec") {
-					t.Fatal("lost custom trigger", name, err)
-				}
+			b, err := os.ReadFile(filepath.Join("preview", "automations", "spec", "automation.md"))
+			if err != nil || !strings.Contains(string(b), "request-plan") || strings.Contains(string(b), "factory:needs-spec") {
+				t.Fatal("lost custom trigger", err)
 			}
 			if _, err := cli(t, "generate", "foreman", test.dir, "--output-dir", "preview", "--check"); err != nil {
 				t.Fatal(err)

@@ -30,16 +30,16 @@ type layer struct {
 // distinguishable from omitted fields until all three layers have been applied.
 type run struct {
 	*automation
-	slug      string
-	spec      githubapi.Spec
-	origin    map[string]string
-	scope     string
-	harness   string
-	auth      any
-	secrets   []string
-	servers   map[string]any
-	routes    []route
-	approvals []string
+	slug    string
+	spec    githubapi.Spec
+	origin  map[string]string
+	scope   string
+	harness string
+	auth    any
+	secrets []string
+	servers map[string]any
+	routes  []route
+	gated   bool
 }
 
 func (r *run) inherit(path string, l layer) {

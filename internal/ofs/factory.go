@@ -112,11 +112,12 @@ type manifest struct {
 }
 
 type worker struct {
-	layer  `yaml:",inline"`
-	Role   string            `yaml:"workerRole,omitempty"`
-	Spawn  []string          `yaml:"spawnableBy,omitempty"`
-	Body   string            `yaml:"-"`
-	Skills map[string]string `yaml:"-"`
+	layer       `yaml:",inline"`
+	Description string            `yaml:"description,omitempty"`
+	Role        string            `yaml:"workerRole,omitempty"`
+	Spawn       []string          `yaml:"spawnableBy,omitempty"`
+	Body        string            `yaml:"-"`
+	Skills      map[string]string `yaml:"-"`
 }
 type automation struct {
 	layer    `yaml:",inline"`
@@ -126,9 +127,11 @@ type automation struct {
 	Stage    string `yaml:"stage,omitempty"`
 	Triggers []trigger
 	Body     string `yaml:"-"`
+	text     string
 }
 type source struct {
 	manifest
+	text        string
 	workers     map[string]*worker
 	foreman     string
 	stages      map[string]*stage
@@ -208,6 +211,11 @@ func readSource(dir string) (*source, error) {
 	if _, err := readDoc(filepath.Join(dir, "factory.yaml"), "factory", &s.manifest); err != nil {
 		return nil, err
 	}
+	var err error
+	var shared map[string]string
+	if s.text, err = readText(filepath.Join(dir, "factory.yaml")); err != nil {
+		return nil, err
+	}
 	for i, r := range s.Repos {
 		if len(s.Forges) > 1 && r.Forge == "" {
 			return nil, fmt.Errorf("factory.yaml repositories[%d]: specify codeForge", i)
@@ -216,7 +224,7 @@ func readSource(dir string) (*source, error) {
 			s.Repos[i].Forge = s.Forges[0]
 		}
 	}
-	shared, err := skills(dir, "skills", nil)
+	shared, err = skills(dir, "skills", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -282,6 +290,9 @@ func readSource(dir string) (*source, error) {
 		a := &automation{}
 		a.Body, err = readDoc(filepath.Join(dir, path), "automation", a)
 		if err != nil {
+			return nil, err
+		}
+		if a.text, err = readText(filepath.Join(dir, path)); err != nil {
 			return nil, err
 		}
 		if a.Stage != "" {

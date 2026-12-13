@@ -1,0 +1,36 @@
+---
+displayName: Factory / Observer
+worker: observer
+enabled: true
+triggers:
+  - provider: schedule
+    event: cron_fired
+    schedule:
+      cron: "15 7 * * *"
+  - provider: github
+    event: automation_failed
+    filter:
+      reasons: [reported, crashed, timed_out]
+      automation_ids: [triage, spec, implement]
+    x-copilot:
+      allow_copilot_triggers: true
+x-copilot:
+  tools:
+    - github/search_issues
+    - github/search_pull_requests
+    - github/issue_read
+    - github/pull_request_read
+---
+Find factory work in this repository that failed or stalled.
+
+For an automation_failed event, start from the run and item links in the event and name the next safe manual check. A completed run does not show that its work was done.
+
+For the daily scan, check at most 20 open factory issues and 20 open PRs, oldest update first, and state that limit in your summary. Find factory PRs with the query "is:open author:@copilot head:copilot/task-". Look for:
+
+- An implementation request with no draft PR after 24 hours. Match the issue's "Factory implementation" comment from the Copilot app to the PR URL, branch and original commit, because the PR description can change.
+- A "Factory publication failed" comment, even after label removal and even if the run completed, unless a later draft PR with a matching head and issue link resolves it.
+- Other requests pending for more than 24 hours, stale approvals, duplicate drafts, missing review or verification reports for the latest head, and repeated failures.
+
+Separate work that waits for a person from work that stalled, and skip unrelated items.
+
+In the run summary, list at most three items that need action, each with its link, how long it has waited, the evidence and the next owner. If nothing needs action, say so.

@@ -21,25 +21,20 @@ func TestForemanSafetyAndDrift(t *testing.T) {
 	if _, err := os.Stat(out); !os.IsNotExist(err) {
 		t.Fatal("check created output")
 	}
-	put(t, out, "routing.md", "user content")
-	if err := f.GenerateForeman(out, false); err == nil || !strings.Contains(err.Error(), "unmarked") {
-		t.Fatalf("expected user file protection, got %v", err)
+	put(t, out, "notes.md", "user content")
+	if err := f.GenerateForeman(out, false); err == nil || !strings.Contains(err.Error(), "no generated SKILL.md") {
+		t.Fatalf("expected user directory protection, got %v", err)
 	}
-	files, err := os.ReadDir(out)
-	if err != nil || len(files) != 1 {
+	if files, err := os.ReadDir(out); err != nil || len(files) != 1 {
 		t.Fatal("partial output", files, err)
 	}
-	if err := os.Rename(filepath.Join(out, "routing.md"), filepath.Join(out, "notes.md")); err != nil {
+	if err := os.Remove(filepath.Join(out, "notes.md")); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.GenerateForeman(out, false); err != nil {
 		t.Fatal(err)
 	}
-	again, err := Load(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := again.GenerateForeman(out, true); err != nil {
+	if err := f.GenerateForeman(out, true); err != nil {
 		t.Fatal(err)
 	}
 	docs, err := f.documents()
@@ -47,35 +42,48 @@ func TestForemanSafetyAndDrift(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, text := range docs {
-		if strings.Contains(text, "private-lock-id") || strings.Contains(text, dir) || strings.Contains(text, "Add a regression test.") {
+		if strings.Contains(text, "private-lock-id") || strings.Contains(text, dir) {
 			t.Fatal("unrelated data in", name)
 		}
 	}
-	if !strings.HasPrefix(docs["SKILL.md"], frontmatter+generated) {
+	if !strings.HasPrefix(docs["SKILL.md"], "---\nname: foreman\ndescription: ") || !strings.Contains(docs["SKILL.md"], "\n---\n"+generated) {
 		t.Fatal("frontmatter must precede ownership")
 	}
-	for slug, a := range f.Automations {
-		for _, term := range append([]string{slug, a.Name}, a.Tools...) {
-			if !strings.Contains(docs["factory-capabilities.md"], term) {
-				t.Fatal("missing", term)
-			}
+	// The skill copies the definitions verbatim, so the Foreman reads what reviewers read.
+	for _, name := range append([]string{"factory.yaml"}, func() (paths []string) {
+		for _, slug := range f.Slugs() {
+			paths = append(paths, automationPath(slug))
+		}
+		return
+	}()...) {
+		source, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		copied, err := os.ReadFile(filepath.Join(out, name))
+		if err != nil || string(copied) != string(source) {
+			t.Fatal("copy differs from source", name, err)
 		}
 	}
 	put(t, out, "SKILL.md", docs["SKILL.md"]+"stale")
-	if err := again.GenerateForeman(out, true); err == nil || !strings.Contains(err.Error(), "stale") {
-		t.Fatalf("expected drift, got %v", err)
+	put(t, out, "automations/retired/automation.md", "old")
+	err = f.GenerateForeman(out, true)
+	for _, want := range []string{"stale", "unexpected"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("expected %s, got %v", want, err)
+		}
 	}
 	if data, _ := os.ReadFile(filepath.Join(out, "SKILL.md")); string(data) != docs["SKILL.md"]+"stale" {
 		t.Fatal("check changed skill")
 	}
-	if err := again.GenerateForeman(out, false); err != nil {
+	if err := f.GenerateForeman(out, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := again.GenerateForeman(out, true); err != nil {
+	if err := f.GenerateForeman(out, true); err != nil {
 		t.Fatal(err)
 	}
-	if data, _ := os.ReadFile(filepath.Join(out, "notes.md")); string(data) != "user content" {
-		t.Fatal("changed unrelated file")
+	if _, err := os.Stat(filepath.Join(out, "automations", "retired", "automation.md")); !os.IsNotExist(err) {
+		t.Fatal("kept a copy of a deleted automation")
 	}
 }
 
@@ -96,49 +104,33 @@ func TestForemanSymlinks(t *testing.T) {
 	if err := f.GenerateForeman(filepath.Join(link, "nested"), false); err == nil {
 		t.Fatal("followed symlink parent")
 	}
-	if err := os.Symlink(filepath.Join(root, "missing"), filepath.Join(dest, "routing.md")); err != nil {
+	if err := os.Symlink(filepath.Join(root, "missing"), filepath.Join(dest, "SKILL.md")); err != nil {
 		t.Skip(err)
 	}
 	if err := f.GenerateForeman(dest, false); err == nil {
 		t.Fatal("followed output symlink")
 	}
-	files, err := os.ReadDir(dest)
-	if err != nil || len(files) != 1 {
+	if files, err := os.ReadDir(dest); err != nil || len(files) != 1 {
 		t.Fatal("partial output")
 	}
 }
 
-func TestForemanOrderAndActors(t *testing.T) {
-	f, err := Load(filepath.Join("..", "..", "examples", "repo-triage"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	d, err := f.documents()
-	if err != nil || !strings.Contains(d["factory-capabilities.md"], "Copilot-created issue cannot trigger") {
-		t.Fatal("missing actor restriction", err)
-	}
+func TestForemanNeedsDescription(t *testing.T) {
 	dir := referenceCopy(t)
-	f, err = Load(dir)
+	replace(t, dir, workerPath("foreman"), "description: Starts,", "x-note: Starts,")
+	f, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	original, err := f.documents()
+	if _, err := f.documents(); err == nil || !strings.Contains(err.Error(), "description") {
+		t.Fatalf("expected a missing description, got %v", err)
+	}
+	f, err = Load(filepath.Join("..", "..", "examples", "repo-triage"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := "- stage: spec\n          when: The classification is SPEC and the requester permits planning."
-	second := "- stage: implement\n          when: The classification is BOUNDED and bounded_approval returned APPROVED."
-	replace(t, dir, "factory.yaml", first+"\n        "+second, second+"\n        "+first)
-	f, err = Load(dir)
-	if err != nil {
+	if _, err := f.documents(); err != nil {
 		t.Fatal(err)
-	}
-	changed, err := f.documents()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if original["routing.md"] == changed["routing.md"] || !strings.Contains(changed["routing.md"], "1. The classification is BOUNDED") {
-		t.Fatal("lost ordered decisions")
 	}
 }
 

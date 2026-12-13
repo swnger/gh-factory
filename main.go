@@ -201,7 +201,7 @@ func command() *cobra.Command {
 		fmt.Fprintf(cmd.OutOrStdout(), "Foreman skill is current in %s for %s\n", out, f.Repo)
 		return nil
 	}}
-	foreman.Flags().StringVar(&out, "output-dir", filepath.Join(".github", "skills", "foreman"), "Directory for the three skill files")
+	foreman.Flags().StringVar(&out, "output-dir", filepath.Join(".github", "skills", "foreman"), "Directory for the skill and its copies of the factory definition")
 	foreman.Flags().BoolVar(&check, "check", false, "Report missing or stale files without writing")
 	var checkPrompts bool
 	prompts := &cobra.Command{Use: "prompts [dir]", Short: "Write or check each automation's final prompt in prompts/ offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
