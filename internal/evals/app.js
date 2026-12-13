@@ -53,12 +53,11 @@ function select(key, title, options, value) {
   return `<select id="${key}" aria-label="${title}">${options.map(([id, t]) => `<option value="${esc(id)}" ${String(id) === String(value) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
 }
 const plural = (n, t) => `${n} ${t}${n === 1 ? "" : "s"}`;
-const tag = (label, icon = "") => `<span class="tag">${icon ? ic(icon) : ""}${label}</span>`;
-const types = { direct: "Direct", indirect: "Trace only", gap: "Uncovered" };
+const types = { direct: "Graded alone", indirect: "Full trace only", gap: "Not graded" };
 function meter(ids) {
   const bars = ids.map(coverage),
     count = bars.filter((t) => t === "direct").length;
-  return `<small>${count}/${ids.length} direct</small><span class="meter" aria-hidden="true">${bars.map((t) => `<i class="${t}"></i>`).join("")}</span>`;
+  return `<small>${count}/${ids.length} graded alone</small>`;
 }
 function layout(w) {
   const phone = w < 658,
@@ -168,22 +167,23 @@ function layout(w) {
     .join("");
   return `<div class="map ${s.coverage ? "cov" : ""}" role="group" aria-label="Reference blueprint, starting at Triage. Choose a stage or transition to inspect its attempts." style="height:${phone ? 268 : 176}px"><svg class="circuit" aria-hidden="true"><defs>${markers}<pattern id="mesh" patternUnits="userSpaceOnUse" width="15" height="15"><circle cx="7" cy="7" r=".95" fill="var(--net)"/></pattern></defs><rect width="100%" height="100%" fill="url(#mesh)"/>${paths}</svg>${nodes}${controls}</div>`;
 }
+function sessionPick(a, label, whole = false) {
+  const reason = whole ? "Full trace selected" : !a.Report ? "No report to grade" : "";
+  return `<label class="pick"><input type="checkbox" aria-label="Select ${label}" data-pick="${a.id}" ${selected(a.id) ? "checked" : ""} ${reason ? `disabled title="${reason}"` : ""}></label>`;
+}
 function attempt(id) {
   const a = cases[id],
     r = runs[a.n],
-    picked = s.picks.includes(id),
     whole = s.picks.includes(a.n + ".all");
-  const how = a.start + " UTC";
-  const t = coverage(id),
-    tail = s.coverage
-      ? `<span class="covTag"><i class="meterKey ${t}"></i>${types[t]}</span>`
-      : `<span class="right sm time">${elapsed(a.to - a.from)}</span>`;
-  return `<div class="att"><label class="pick"><input type="checkbox" aria-label="Select ${caseName(id)}" data-pick="${id}" ${picked ? "checked" : ""} ${whole ? 'disabled title="Full trace selected"' : ""}></label>${btn("attempt:" + id, `<span><span class="sm">#${r.n}</span><span class="bold">${a.name}</span></span><span class="when sm">${how}</span><code class="muted">${a.sha}</code>${signal(a.tone, a.label)}${tail}${ic("right", "muted")}`, "attRow" + (s.coverage ? " withCov" : ""), `aria-label="Open ${caseName(id)} in timeline: ${a.label}, ${types[t]}"`)}</div>`;
+  const t = coverage(id);
+  const status = a.label === "Report available" ? "" : signal(a.tone, a.label);
+  const secondary = s.coverage ? types[t] : elapsed(a.to - a.from);
+  const title = `#${r.n} ${esc(r.Source.Title)}`;
+  return `<div class="att">${sessionPick(a, caseName(id), whole)}${btn("attempt:" + id, `<span class="subject"><strong title="${title}">${title}</strong><span class="sm">${a.name} · ${a.start.slice(0, 5)} UTC${a.State === "completed" ? "" : " · " + esc(a.State)}</span></span><span class="status">${status}<span class="under">${secondary}</span></span>${ic("right", "muted")}`, "attRow", `aria-label="Open ${caseName(id)} in timeline: ${title}, ${a.label}, ${types[t]}"`)}</div>`;
 }
 function nav() {
   const current =
     {
-      revisions: "blueprint",
       runs: "blueprint",
       trace: "blueprint",
       save: "sets",
@@ -213,9 +213,7 @@ function entry(act, icon, title, detail, tail = "") {
 }
 function span(r, a, i, ticks, whole) {
   const picked = whole || s.picks.includes(a.id);
-  const pick = whole
-    ? ""
-    : `<label class="pick"><input type="checkbox" data-pick="${a.id}" aria-label="Select ${a.name}" ${picked ? "checked" : ""}></label>`;
-  const label = `<span><span class="stage">${a.name}</span><span class="under"><i class="dot ${a.tone}"></i>${a.label}</span></span>`;
+  const pick = whole ? "" : sessionPick(a, a.name);
+  const label = `<span><span class="stage">${a.name}</span>${a.label === "Report available" ? "" : `<span class="under"><i class="dot ${a.tone}"></i>${a.label}</span>`}</span>`;
   return `<div class="spanRow ${a.id === s.id ? "active" : ""}"><div class="row gap4">${pick}${btn("inspect:" + a.id, label, "inspect", `aria-pressed="${s.id === a.id}" aria-label="Inspect ${a.name}, ${a.label}, ${elapsed(a.to - a.from)}" title="${a.start} to ${a.end} UTC"`)}</div><span class="lane" aria-hidden="true">${ticks.map((t) => `<i style="left:${(100 * t) / r.duration}%"></i>`).join("")}<span class="span ${picked ? "picked" : ""}" style="left:${a.left}%;width:${a.width}%">${a.posted ? `<b style="left:${(100 * (secs(a.posted) - a.from)) / (a.to - a.from)}%"></b>` : ""}</span></span><span class="duration">${elapsed(a.to - a.from)}</span></div>`;
 }

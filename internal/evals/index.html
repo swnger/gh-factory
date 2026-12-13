@@ -75,7 +75,7 @@ body{margin:0;color:var(--ink);background:var(--paper);font:13px/1.5 var(--font-
 #app .hint{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px var(--pad);font-size:12px;border-bottom:1px solid var(--guide);color:var(--sub)}
 #app .hint>svg{flex:none}#app .hint .link{margin-left:auto}#app .hint p{flex:1 1 220px}
 #app .att{display:flex;align-items:center;padding:0 var(--pad);gap:2px}#app .att+.att{border-top:1px solid var(--guide)}
-#app .att .pick{display:flex;width:32px;align-items:center;min-height:46px;flex:none}
+#app .att .pick,#app .workhead .pick{display:flex;width:32px;align-items:center;min-height:46px;flex:none}
 #app .attRow{flex:1;display:grid;grid-template-columns:minmax(150px,1.25fr) 1fr .8fr 1.15fr 48px 16px;align-items:center;gap:12px;min-height:49px}
 #app .attRow>span:first-child{display:flex;align-items:baseline;gap:8px}#app .attRow .sm{color:var(--sub)}
 #app .contract{display:grid;grid-template-columns:1fr 1.2fr;gap:24px;padding:15px var(--pad);font-size:12px}
@@ -110,7 +110,9 @@ body{margin:0;color:var(--ink);background:var(--paper);font:13px/1.5 var(--font-
 @media(max-width:900px){#app .maphead .scope{width:100%}#app .maphead .stack{display:flex;align-items:center;justify-content:space-between;flex:1 0 100%;flex-wrap:wrap}#app .maphead .scope select{flex:1}#app .maphead h1{font-size:17px}#app .maphead{gap:6px}}
 @media(max-width:659px){#app .maphead .scope{display:grid;grid-template-columns:1fr auto}#app .scope .switch{grid-column:1/-1;grid-row:2;justify-self:start}#app .maphead select{width:100%}#app .maphead .tiny>span,#app .maphead .tiny>a{display:none}#app .maphead .stack{flex-wrap:nowrap}#app .maphead .revs{white-space:nowrap}#app .maphead h1{font-size:15px}#app .attRow.withCov{grid-template-columns:1fr 128px 14px;gap:1px 6px}#app .withCov .when{display:none}#app .withCov .covTag{grid-column:1;grid-row:2}#app .covLine{gap:4px 10px}#app .covLine label{margin-left:auto}#app .covLine .meterKey{width:9px}#app .keyrow.covLine span{gap:3px}}
 #app .rule-picker .btn,#app .between button.link{flex:none}
-#app .rule-picker select{flex:1}
+#app .rule-picker{align-items:end}#app .rule-picker .field{flex:1;min-width:0}
+#app .rule-picker .link{min-height:36px;flex:none}
+#app .changed{border-left:3px solid var(--blue);padding-left:14px}
 #app .scoreline{color:var(--sub);font-size:12px}
 #app .scoreline h2{color:var(--ink)}
 #app .rate{margin:9px 0;height:6px;background:var(--line);border-radius:2px;overflow:hidden}
@@ -129,8 +131,52 @@ body{max-width:1280px;margin:3vw auto;padding:0 2vw}
 #app .comparison{width:100%;border-collapse:collapse;text-align:left}#app td,#app th{padding:9px;border-bottom:1px solid var(--line)}
 #app .scope #overlay{max-width: min(31vw,360px)}
 #app .rules{display:grid;gap:10px;align-content:start}
-#app .rules p{padding:12px;background:var(--wash);border-left:2px solid var(--blue);margin:0}
+#app .rules p{padding:12px;background:var(--wash);margin:0}
 @media(max-width:680px){#app .columns{grid-template-columns:1fr}body{margin:0;padding:0}#app .scope #overlay{max-width:100%}#app .comparison{font-size:11px}#app td,#app th{padding:5px}}
+#app{overflow:clip}
+#app .options{gap:6px 20px;color:var(--sub);font-size:12px}
+#app .options details[open],#app .keyrow details[open]{flex-basis:100%;min-width:0}
+#app .scope{padding-block:6px;gap:16px}
+#app .keyrow details:last-child{margin-left:auto}
+#app .workhead{column-gap:2px;padding-block:0}
+#app .workhead .tabs{margin-left:20px;width:auto;gap:14px}
+#app .ruled summary span{float:right;font-size:12px}
+#app .section:has(#checks0){max-width:820px;margin:auto}
+#app .section:has(#checks0) .columns{grid-template-columns:1fr}
+#app .stack p:empty{display:none}
+#app .comparison tbody tr{cursor:pointer}
+#app .comparison tbody tr:hover{background:var(--wash)}
+#app .capture{padding-block:26px;gap:14px;grid-template-columns:minmax(0,780px);justify-content:center;background:var(--paper)}
+#app .capture .field{flex:1}
+#app #command{padding:10px;background:var(--wash);border-radius:6px;flex:1 1 360px}
+#app .att,#app .spanRow{scroll-margin-bottom:120px}
+#app .tray{position:sticky;bottom:0;background:var(--paper);z-index:3;order:3}
+#app .tray .cases{flex:1;overflow:auto;max-height:86px}
+#app .attRow{grid-template-columns:minmax(0,1fr) auto 14px;min-height:62px}
+#app .attRow>svg{width:14px;grid-row:1;grid-column:3}
+#app .attRow .status{text-align:right}
+#app .attRow .subject:first-child{display:grid;gap:2px;grid-template-columns:1fr}
+#app .subject strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#app .att:has(:checked){background:color-mix(in srgb,var(--blue) 6%,var(--paper))}
+#app .spanRow:has(.dot.good) .span:not(.picked){background:var(--good)}
+#app .spanRow:has(.dot.wait) .span:not(.picked){background:var(--wait)}
+#app .entry[aria-current]{box-shadow:inset 3px 0 var(--blue);background:var(--wash)}
+@media(min-width:901px){#app .split{grid-template-columns:54% 46%}}
+@media(max-width:760px){
+#app .attRow{gap:8px;padding:10px 0}
+#app .attRow .status .signal{font-size:11px}
+#app .att .pick,#app .workhead .pick{width:24px;min-height:42px}#app .workhead .tabs{margin-left:auto;gap:10px}
+#app .workhead .tabs button{height:42px}
+#app .tray .cases{max-height:100px}#app .tray details[open]{width:100%}
+#app .attRow .subject .sm{font-size:11px}#app .attRow .subject strong{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+#app .keyrow details summary{font-weight:400;font-size:11px}
+}
+@media(max-width:555px){
+#app .bar{padding-inline:12px}#app nav{justify-content:space-evenly}
+#app .waterfall{--dur:52px}#app .duration{white-space:nowrap}
+#app .workhead:has([data-do=gaps]) .tabs{order:3;flex-basis:100%;justify-content:space-between}
+#app .workhead:has([data-do=gaps]){row-gap:0}
+}
 </style>
 <main id="app">Opening local history…</main>
 <script src="app.js"></script>

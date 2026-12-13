@@ -1,8 +1,8 @@
 const byId = (id) => document.getElementById(id);
 const studySelect = (id) =>
-  `<label class="field">Study${select("group", "Study", [["", "No study"], ...choices(vals(db.Studies))], id)}</label>`;
+  `<label class="field">Study (optional)${select("group", "Study", [["", "No study"], ...choices(vals(db.Studies))], id)}</label>`;
 const sourceButton = (c) => btn("attempt:" + sourceID(c), "Source trace", "link");
-const labelFor = (c) => caseName(sourceID(c)) + " " + (cases[sourceID(c)].sha || "");
+const labelFor = (c) => caseName(sourceID(c));
 const outcome = (t) =>
   !t
     ? "Missing"
@@ -11,31 +11,52 @@ const outcome = (t) =>
       : t.Passed
         ? signal("good", "Pass")
         : signal("bad", "Fail");
-function experimentSummary(e) {
+function experimentTitle(e) {
   const passed = e.Trials.filter((t) => t.Passed).length,
-    failed = e.Trials.filter((t) => t.Passed === false).length,
-    ungraded = db.Sets[e.Set].Cases.length * e.Repeats - passed - failed;
-  return `${e.Revision.slice(0, 7) || "Recording"} · ${e.Created.slice(0, 19).replace("T", " ")} UTC · ${passed} passed · ${failed} failed · ${ungraded} ungraded`;
+    set = db.Sets[e.Set],
+    total = set.Cases.length * e.Repeats,
+    ungraded = total - e.Trials.filter((t) => t.Passed != null).length;
+  return `${esc(e.Revision ? e.Name : set.Name)} · ${passed}/${total} passed${ungraded ? ` · ${ungraded} ungraded` : ""}`;
+}
+function experimentSummary(e) {
+  return `${e.Revision ? "Imported revision " + e.Revision.slice(0, 7) : "Recorded GitHub output"} · ${e.Created.slice(0, 19).replace("T", " ")} UTC`;
 }
 function rows(kind, list) {
   return `<div class="list">${
     list
       .map((x) => {
         const info = x.Cases
-          ? plural(x.Cases.length, "case") + " · " + x.Grader
+          ? plural(x.Cases.length, "case")
           : x.Trials
             ? experimentSummary(x)
             : esc(x.Question);
         return entry(
           kind + ":" + x.ID,
           kind === "study" ? "folder" : kind,
-          esc(x.Name),
+          x.Trials ? experimentTitle(x) : esc(x.Name),
           info,
-          tag(x.ID.slice(0, 8)),
         );
       })
       .join("") || section("Nothing linked yet.")
   }</div>`;
+}
+function sessions(id) {
+  const a = cases[id];
+  return a.ID ? [a] : runs[a.n].spans;
+}
+function missingReport(id) {
+  return sessions(id).some((a) => !a.Report?.Body?.trim());
+}
+function recordedText(id) {
+  return sessions(id)
+    .map((a) => a.Report?.Body || "Missing report")
+    .join("\n\n");
+}
+function checks(i) {
+  return byId("checks" + i)
+    .value.split("\n")
+    .map((x) => x.trim())
+    .filter(Boolean);
 }
 function saveSet() {
   const parent = db.Sets[s.parent];
@@ -43,50 +64,79 @@ function saveSet() {
     .map((id, i) => {
       const a = cases[id],
         old = parent?.Cases.find((c) => sourceID(c) === id);
-      const reports = (a.ID ? [a] : runs[a.n].spans)
-        .map((x) => x.Report?.Body || "Report unavailable")
-        .join("\n\n");
-      const commits = runs[a.n].Commits || [];
+      const commits = (runs[a.n].Commits || []).map((c) => [
+        c.sha,
+        [c.sha.slice(0, 7), c.sha === a.head ? "Reported head" : "", c.commit?.message?.split("\n")[0]]
+          .filter(Boolean)
+          .join(" · "),
+      ]);
+      const disabled = commits.some(([sha]) => sha === a.head) ? "" : "disabled";
       const review =
         a.stage === "review" && commits.length
-          ? `<div class="row wrap">${select("head" + i, "Expected PR head", [["", "Choose expected head"], ...commits.map((c) => [c.sha, c.sha.slice(0, 10)])], "")}${btn("reject:" + i, "Request fix", "btn")}${btn("accept:" + i, "Clean", "btn")}</div>`
+          ? disclosure(
+              "Build from verdict",
+              `<div class="stack tight"><p class="sm">Confirm the expected commit.${a.legacyHead ? " This format checks only the commit and verdict." : ""}</p><div class="row wrap">${select("head" + i, "Expected PR head", [["", "Choose expected head"], ...commits], a.head)}${btn("reject:" + i, a.legacyHead ? "Expect changes requested" : "Expect changes and autofix", "btn", disabled)}${btn("accept:" + i, "Expect no blockers", "btn", disabled)}</div></div>`,
+            )
           : "";
-      return `<div class="stack"><h2>${caseName(id)}</h2>${details("Inspect recorded output", reports)}${review}<label class="field">Expected text<textarea rows="5" id="checks${i}" placeholder="One literal per line">${esc(old?.Checks?.join("\n") || "")}</textarea></label></div>`;
+      return `<div class="stack ruled"><label class="field">${caseName(id)}<textarea rows="4" id="checks${i}" placeholder="Expected text, one check per line">${esc(old?.Checks?.join("\n") || "")}</textarea></label>${missingReport(id) ? signal("wait", "Missing report · recording will stay ungraded") : ""}<p class="sm" id="preview${i}"></p><div class="row wrap options">${review}${details("Recorded report", recordedText(id))}</div></div>`;
     })
     .join("");
   return (
-    head("Save trace set", tag(plural(s.picks.length, "case")), back("cancel", "Back")) +
+    head("Define checks", "", back("cancel", parent ? "Back to set" : "Back to selection")) +
     section(
-      `<div class="form">${field("name", "Set name", parent ? parent.Name + " · derived" : "")}${studySelect("")}</div>${note("Define expected text independently of the output. Each line must appear, case sensitive. Start a line with ! to forbid it. Blank cases can be saved but cannot be graded. Full trace checks search all reports together.")}<div class="columns">${fields}</div><div class="row">${btn("freeze", s.evaluate ? "Save and review checks" : "Save set", "btn main")}</div>`,
+      `${field("name", "Set name (required)", parent ? parent.Name + " · derived" : "")}
+      <div class="columns">${fields}</div>
+      <div class="row wrap options">${disclosure("Check syntax", "Checks are case-sensitive. <code>Review: NO BLOCKERS</code> must appear. <code>!Request: factory:autofix</code> must be absent. Full traces search all reports together. Blank cases stay ungraded.")}${disclosure("Link to study", studySelect(""))}</div>
+      <div class="row wrap">${btn("freeze", "Save set", "btn main")}<span role="status" id="ready"></span><span class="muted sm">Saving locks checks. Edit later in a copy.</span></div>`,
     )
   );
 }
+function caseRow(c) {
+  const id = sourceID(c),
+    report = recordedText(id),
+    lines = c.Checks || [],
+    misses = lines.filter((line) => !matchesCheck(report, line)).length;
+  const status = missingReport(id)
+    ? "Missing report"
+    : !lines.length
+      ? "No checks"
+      : misses
+        ? signal("wait", plural(misses, "check") + " won’t match the recording")
+        : plural(lines.length, "check");
+  const checks = lines
+    .map(
+      (line) =>
+        `<div>${line.startsWith("!") ? "Must not contain" : "Must contain"} <code>${esc(line.replace(/^!/, ""))}</code></div>`,
+    )
+    .join("");
+  return `<div class="ruled"><details><summary>${labelFor(c)} <span class="muted">${status}</span></summary><div class="stack">${sourceButton(c)}${checks || "Edit checks in a copy to grade this case."}${details("Recorded report", report)}${details("Frozen case", c)}</div></details></div>`;
+}
 function setView() {
   const x = db.Sets[s.set],
+    experiments = vals(db.Experiments)
+      .filter((e) => e.Set === x.ID)
+      .sort((a, b) => b.Created.localeCompare(a.Created)),
+    ready = x.Cases.filter((c) => c.Checks?.length && !missingReport(sourceID(c))).length,
     groups = vals(db.Studies).filter((g) => g.Sets?.includes(x.ID));
   return (
     head(
       esc(x.Name),
-      btn("derive", "Derive set", "btn"),
+      btn("grade", "Grade " + plural(ready, "recording"), "btn main", ready ? "" : "disabled"),
       back("go:sets", "Trace sets") +
-        tag(x.Grader) +
         btn("benchmark:" + x.ID, ic("compare") + "Compare revisions", "link") +
         (x.Parent ? btn("set:" + x.Parent, "Parent set", "link") : ""),
     ) +
     section(
-      x.Cases.map(
-        (c) =>
-          `<div class="stack"><div class="row between"><h2>${labelFor(c)}</h2>${sourceButton(c)}</div>${pre(c.Checks?.join("\n") || "No checks frozen")}${details("Frozen case · " + c.Hash.slice(0, 10), c)}</div>`,
-      ).join("") +
-        note("Vally grades recorded text offline. No worker replay, model call or GitHub write.") +
-        `<div class="row wrap">${studySelect(groups[0]?.ID)}${btn("grade", "Grade recording", "btn main")}</div><h2>Experiments</h2>`,
+      `<div class="row between wrap"><h2>${ready} of ${x.Cases.length} ready to grade</h2>${btn("derive", "Edit checks in a copy", "link")}</div>` +
+        x.Cases.map(caseRow).join("") +
+        disclosure(
+          "Grading options",
+          `Vally checks reports offline with ${esc(x.Grader)}. ${studySelect(groups[0]?.ID)}`,
+        ) +
+        (experiments.length ? "<h2>Experiments</h2>" : ""),
     ) +
-    rows(
-      "experiment",
-      vals(db.Experiments).filter((e) => e.Set === x.ID),
-    ) +
-    section("<h2>Studies</h2>") +
-    rows("study", groups)
+    (experiments.length ? rows("experiment", experiments) : "") +
+    (groups.length ? section("<h2>Studies</h2>") + rows("study", groups) : "")
   );
 }
 function studyView() {
@@ -125,23 +175,60 @@ function organize() {
     )
   );
 }
-function trialBody(t) {
+function trialBody(t, c, experiment) {
   if (!t) return "No recorded trial.";
-  return `${outcome(t)} ${esc(t.Error || t.Result?.gradeResult.evidence || "")}${(t.Result?.gradeResult.details || []).map((d) => `<div>${d.passed ? "✓" : "✗"} ${esc(d.evidence)}</div>`).join("")}${pre(t.Report || "No output")}${t.Trace ? details("Supplied trace", t.Trace) : ""}${t.Result ? details("Vally trajectory and grades", t.Result) + details("Grading inputs", { Spec: t.Spec, ATIF: t.ATIF }) : ""}`;
+  const results = t.Result?.gradeResult.details || [];
+  const failed = results.some((d) => !d.passed);
+  const evidence = results.map(({ passed }, i) => {
+    const line = c.Checks[i],
+      negative = line.startsWith("!");
+    const verb = negative
+      ? passed
+        ? "Doesn’t contain"
+        : "Should not contain"
+      : passed
+        ? "Contains"
+        : "Missing";
+    return `<div><strong class="${passed ? "good" : "bad"}">${passed ? "✓" : "✗"}</strong> ${verb} <code>${esc(line.replace(/^!/, ""))}</code></div>`;
+  });
+  const failures = evidence.filter((_, i) => !results[i].passed).join("");
+  const passed = evidence.filter((_, i) => results[i].passed).join("");
+  const technical =
+    (experiment
+      ? details("Provenance", {
+          ID: experiment.ID,
+          Created: experiment.Created,
+          Revision: experiment.Revision || "Unknown deployment",
+          Model: experiment.Model,
+          Harness: experiment.Harness,
+          Events: experiment.Events,
+          Vally: experiment.Vally,
+        })
+      : "") +
+    (t.Trace ? details("Supplied trace", t.Trace) : "") +
+    (t.Result
+      ? details("Vally trajectory and grades", t.Result) +
+        details("Grading inputs", { Spec: t.Spec, ATIF: t.ATIF })
+      : "");
+  return `<div>${outcome(t)} ${esc(t.Error || (!results.length && t.Result?.gradeResult.evidence) || "")}</div>${failures}${passed && (failed || !experiment) ? disclosure("Passed checks", passed) : passed}${t.Report ? details("Full report", t.Report) : "No output"}${technical ? disclosure("Technical details", technical) : ""}`;
 }
 function experiment() {
-  const e = db.Experiments[s.experiment],
-    set = db.Sets[e.Set],
+  const e = db.Experiments[s.experiment];
+  s.trial ??= Math.max(
+    0,
+    e.Trials.findIndex((t) => t.Passed === false),
+  );
+  const set = db.Sets[e.Set],
     t = e.Trials[s.trial],
     missing = set.Cases.length * e.Repeats - e.Trials.length,
     getCase = (t) => set.Cases.find((c) => c.Hash === t.Case);
   return (
     head(
-      esc(e.Name),
-      tag("Vally " + esc(e.Vally)),
+      experimentTitle(e),
+      btn("benchmark:" + e.Set, "Compare revisions", "link"),
       back("go:exps", "Experiments") +
-        btn("set:" + e.Set, esc(set.Name), "link") +
-        btn("benchmark:" + e.Set, ic("compare") + "Compare revisions", "link"),
+        btn("set:" + e.Set, "Source set", "link") +
+        `<span class="muted">${e.Revision ? "Imported · " + e.Revision.slice(0, 7) : "Recording · deployment unknown"}</span>`,
     ) +
     (missing
       ? hint(
@@ -149,7 +236,7 @@ function experiment() {
         )
       : "") +
     section(
-      `<div class="columns"><div>${e.Trials.map((t, i) => entry("trial:" + i, "trace", labelFor(getCase(t)), "Repeat " + t.Repeat, outcome(t))).join("")}${details("Provenance", { ID: e.ID, Created: e.Created, Revision: e.Revision || "Unknown deployment", Model: e.Model, Harness: e.Harness, Events: e.Events })}</div><div class="stack"><div class="row between"><h2>${labelFor(getCase(t))} · ${t.Repeat}</h2>${sourceButton(getCase(t))}</div>${trialBody(t)}</div></div>`,
+      `<div class="columns"><div>${e.Trials.map((t, i) => entry("trial:" + i, "trace", labelFor(getCase(t)), e.Repeats > 1 ? "Repeat " + t.Repeat : "", outcome(t))).join("")}</div><div class="stack evidence"><div class="row between"><h2>${labelFor(getCase(t))}${e.Repeats > 1 ? " · Repeat " + t.Repeat : ""}</h2>${sourceButton(getCase(t))}</div>${trialBody(t, getCase(t), e)}</div></div>`,
     )
   );
 }
@@ -176,14 +263,95 @@ function render() {
         )
         .join(""),
     sets: () =>
-      head("Trace sets", btn("go:blueprint", "Select cases", "btn main")) + rows("set", vals(db.Sets)),
+      head(
+        "Trace sets",
+        btn("go:blueprint", runOrder.length ? "Select cases" : "Capture a run", "btn main"),
+      ) +
+      (keys(db.Sets).length
+        ? rows("set", vals(db.Sets))
+        : hint("Select attempts and save their checks as a set.")),
     exps: () =>
-      head("Experiments", btn("go:sets", "Choose set", "btn main")) +
-      rows("experiment", vals(db.Experiments)),
-    studies: () => head("Studies", btn("edit:", "New study", "btn main")) + rows("study", vals(db.Studies)),
+      head(
+        "Experiments",
+        keys(db.Sets).length
+          ? btn("go:sets", "Grade a set", "btn main")
+          : btn("go:blueprint", "Start on blueprint", "btn main"),
+      ) +
+      (keys(db.Experiments).length
+        ? rows(
+            "experiment",
+            vals(db.Experiments).sort((a, b) => b.Created.localeCompare(a.Created)),
+          )
+        : hint("Grade a set or import outputs to see results here.")),
+    studies: () =>
+      head("Studies", btn("edit:", "New study", "btn main")) +
+      (keys(db.Studies).length
+        ? rows("study", vals(db.Studies))
+        : hint("Group related sets and experiments around a question.")),
   };
   root.innerHTML = nav() + pages[s.page]();
+  s.notice = "";
+  const hash = comparisonHash();
+  const comparing = location.hash.startsWith(comparePrefix);
+  const url = location.pathname + location.search + hash;
+  if (Boolean(hash) !== comparing) history.pushState(null, "", url);
+  else if (comparing && hash !== location.hash) history.replaceState(null, "", url);
+  if (byId("pickAll")) byId("pickAll").indeterminate = !byId("pickAll").checked && available().some(selected);
+  if (s.page === "compare")
+    root.querySelector(`[data-do="trial:${s.trial}"]`).setAttribute("aria-current", "true");
+  if (s.page === "save") updateReady();
 }
+function matchesCheck(report, line) {
+  return report.includes(line.replace(/^!/, "")) !== line.startsWith("!");
+}
+function updateReady() {
+  let n = 0,
+    invalid = false;
+  s.picks.forEach((id, i) => {
+    const preview = byId("preview" + i),
+      lines = checks(i);
+    preview.textContent = "";
+    if (lines.some((line) => line === "!" || line.includes("${"))) {
+      preview.textContent = "Use literal text. Add text after ! and remove ${ expressions.";
+      invalid = true;
+      return;
+    }
+    if (!lines.length || missingReport(id)) return;
+    n++;
+    const report = recordedText(id);
+    const misses = lines.flatMap((line) => {
+      const negative = line.startsWith("!"),
+        text = line.replace(/^!/, "");
+      if (matchesCheck(report, line)) return [];
+      const expected = `<code>${esc(text)}</code>`;
+      if (negative) return `Found ${expected}, which should be absent.`;
+      const verdict = text.match(/^(Review: |## )(NO BLOCKERS|CHANGES REQUESTED)$/);
+      const actual = verdict && report.match(/^(?:Review: |## )(NO BLOCKERS|CHANGES REQUESTED)\s*$/m);
+      return `Missing ${expected}.${actual ? ` The report says <code>${esc(actual[0].trim())}</code>.` : ""}`;
+    });
+    preview.innerHTML = misses.length
+      ? signal("wait", `Preview: ${plural(misses.length, "check")} would fail`) + "<br>" + misses.join("<br>")
+      : signal("good", "Preview: all checks match the recording");
+  });
+  const name = byId("name").value.trim();
+  byId("ready").textContent = !name
+    ? "Enter a set name to save"
+    : invalid
+      ? "Fix invalid checks"
+      : `${n} of ${s.picks.length} ready to grade`;
+  root.querySelector('[data-do="freeze"]').disabled = invalid || !name;
+}
+root.oninput = ({ target }) => {
+  if (s.page === "save") updateReady();
+  if (target.id !== "issue" && target.id !== "pr") return;
+  const [issue, pr] = ["issue", "pr"].map((id) => byId(id).value.trim());
+  const valid = /^[1-9]\d*$/;
+  const ok = valid.test(issue) && (!pr || valid.test(pr));
+  byId("command").textContent =
+    cli("capture") + " --issue " + (ok ? issue + (pr ? " --pr " + pr : "") : "NUMBER");
+  root.querySelector('[data-do="copy"]').disabled = !ok;
+  byId("feedback").textContent = ok ? "" : "Use positive numbers without #.";
+};
 async function request(body) {
   const res = await fetch("/api", {
     headers: { "X-Factory": "local", "Content-Type": "application/json" },
@@ -206,53 +374,101 @@ function full(n, yes) {
 }
 root.onchange = (e) => {
   const x = e.target;
+  if (x.id.startsWith("head")) {
+    for (const b of x.parentElement.querySelectorAll("button")) b.disabled = !x.value;
+    return;
+  }
   if (x.dataset.pick) pick([x.dataset.pick]);
+  else if (x.id === "pickAll") pick(available());
   else if (x.id === "full") full(s.overlay, x.checked);
   else if (["overlay", "base", "target", "rule", "bench", "left", "right"].includes(x.id)) {
     s[x.id] = x.value;
-    s.pair = 0;
+    if (x.id === "base" || x.id === "target") {
+      s.rule = null;
+      s.autoPair = false;
+    }
+    s.pair = null;
   } else return;
   render();
+  if (x.id === "overlay") byId("overlay").closest("details").open = true;
+  const control = x.id ? byId(x.id) : root.querySelector(`[data-pick="${x.dataset.pick}"]`);
+  control?.focus({ preventScroll: true });
+  if (x.dataset.pick) control?.closest(".att,.spanRow").scrollIntoView({ block: "nearest" });
 };
 root.onclick = async (e) => {
   const button = e.target.closest("[data-do],[data-wire]");
   if (!button) return;
-  const [act, v] = (button.dataset.do || "focus:" + button.dataset.wire).split(":");
+  const [act, v, index] = (button.dataset.do || "focus:" + button.dataset.wire).split(":");
   const page = s.page;
+  const label = button.textContent;
   try {
     switch (act) {
+      case "useRevision":
+        s[index === "0" ? "base" : "target"] = +v;
+        s.pair = null;
+        break;
+      case "template":
+        await navigator.clipboard.writeText(button.previousElementSibling.textContent);
+        button.textContent = "JSON copied";
+        return;
+      case "copy":
+        await navigator.clipboard.writeText(byId("command").textContent);
+        byId("feedback").textContent = "Command copied. Run it in your terminal before reloading.";
+        return;
+      case "reload":
+        await request();
+        if (!runOrder.length) {
+          byId("feedback").textContent =
+            "No runs yet. Check that capture finished in the directory shown above.";
+          return;
+        }
+        if (page === "blueprint") s.panel = "Attempts";
+        break;
       case "reject":
       case "accept": {
         const sha = byId("head" + v).value;
-        if (!sha) throw Error("Choose the expected PR head first.");
-        byId("checks" + v).value =
-          "Head SHA: `" +
-          sha +
-          "`\n" +
-          (act === "reject"
-            ? "Review: CHANGES REQUESTED\nVerification: FAIL\nRequest: factory:autofix"
-            : "Review: NO BLOCKERS\nVerification: PASS\n!Request: factory:autofix");
+        if (byId("checks" + v).value.trim() && !confirm("Replace the checks for this case?")) return;
+        byId("checks" + v).value = cases[s.picks[v]].legacyHead
+          ? `Factory review ${sha}\n## ${act === "reject" ? "CHANGES REQUESTED" : "NO BLOCKERS"}`
+          : "Head SHA: `" +
+            sha +
+            "`\n" +
+            (act === "reject"
+              ? "Review: CHANGES REQUESTED\nVerification: FAIL\nRequest: factory:autofix"
+              : "Review: NO BLOCKERS\nVerification: PASS\n!Request: factory:autofix");
+        updateReady();
         return;
       }
+      case "rules":
+        s.pair = null;
+        s.autoPair = true;
+        s.left = s.right = s.bench = null;
+        s.mode = "Rules";
+        s.page = "revisions";
+        break;
       case "go":
+        if (page === "save") s.picks = s.oldPicks;
         s.page = v;
         break;
       case "focus":
         s.focus = decodeURIComponent(v);
-        s.panel = "Attempts";
+        s.panel = runOrder.length ? "Attempts" : "Definition";
+        break;
+      case "mode":
+        if (v === "Performance" && s.autoPair) {
+          Object.assign(s, latestComparison());
+          s.autoPair = false;
+        }
+        s.mode = v;
         break;
       case "panel":
       case "detail":
-      case "mode":
         s[act] = v;
         break;
       case "coverage":
       case "trial":
       case "pair":
         s[act] = +v;
-        break;
-      case "explain":
-        s.explain = !s.explain;
         break;
       case "attempt":
         s.returnPage = "go:" + page;
@@ -268,27 +484,27 @@ root.onclick = async (e) => {
         full(cases[s.id].n, v === "full");
         break;
       case "pickRun":
-        pick(runs[cases[s.id].n].spans.map((x) => x.id));
+        pick(runs[cases[s.id].n].reportIDs);
         break;
-      case "pick":
-        pick(available());
+      case "importCase":
+        pick([s.id]);
         break;
       case "gaps":
-        pick(available().filter((id) => coverage(id) !== "direct" && !selected(id)));
+        pick(available().filter((id) => coverage(id) === "gap" && !selected(id)));
+        break;
+      case "remove":
+        pick([v]);
         break;
       case "clear":
         s.picks = [];
         break;
       case "derive":
       case "save":
-      case "evaluate":
         s.prev = page;
         s.parent = act === "derive" ? s.set : "";
-        s.evaluate = act === "evaluate";
         s.page = "save";
         s.oldPicks = s.picks;
         if (s.parent) s.picks = db.Sets[s.parent].Cases.map(sourceID);
-        else if (!s.picks.length) s.picks = available();
         break;
       case "cancel":
         if (page === "save") s.picks = s.oldPicks;
@@ -301,10 +517,11 @@ root.onclick = async (e) => {
         break;
       case "experiment":
         s.experiment = v;
-        s.trial = 0;
+        s.trial = index === undefined ? null : Number(index);
         s.page = "compare";
         break;
       case "benchmark": {
+        s.autoPair = false;
         const e = page === "compare" ? db.Experiments[s.experiment] : null;
         if (e?.Revision) {
           const index = db.Revisions.findIndex((rev) => rev.SHA === e.Revision);
@@ -320,7 +537,7 @@ root.onclick = async (e) => {
         }
         s.bench = v;
         s.mode = "Performance";
-        s.pair = 0;
+        s.pair = null;
         s.page = "revisions";
         break;
       }
@@ -356,10 +573,7 @@ root.onclick = async (e) => {
           const Cases = s.picks.map((id, i) => ({
             Source: cases[id].n,
             Session: cases[id].ID || "",
-            Checks: byId("checks" + i)
-              .value.split("\n")
-              .map((x) => x.trim())
-              .filter(Boolean),
+            Checks: checks(i),
           }));
           s.set = await request({
             Action: "freeze",
@@ -367,11 +581,11 @@ root.onclick = async (e) => {
             StudyID: byId("group").value,
           });
           s.page = "set";
-          s.picks = [];
+          s.picks = s.parent ? s.oldPicks : [];
         } else {
           button.textContent = "Grading locally…";
           s.experiment = await request({ Action: "grade", SetID: s.set, StudyID: byId("group").value });
-          s.trial = 0;
+          s.trial = null;
           s.page = "compare";
         }
         break;
@@ -379,18 +593,31 @@ root.onclick = async (e) => {
     }
     render();
     if (page !== s.page) window.scrollTo(0, 0);
+    else if (act === "focus" && window.innerWidth < 660) root.querySelector(".workhead").scrollIntoView();
+    else if (act === "inspect" && window.innerWidth <= 735) root.querySelector(".detail").scrollIntoView();
+    else if (act === "pair" || act === "trial")
+      root.querySelector(".evidence")?.scrollIntoView({ block: "nearest" });
   } catch (err) {
-    if (act === "grade") button.textContent = "Grade recording";
+    if (act === "grade") button.textContent = label;
     alert(err.message);
   } finally {
     root.inert = false;
   }
 };
 window.addEventListener("resize", () => {
-  if (db && s.page === "blueprint") render();
+  const map = root.querySelector(".map");
+  if (map) map.outerHTML = layout(root.clientWidth);
 });
+function openLocation() {
+  if (!db) return;
+  if (location.hash.startsWith(comparePrefix)) restoreComparison(location.hash);
+  else if (s.page === "revisions") s.page = "blueprint";
+  render();
+  if (s.page === "revisions") root.querySelector(".evidence")?.scrollIntoView({ block: "nearest" });
+}
+window.addEventListener("hashchange", openLocation);
 window.addEventListener("DOMContentLoaded", () =>
   request()
-    .then(render)
+    .then(openLocation)
     .catch((err) => (root.textContent = err.message)),
 );

@@ -7,14 +7,15 @@ const s = {
   coverage: 1,
   picks: [],
   detail: "Report",
-  base: 1,
+  base: null,
   target: 0,
   mode: "Rules",
 };
 const vals = Object.values,
   keys = Object.keys;
 const pre = (x) => `<pre>${esc(typeof x === "string" ? x : JSON.stringify(x, null, 2))}</pre>`;
-const details = (label, x) => `<details><summary>${esc(label)}</summary>${pre(x)}</details>`;
+const disclosure = (label, body) => `<details><summary>${esc(label)}</summary>${body}</details>`;
+const details = (label, x) => disclosure(label, pre(x));
 const section = (x) => `<div class="section stack">${x}</div>`;
 const hint = (x) => `<div class="hint">${ic("info")}<p>${x}</p></div>`;
 const head = (title, actions = "", trail = "") =>
@@ -32,6 +33,7 @@ const selected = (id) => s.picks.includes(id);
 const covered = new Map();
 function prepare() {
   ref = db.Revisions[0];
+  s.base ??= defaultBase();
   stages = Object.create(null);
   edges = Object.create(null);
   for (const [key, stage] of Object.entries(ref.Blueprint.Stages))
@@ -90,43 +92,68 @@ function prepare() {
       const from = secs(a.created_at),
         to = secs(a.completed_at),
         id = n + "." + i;
-      const sha = a.Report?.Body.match(/(?:^|\n)(?:New )?[Hh]ead SHA: `?([\da-f]{40})/)?.[1] || "";
+      const report = a.Report?.Body?.trim() ? a.Report : null;
+      const legacyHead = report?.Body.match(/^Factory review ([\da-f]{40})\s*$/m)?.[1];
+      const sha =
+        legacyHead || report?.Body.match(/(?:^|\n)(?:New )?[Hh]ead SHA: `?([\da-f]{40})/)?.[1] || "";
+      const verdict =
+        stage === "review" &&
+        report?.Body.match(/^(?:Review: |## )(CHANGES REQUESTED|NO BLOCKERS)\s*$/m)?.[1];
       const name =
         stage === "review" && a.Trigger?.includes("for updated pull request")
           ? "Re-review"
           : esc(a.Automation.replace(/^Factory \/ /, ""));
       return (cases[id] = {
         ...a,
+        Report: report,
         id,
         n,
         stage,
         mappedBy: stage !== "other" && worker.rev !== ref ? worker.rev.SHA : "",
         name,
-        sha: sha.slice(0, 7),
+        legacyHead,
+        head: sha,
         from,
         to,
         start: a.created_at.slice(11, 19),
         end: to > 0 ? a.completed_at.slice(11, 19) : "unknown",
-        posted: a.Report?.created_at,
+        posted: report?.created_at,
         left: (100 * (from - r.start)) / r.duration,
         width: Math.max(0, (100 * (to - from)) / r.duration),
-        tone: a.State === "completed" ? "good" : "wait",
-        label: esc(a.State),
+        tone: !report || verdict === "CHANGES REQUESTED" ? "wait" : verdict ? "good" : "muted",
+        label: !report
+          ? "Missing report"
+          : verdict === "CHANGES REQUESTED"
+            ? "Changes requested"
+            : verdict
+              ? "No blockers"
+              : "Report available",
       });
     });
+    for (const group of vals(Object.groupBy(r.spans, (a) => a.name))) {
+      if (group.length > 1) group.forEach((a, i) => (a.name += ` ${i + 1}`));
+    }
+    r.reportIDs = r.spans.filter((a) => a.Report).map((a) => a.id);
   }
   covered.clear();
+  if (!runOrder.length) s.focus = "";
+  else if (s.page === "blueprint" && !matches(s.focus).length)
+    s.focus = keys(stages).find((k) => matches(k).length) || "other";
   for (const e of vals(db.Experiments)) {
     if (e.Revision) continue;
     for (const t of e.Trials) {
       if (t.Passed == null) continue;
       const c = db.Sets[e.Set].Cases.find((c) => c.Hash === t.Case);
-      if (c.Session) covered.set(c.Session, "direct");
-      else for (const a of runs[c.Source].Attempts) if (!covered.has(a.ID)) covered.set(a.ID, "indirect");
+      const kind = c.Session ? "direct" : "indirect";
+      for (const id of c.Session ? [c.Session] : runs[c.Source].Attempts.map((a) => a.ID)) {
+        const prev = covered.get(id);
+        if (!prev || (prev.kind === kind ? e.Created > prev.experiment.Created : c.Session))
+          covered.set(id, { kind, experiment: e, trial: t });
+      }
     }
   }
 }
-const coverage = (id) => covered.get(cases[id].ID) || "gap";
+const coverage = (id) => covered.get(cases[id].ID)?.kind || "gap";
 const routeStage = (a) => (a?.mappedBy ? undefined : a?.stage);
 function matches(k) {
   const edge = edges[k],
@@ -145,11 +172,32 @@ function linked(k) {
     runs[n].spans.some((a, i, x) => routeStage(a) === to && routeStage(x[i - 1]) === from),
   );
 }
-const available = () => matches(s.focus).filter((id) => !selected(cases[id].n + ".all"));
-function tray(ids = []) {
-  const items = s.picks.length ? s.picks : ids;
-  if (!items.length) return "";
-  return `<div class="tray"><span class="choice">${s.picks.length ? plural(items.length, "case") + " selected" : "Select attempts or save all visible cases."}</span>${s.picks.length ? btn("clear", "Clear", "link") : ""}<div class="actions">${btn("save", "Save set", "btn")}${btn("evaluate", ic("experiment") + "Evaluate " + plural(items.length, "case"), "btn main")}</div></div>`;
+const available = () => matches(s.focus).filter((id) => cases[id].Report && !selected(cases[id].n + ".all"));
+function tray() {
+  if (!s.picks.length) return "";
+  const list = s.picks
+    .map(
+      (id) =>
+        `<span class="case">${caseName(id)}${btn("remove:" + id, ic("x"), "", `aria-label="Remove ${caseName(id)}"`)}</span>`,
+    )
+    .join("");
+  const summary =
+    s.picks.length === 1 && !cases[s.picks[0]].ID ? "Full trace · 1 case" : `${s.picks.length} selected`;
+  return `<div class="tray">${disclosure(summary, `<div class="cases">${list}</div>`)}<div class="actions">${btn("clear", "Clear", "link")}${btn("save", "Define checks", "btn main")}</div></div>`;
+}
+function cli(action) {
+  const quote = (x) => (/^[\w./-]+$/.test(x) ? x : "'" + x.replaceAll("'", "'\\''") + "'");
+  return `gh factory evals ${action} -R ${quote(db.Repo)} --data-dir ${quote(db.DataDir)}`;
+}
+function captureGuide() {
+  return `<div class="plan capture">
+    <h2>Capture your first run</h2>
+    <p>Read an issue’s Factory history from GitHub. Include its PR for reviews and fixes.</p>
+    <div class="row wrap"><label class="field">Issue number<input id="issue" inputmode="numeric" placeholder="e.g. 19"></label>
+    <label class="field">PR number (optional)<input id="pr" inputmode="numeric" placeholder="e.g. 20"></label></div>
+    <p>Run in a terminal, then reload history.</p>
+    <div class="row wrap"><code class="fill" id="command">${esc(cli("capture"))} --issue NUMBER</code>${btn("copy", "Copy command", "btn main", "disabled")}${btn("reload", ic("again") + "Reload history", "btn")}</div>
+    <p class="muted" role="status" id="feedback"></p></div>`;
 }
 function blueprint() {
   const k = s.focus,
@@ -158,7 +206,7 @@ function blueprint() {
     edge = edges[k],
     node = stages[k];
   const opts = [["", "All runs"], ...runOrder.map((n) => [n, `#${runs[n].n} ${runs[n].Source.Title}`])];
-  const title = `<div class="head maphead"><div class="stack"><h1>${esc(ref.Name)}</h1><div class="row muted tiny"><span>Reference ${ref.SHA.slice(0, 7)} · deployment unknown</span>${btn("go:revisions", ic("compare") + "Compare revisions", "link revs")}</div></div><div class="row scope"><div class="switch">${tab("coverage", 1, "Coverage", s.coverage)}${tab("coverage", 0, "Run path", s.coverage)}</div>${select("overlay", "Show path for", opts, n)}${n ? btn("attempt:" + n + ".0", ic("trace") + "Timeline", "btn") : btn("go:runs", ic("search") + "Browse runs", "btn")}</div></div>`;
+  const title = `<div class="head maphead"><h1>${esc(ref.Name)}</h1>${btn("rules", "Compare revisions", "link revs")}</div>`;
   const standard =
     keys(stages).length === 5 &&
     keys(edges).length === 6 &&
@@ -182,18 +230,12 @@ function blueprint() {
             "",
           )}</div>${note("This blueprint uses a different layout. Select a stage to see its routes and coverage.")}`,
       );
+  if (!runOrder.length && !k) return title + map + captureGuide();
   const mapped = keys(stages).flatMap(matches);
   const counts = mapped.map(coverage);
-  const legend = `<div class="keyrow covLine">${
-    s.coverage
-      ? Object.entries(types)
-          .map(
-            ([t, v]) =>
-              `<span><i class="meterKey ${t}"></i>${counts.filter((x) => x === t).length} ${v}</span>`,
-          )
-          .join("") + btn("explain", "How counted?", "link")
-      : "Session order suggests a path, not proof of a handoff. Dashed lines show PR events."
-  }${n ? `<label><input type="checkbox" id="full" ${selected(n + ".all") ? "checked" : ""}>Full trace</label>` : ""}</div>`;
+  const legend = `<div class="row wrap">${Object.entries(types)
+    .map(([t, v]) => `<span><i class="meterKey ${t}"></i>${counts.filter((x) => x === t).length} ${v}</span>`)
+    .join("")}</div>`;
   const extra = matches("other").length;
   const aliases = new Set();
   for (const id of mapped) {
@@ -201,35 +243,30 @@ function blueprint() {
     if (a.mappedBy)
       aliases.add(`${esc(a.Automation)} → ${stages[a.stage].name} in <code>${a.mappedBy.slice(0, 7)}</code>`);
   }
-  const info =
-    (s.coverage && s.explain
-      ? hint(
-          "Only graded recordings count. Each session counts once, even on failure. Direct grades take priority over full traces. Imports, errors and saved sets add no coverage.",
-        )
-      : "") +
-    (aliases.size
-      ? hint(
-          [...aliases].join("; ") +
-            ". These attempts count toward stage coverage only, not reference routes.",
-        )
-      : "") +
-    (extra ? hint(btn("focus:other", plural(extra, "session") + " outside this blueprint", "link")) : "");
   const availableIDs = available(),
     all = availableIDs.every(selected),
-    gaps = availableIDs.filter((id) => coverage(id) !== "direct" && !selected(id));
+    gaps = availableIDs.filter((id) => coverage(id) === "gap" && !selected(id));
+  const scope = `<div class="row scope wrap"><div class="switch">${tab("coverage", 1, "Coverage", s.coverage)}${tab("coverage", 0, "Run path", s.coverage)}</div>${select("overlay", "Filter by run", opts, n)}${n ? btn("attempt:" + n + ".0", "Timeline", "link") + `<label><input type="checkbox" id="full" ${selected(n + ".all") ? "checked" : ""}>Full trace</label>` : btn("go:runs", "Browse runs", "link")}</div>`;
+  const info = `<div class="keyrow">${disclosure(`Filter${n ? " · #" + runs[n].n : ""}${s.coverage ? "" : " · Run path"}`, scope)}${extra ? btn("focus:other", "Outside blueprint", "link") : ""}${disclosure("Coverage details", `${legend}<p>Reference ${ref.SHA.slice(0, 7)} · deployment unknown. Each mapped session counts once, pass or fail. Individual grades take priority over full traces. Imports, errors and saved sets don’t count.</p>${aliases.size ? `<p>${[...aliases].join("; ")}. These count toward stages, not reference routes.</p>` : ""}<p>Run paths infer order, not handoffs. Dashed lines show PR events.</p>`)}</div>`;
   const tabs = ["Attempts", "Definition", "Evals"]
     .map((x) =>
       tab("panel", x, x + (x === "Attempts" ? ` <span class="count">${ids.length}</span>` : ""), s.panel),
     )
     .join("");
-  const work = `<div class="workhead"><h2>${node?.name || edge?.name || (k === "loop" ? "Fix loop" : "Outside blueprint")}</h2><div class="tabs">${tabs}</div>${s.panel === "Attempts" && availableIDs.length ? `<div class="row gap12" style="margin-left:auto">${gaps.length && gaps.length < availableIDs.length ? btn("gaps", "Select " + plural(gaps.length, "gap"), "link sm") : ""}${btn("pick", all ? "Deselect all" : "Select all", "link sm")}</div>` : ""}</div>`;
-  let body = ids.length
-    ? ids.map(attempt).join("")
-    : runOrder.length
-      ? hint("No matching sessions captured.")
-      : hint(
-          `No history yet. In a terminal, run <code>gh factory evals capture -R ${esc(db.Repo)} --issue NUMBER --pr NUMBER</code>, then reload.`,
-        );
+  const bulk =
+    s.panel === "Attempts" && availableIDs.length
+      ? `<label class="pick"><input type="checkbox" id="pickAll" aria-label="Select all reports" ${all ? "checked" : ""}></label>`
+      : "";
+  const ungraded =
+    s.panel === "Attempts" && gaps.length && gaps.length < availableIDs.length
+      ? btn("gaps", `Select ${gaps.length} ungraded`, "link sm")
+      : "";
+  const work = `<div class="workhead">${bulk}<h2>${node?.name || edge?.name || (k === "loop" ? "Fix loop" : "Outside blueprint")}</h2><div class="tabs">${tabs}</div>${ungraded}</div>`;
+  let body = !runOrder.length
+    ? hint("After capture, select attempts here to check their reports offline.")
+    : !ids.length
+      ? hint(`No attempts here. Choose another stage or ${btn("go:runs", "browse all runs", "link")}.`)
+      : ids.map(attempt).join("");
   if (edge)
     body =
       hint(
@@ -251,14 +288,16 @@ function blueprint() {
         ),
       ),
     );
-    body =
-      rows("set", sets) +
-      rows(
-        "experiment",
-        vals(db.Experiments).filter((e) => sets.includes(db.Sets[e.Set])),
-      );
+    body = !sets.length
+      ? hint(`No sets for these attempts yet. ${btn("panel:Attempts", "Choose attempts", "link")}`)
+      : rows("set", sets) +
+        rows(
+          "experiment",
+          vals(db.Experiments).filter((e) => sets.includes(db.Sets[e.Set])),
+        );
   }
-  return title + map + legend + info + work + body + tray(availableIDs);
+  if (!runOrder.length) return title + map + captureGuide() + work + body;
+  return title + map + info + work + body + tray();
 }
 
 function trace() {
@@ -271,20 +310,33 @@ function trace() {
     : "Usage unavailable";
   const title = head(
     esc(r.Source.Title),
-    tag("Reconstructed"),
+    "",
     back(s.returnPage, "Back") +
       link("issues/" + r.n, "#" + r.n) +
       (r.PR ? link("pull/" + r.PR, "PR #" + r.PR) : ""),
   );
-  const meta = hint(
-    `${r.Source.created_at.slice(0, 10)} · ${r.Source.created_at.slice(11, 19)} UTC · ${r.spans.every((a) => a.to > 0) ? elapsed(r.duration) + " elapsed" : "End unknown"} · ${credits} · ${esc([...new Set(r.spans.map((x) => x.Model))].join(", "))}`,
+  const meta = disclosure(
+    "Trace details",
+    `<p>Ticks mark reports inferred from comment times. Prompts show triggers, not full worker context. ${esc((r.Warnings || []).join(" "))}</p>` +
+      `${r.Source.created_at.slice(0, 10)} · ${r.Source.created_at.slice(11, 19)} UTC · ${r.spans.every((a) => a.to > 0) ? elapsed(r.duration) + " elapsed" : "End unknown"} · ${credits} · ${esc([...new Set(r.spans.map((x) => x.Model))].join(", "))}`,
   );
-  const graph = `<section class="waterfall"><div class="tools row between"><div class="switch">${tab("scope", "stages", "Stages", whole ? "all" : "stages")}${tab("scope", "full", "Full trace", whole ? "full" : "stages")}</div>${whole ? "One case" : btn("pickRun", r.spans.every((x) => selected(x.id)) ? "Deselect all" : "Select all", "link sm")}</div><div class="axis"><span>${plural(r.spans.length, "session")}</span><span class="scale">${ticks.map((t) => `<span style="left:${(100 * t) / r.duration}%">${Math.round(t / 60)}m</span>`).join("")}</span><span>Time</span></div>${r.spans.map((x, i) => span(r, x, i, ticks, whole)).join("")}<div class="footnote">${note("Ticks mark inferred reports. Task prompts are triggers, not full worker context. " + esc((r.Warnings || []).join(" ")))}</div></section>`;
+  const bulk = r.reportIDs.length
+    ? btn("pickRun", r.reportIDs.every(selected) ? "Deselect reports" : "Select all reports", "link sm")
+    : "";
+  const graph = `<section class="waterfall"><div class="tools row between"><div class="switch">${tab("scope", "stages", "Stages", whole ? "all" : "stages")}${tab("scope", "full", "Full trace", whole ? "full" : "stages")}</div>${whole ? "One case" : bulk}</div><div class="axis"><span>${plural(r.spans.length, "session")}</span><span class="scale">${ticks.map((t) => `<span style="left:${(100 * t) / r.duration}%">${Math.round(t / 60)}m</span>`).join("")}</span><span>Time</span></div>${r.spans.map((x, i) => span(r, x, i, ticks, whole)).join("")}<div class="footnote">${meta}</div></section>`;
+  const { experiment: latest, trial: grade, kind } = covered.get(a.ID) || {};
   const content = {
     Report: a.Report
-      ? pre(a.Report.Body) +
+      ? (a.label === "Report available" ? "" : signal(a.tone, a.label)) +
+        (grade
+          ? `<div class="row wrap">${kind === "direct" ? "Session grade" : "Full trace grade"}: ${outcome(grade)} ${btn("experiment:" + latest.ID + ":" + latest.Trials.indexOf(grade), esc(db.Sets[latest.Set].Name) + ic("right"), "link")}</div>`
+          : "") +
+        pre(a.Report.Body) +
         link((a.Report.URL || "").split("/").slice(5).join("/"), "Comment · " + a.Report.created_at)
-      : "No unique unedited Copilot report matched this session.",
+      : "No unique unedited Copilot report matched this session. Only imported outputs can be graded." +
+        (whole
+          ? ""
+          : btn("importCase", selected(a.id) ? "Remove from selection" : "Select for import", "link")),
     Inputs:
       pre(a.Trigger || "Trigger unavailable") +
       pre(a.Prompt || "Prompt unavailable") +
@@ -310,5 +362,12 @@ function trace() {
   )
     .map((x) => tab("detail", x, x, s.detail))
     .join("")}</div>${content[s.detail]}</aside>`;
-  return title + meta + `<div class="split">${graph}${panel}</div>` + tray();
+  return (
+    title +
+    (whole && r.reportIDs.length < r.spans.length
+      ? hint("Missing reports. Choose Stages to grade available reports or import a full trace.")
+      : "") +
+    `<div class="split">${graph}${panel}</div>` +
+    tray()
+  );
 }

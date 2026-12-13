@@ -2,8 +2,12 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
-const context = vm.createContext({ document: { getElementById: () => null } });
-for (const file of ["app.js", "compare.js", "views.js"])
+const context = vm.createContext({
+  URLSearchParams,
+  document: { getElementById: () => ({}) },
+  window: { addEventListener() {} },
+});
+for (const file of ["app.js", "compare.js", "views.js", "library.js"])
   vm.runInContext(fs.readFileSync(`${__dirname}/../${file}`, "utf8"), context);
 const set = { ID: "s", Cases: [{ Hash: "a" }, { Hash: "b" }] };
 const base = {
@@ -61,6 +65,7 @@ function history(automations) {
     Revisions: [
       {
         SHA: "current",
+        Files: {},
         Blueprint: { Stages: { review: { to: [{ stage: "remediate" }] }, remediate: {} } },
         Automations: [
           { Name: "Review", Stage: "review" },
@@ -125,6 +130,115 @@ test("the first reference wins when an older revision used the same name for ano
   context.prepare();
   assert.deepEqual([...context.matches("remediate")], ["source.1"]);
   assert.equal(context.linked("fix"), true);
+});
+
+test("a completed review can request changes without having a grade", () => {
+  const db = history(["Review", "Review", "Review"]);
+  const [first, second, missing] = db.Sources.source.Attempts;
+  first.State = second.State = missing.State = "completed";
+  first.Report = { Body: "Factory review\nReview: CHANGES REQUESTED\nVerification: FAIL" };
+  second.Report = { Body: "## NO BLOCKERS\n" };
+  context.prepare();
+  const page = context.blueprint();
+  assert.match(page, /Changes requested.*Not graded/);
+  assert.doesNotMatch(page, /Session completed/);
+  assert.match(page, /No blockers/);
+  assert.match(page, /Missing report/);
+  assert.match(page, /Review 3/);
+  assert.match(page, /data-pick="source.2"[^>]*disabled/);
+  assert.deepEqual([...vm.runInContext("available()", context)], ["source.0", "source.1"]);
+  assert.doesNotMatch(page, /data-do="save"/);
+});
+
+test("Blueprint defaults to the latest imported pair even when the reference has no outputs", () => {
+  const db = history([]);
+  db.Revisions.push({ SHA: "target" }, { SHA: "base" });
+  db.Experiments = {
+    older: { ...base, Created: "2026-01-01", Set: "old" },
+    previous: { ...target, Created: "2026-01-02", Set: "old" },
+    left: { ...base, Created: "2026-02-01" },
+    right: { ...target, Created: "2026-02-02" },
+    single: { ...base, Created: "2026-03-01", Set: "single" },
+    unavailable: { ...target, Created: "2026-03-02", Set: "single", Revision: "unloaded" },
+  };
+  assert.deepEqual({ ...context.latestComparison() }, { bench: "s", base: 2, target: 1 });
+});
+
+test("comparison links restore stable choices across revision reordering and reject stale links", () => {
+  const db = history([]);
+  db.Revisions.push({ SHA: "target", Files: {} }, { SHA: "base", Files: { rule: "changed" } });
+  db.Sets.s = set;
+  const state = vm.runInContext("s", context);
+  Object.assign(state, {
+    page: "revisions",
+    mode: "Performance",
+    base: 2,
+    target: 1,
+    rule: "rules/a & b.yml",
+    bench: "s",
+    left: "a",
+    right: "b",
+    pair: 0,
+  });
+  const hash = context.comparisonHash();
+  db.Revisions.reverse();
+  context.restoreComparison("#compare?tab=Rules");
+  context.restoreComparison(hash);
+  assert.equal(state.base, 0);
+  assert.equal(state.target, 1);
+  assert.equal(state.pair, 0);
+  assert.equal(state.rule, "rules/a & b.yml");
+  assert.equal(context.comparisonHash(), hash);
+  for (const bad of ["base=missing", "set=missing", "set=__proto__"]) {
+    context.restoreComparison("#compare?tab=Rules&" + bad);
+    assert.match(state.notice, /unavailable/);
+    assert.equal(state.target, 0);
+    assert.equal(state.bench, null);
+    assert.equal(state.pair, null);
+  }
+  state.page = "blueprint";
+  assert.equal(context.comparisonHash(), "");
+});
+
+test("performance finds paired imports and shows both changes in a tie before opening evidence", () => {
+  const db = history(["Review", "Review"]);
+  db.Sets.first = { ID: "first", Name: "Unpaired" };
+  db.Sets.s = {
+    ...set,
+    Name: "Paired",
+    Cases: set.Cases.map((c, i) => ({ ...c, Source: "source", Session: String(i) })),
+  };
+  db.Experiments = {
+    base,
+    target: { ...target, Trials: base.Trials.map((t, i) => ({ ...t, Passed: i === 1 })) },
+  };
+  context.prepare();
+  const page = context.performanceView({ SHA: "base" }, { SHA: "target" });
+  assert.match(page, /1 gain · 1 regression · Same pass rate/);
+  assert.doesNotMatch(page, /Source trace/);
+});
+
+test("suggest imported alternatives only for the same factory and frozen set", () => {
+  const db = history([]);
+  db.Repo = "owner/repo";
+  db.DataDir = "data";
+  const other = { SHA: "other", Files: { rule: "different" } };
+  db.Revisions.push(other, { SHA: "base", Files: {} }, { SHA: "target", Files: {} });
+  db.Experiments = { base, target: { ...target, Set: "elsewhere" } };
+  const page = context.importGuide(set, db.Revisions.slice(0, 2), [[], []]);
+  assert.match(page, /data-do="useRevision:2:0"/);
+  assert.doesNotMatch(page, /useRevision:3:|useRevision:2:1/);
+});
+
+test("empty history guides capture into the active directory without selecting a stage", () => {
+  const db = history([]);
+  db.Current = {};
+  db.Repo = "owner/repo";
+  db.DataDir = "my history";
+  context.prepare();
+  const page = context.blueprint();
+  assert.match(page, /capture -R owner\/repo --data-dir &#39;my history&#39;/);
+  assert.doesNotMatch(page, /Browse runs|aria-pressed="true"/);
 });
 
 test("a renamed worker maps to an unambiguous stage without implying the current route", () => {

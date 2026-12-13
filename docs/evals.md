@@ -31,19 +31,21 @@ commits first if you have a shallow clone. A different stage topology gets a
 stage list instead of the reference diagram.
 
 1. Substitute your repository, issue and PR numbers above. Choose the issue
-   and **Review**. Open either row for the overlapping
+   under **Filter** and select **Review**. Open either row for the overlapping
    timeline, trigger, report, optional rendered log and GitHub history. The
    session state says whether the worker completed, not whether its grade passed.
-2. Create a study under **Studies**, then return to the blueprint. Select both
-   reviews and choose **Save set**. Name the set and select the study.
-3. If the initial commit introduced a defect, choose its head and **Request fix**.
-   For the corrected head choose **Clean**. These controls fill editable text
+2. On the blueprint, check both review rows and choose **Define checks**.
+   Name the set. Optionally link it to a study created under **Studies**.
+3. Open **Build from verdict**. If the initial commit introduced a defect, confirm its head and choose
+   **Expect changes and autofix**. For the corrected head choose
+   **Expect no blockers**. These controls fill editable text
    checks. Confirm the expected outcomes independently. Use the full `Head SHA:`
    line, since a later report can mention the previous commit. Remove the
    autofix check when comparing verdicts across different routing policies.
-4. Save, then choose **Grade recording**. Inspect each trial's output, check
-   evidence, grading inputs and Vally trajectory. **Source trace** opens the
-   pinned recording. Derive a new set to change checks. Studies link existing
+4. Choose **Save set**, then **Grade 2 recordings**. Inspect each trial's
+   output, check evidence, grading inputs and Vally trajectory. **Source trace**
+   opens the pinned recording. Choose **Edit checks in a copy** to change
+   checks. Studies link existing
    sets and experiments, so one recording can answer several questions.
 5. Choose **Full trace** to freeze all captured sessions as one case. For
    example, require `Factory revision` and `Review: NO BLOCKERS` on separate
@@ -100,10 +102,17 @@ gh factory evals grade -R "$repo" SET-ID
 
 ## Compare two recorded revisions
 
+Copy the browser address to reopen a comparison on the same local server.
+Reloading keeps the tab, revisions, rule or file, frozen set, experiments and
+open case. If a linked revision or set is unavailable, Factory shows a notice
+and opens the default comparison. The bare server address opens Blueprint.
+
 **Compare revisions → Rules** reads stage outputs, routes, gates, triggers
 and changed definitions side by side. **Performance** requires separately
 recorded outputs with known revisions. Historical grades alone don't qualify.
-There is no live replay executor. To import an offline recorder's output, use
+There is no live replay executor. Select a frozen set in **Performance** and open **How to import** to copy
+the JSON templates with its case hashes and the two commits already filled in.
+To import an offline recorder's output, use
 one JSON file per side, replacing the placeholders with values from `sets`
 and your recorder. This example shows one case and one repeat.
 
@@ -136,7 +145,7 @@ failed to execute. Factory resolves local commits and grades the submitted
 text with the frozen checks. It never accepts a supplied pass/fail verdict.
 
 Reload and open **Compare revisions** from the frozen set or an experiment to
-keep that selection. Choose both commits and the two experiments. The UI pairs
+keep that selection. Choose both commits and, if needed, the experiments. Select a row to see both reports. The UI pairs
 case hashes and one-based repeats. It withholds deltas for unmatched settings,
 different Vally versions, missing grades or incomplete coverage. Identical
 names or cases in a newly saved set don't reuse results. Inspect individual
