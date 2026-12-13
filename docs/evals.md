@@ -1,9 +1,12 @@
 # Evaluate recorded factory runs
 
-Use `gh factory eval` to inspect historical sessions, save immutable inputs and
-check recorded outputs locally. The only command that contacts GitHub is
-`capture`. It reads with your existing `gh` login. No eval command deploys a
-factory, changes an issue, runs a worker or invokes a model judge.
+Run `gh factory evals` to start the local UI. Open the URL it prints to
+inspect historical sessions, save immutable inputs and check recorded outputs.
+The explicit `ui` subcommand and the singular `eval` alias still work.
+
+Only `gh factory evals capture` contacts GitHub. It reads with your existing
+`gh` login. No eval command deploys a factory, changes an issue, runs a
+worker or invokes a model judge.
 
 ## Inspect an issue with a review and a re-review
 
@@ -16,8 +19,8 @@ before starting the UI. Browsing needs neither Node nor Vally.
 ```sh
 npm install -g @microsoft/vally-cli@0.23.0
 repo=OWNER/REPO
-gh factory eval capture -R "$repo" --issue 19 --pr 20 --logs
-gh factory eval ui -R "$repo" --ref 3f45a28 --ref 35cffd4 --ref 310a35d
+gh factory evals capture -R "$repo" --issue 19 --pr 20 --logs
+gh factory evals -R "$repo" --ref 3f45a28 --ref 35cffd4 --ref 310a35d
 ```
 
 Open the loopback URL printed by the CLI. Stop it with Ctrl+C. `-R` identifies
@@ -91,8 +94,8 @@ JSON results directly, independent of a running Vally server. To regrade
 offline or inspect the manifests (stdout may contain private data):
 
 ```sh
-gh factory eval sets -R "$repo"
-gh factory eval grade -R "$repo" SET-ID
+gh factory evals sets -R "$repo"
+gh factory evals grade -R "$repo" SET-ID
 ```
 
 ## Compare two recorded revisions
@@ -120,8 +123,8 @@ and your recorder. This example shows one case and one repeat.
 ```
 
 ```sh
-gh factory eval import -R "$repo" base.json
-gh factory eval import -R "$repo" target.json
+gh factory evals import -R "$repo" base.json
+gh factory evals import -R "$repo" target.json
 ```
 
 Use the same frozen set, model settings, harness and event stream. The recorder

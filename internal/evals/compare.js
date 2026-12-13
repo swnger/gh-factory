@@ -121,7 +121,7 @@ function performanceView(l, r) {
           .filter(Boolean)
           .join(
             " and ",
-          )}. Import revision outputs with gh factory eval import. Recorded GitHub sessions have no confirmed deployment.`,
+          )}. Import revision outputs with gh factory evals import. Recorded GitHub sessions have no confirmed deployment.`,
       )
     );
   const [a, b] = sides.map((list, i) => list.find((e) => e.ID === s[i ? "right" : "left"]) || list[0]);

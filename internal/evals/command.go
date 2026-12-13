@@ -25,9 +25,6 @@ func Command(target func(string) (githubapi.Repo, error)) *cobra.Command {
 	var issue, pr, port int
 	var logs bool
 	var refs []string
-	root := &cobra.Command{Use: "eval", Short: "Inspect factory history and grade recordings locally"}
-	root.PersistentFlags().StringVarP(&repo, "repo", "R", "", "History repository (OWNER/REPO)")
-	root.PersistentFlags().StringVar(&dir, "data-dir", "", "Private directory for history.sqlite")
 	run := func(cmd *cobra.Command, args []string) error {
 		targetRepo, err := target(repo)
 		if err != nil {
@@ -57,7 +54,7 @@ func Command(target func(string) (githubapi.Repo, error)) *cobra.Command {
 		ctx := cmd.Context()
 		out := cmd.OutOrStdout()
 		switch cmd.Name() {
-		case "ui":
+		case "evals", "ui":
 			return serve(ctx, out, db, name, port, refs)
 		case "capture":
 			r, err := capture(ctx, name, issue, pr, logs)
@@ -102,6 +99,16 @@ func Command(target func(string) (githubapi.Repo, error)) *cobra.Command {
 		}
 		return nil
 	}
+	root := &cobra.Command{
+		Use: "evals", Aliases: []string{"eval"}, Short: "Start the local evals UI or manage recorded factory runs",
+		Args: cobra.NoArgs, RunE: run,
+	}
+	root.PersistentFlags().StringVarP(&repo, "repo", "R", "", "History repository (OWNER/REPO)")
+	root.PersistentFlags().StringVar(&dir, "data-dir", "", "Private directory for history.sqlite")
+	root.Flags().IntVar(&port, "port", 0, "Loopback port (default: automatic)")
+	root.Flags().StringArrayVar(&refs, "ref", nil, "Local blueprint commit, reference first (repeatable)")
+	ui := &cobra.Command{Use: "ui", Short: "Start the local evals UI (default)", Args: cobra.NoArgs, RunE: run}
+	ui.Flags().AddFlagSet(root.Flags())
 	c := &cobra.Command{Use: "capture", Short: "Read issue and PR history from GitHub", Args: cobra.NoArgs, RunE: run}
 	c.PreRunE = func(cmd *cobra.Command, _ []string) error {
 		if issue <= 0 || cmd.Flags().Changed("pr") && (pr <= 0 || pr == issue) {
@@ -112,9 +119,6 @@ func Command(target func(string) (githubapi.Repo, error)) *cobra.Command {
 	c.Flags().IntVar(&issue, "issue", 0, "Issue number")
 	c.Flags().IntVar(&pr, "pr", 0, "Associated pull request number")
 	c.Flags().BoolVar(&logs, "logs", false, "Also save private rendered session logs")
-	ui := &cobra.Command{Use: "ui", Short: "Open a loopback-only history browser", Args: cobra.NoArgs, RunE: run}
-	ui.Flags().IntVar(&port, "port", 0, "Loopback port (default: automatic)")
-	ui.Flags().StringArrayVar(&refs, "ref", nil, "Local blueprint commit, reference first (repeatable)")
 	root.AddCommand(c, ui, &cobra.Command{Use: "sets", Short: "Print frozen set manifests as JSON", Args: cobra.NoArgs, RunE: run}, &cobra.Command{Use: "grade SET-ID", Short: "Grade frozen reports offline with Vally", Args: cobra.ExactArgs(1), RunE: run}, &cobra.Command{Use: "import FILE", Short: "Grade recorded revision outputs from JSON", Args: cobra.ExactArgs(1), RunE: run})
 	return root
 }

@@ -55,11 +55,28 @@ func cli(t *testing.T, args ...string) (string, error) {
 	return output.String(), err
 }
 
+func TestEvalsDefaultsToUI(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, args := range [][]string{{"evals"}, {"eval", "ui"}} {
+		// A missing ref exercises UI startup without leaving a server running.
+		_, err := cli(t, append(args, "-R", "a/b", "--data-dir", "history", "--port", "0", "--ref", "missing")...)
+		if err == nil || !strings.Contains(err.Error(), `cannot resolve local commit "missing"`) {
+			t.Errorf("%v: expected blueprint lookup, got %v", args, err)
+		}
+	}
+	for _, name := range []string{"evals", "eval"} {
+		out, err := cli(t, name, "sets", "-R", "a/b", "--data-dir", "history")
+		if err != nil || strings.TrimSpace(out) != "{}" {
+			t.Errorf("%s sets: got %q, %v", name, out, err)
+		}
+	}
+}
+
 func TestInvalidCaptureLeavesNoHistory(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	for _, flags := range [][]string{nil, {"--issue", "0"}, {"--issue", "7", "--pr", "7"}, {"--issue", "7", "--pr", "-1"}, {"--issue", "7", "--pr", "0"}} {
 		dir := filepath.Join(t.TempDir(), "history")
-		args := []string{"eval", "capture", "-R", "a/b", "--data-dir", dir}
+		args := []string{"evals", "capture", "-R", "a/b", "--data-dir", dir}
 		if _, err := cli(t, append(args, flags...)...); err == nil || !strings.Contains(err.Error(), "--issue") {
 			t.Errorf("%v: expected number validation, got %v", flags, err)
 		}

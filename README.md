@@ -20,9 +20,10 @@ gh extension install .
 
 ## Evaluate recorded runs
 
-`gh factory eval capture --issue NUMBER --pr NUMBER` reads GitHub history.
-Run `gh factory eval ui` in a checkout with a committed factory to browse it,
-freeze cases, grade reports offline with Vally and compare revisions. Use
+Run `gh factory evals` in a checkout with a committed factory to start the
+local UI. Open the URL it prints to browse runs, freeze cases, grade reports
+offline with Vally and compare revisions. To add GitHub history, run
+`gh factory evals capture --issue NUMBER --pr NUMBER` and reload the UI. Use
 `-R OWNER/REPO` on both commands to read history from a different repository.
 The [eval guide](docs/evals.md) walks through the review pair, local SQLite
 storage and the comparison contract. Eval commands never enable automations.

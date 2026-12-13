@@ -228,7 +228,7 @@ function blueprint() {
     : runOrder.length
       ? hint("No matching sessions captured.")
       : hint(
-          `No history yet. In a terminal, run <code>gh factory eval capture -R ${esc(db.Repo)} --issue NUMBER --pr NUMBER</code>, then reload.`,
+          `No history yet. In a terminal, run <code>gh factory evals capture -R ${esc(db.Repo)} --issue NUMBER --pr NUMBER</code>, then reload.`,
         );
   if (edge)
     body =
