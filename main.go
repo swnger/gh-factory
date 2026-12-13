@@ -106,7 +106,7 @@ func command() *cobra.Command {
 				enabled++
 			}
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "Initialized %s for %s (%s ownership, %d enabled automations). Applying shared automations can incur charges.\nNext local commands\n  gh factory validate %q\n  gh factory generate foreman %q\n", dir, repo, f.Type, enabled, dir, dir)
+		fmt.Fprintf(cmd.OutOrStdout(), "Initialized %s for %s (%s ownership, %d enabled automations). Applying shared automations can incur charges.\nRead each final prompt in %s.\nNext local commands\n  gh factory validate %q\n  gh factory generate foreman %q\n", dir, repo, f.Type, enabled, filepath.Join(dir, "prompts"), dir, dir)
 		return nil
 	}}
 	initCmd.Flags().StringVarP(&initRepo, "repo", "R", "", "Target GitHub repository (OWNER/REPO)")
@@ -203,7 +203,21 @@ func command() *cobra.Command {
 	}}
 	foreman.Flags().StringVar(&out, "output-dir", filepath.Join(".github", "skills", "foreman"), "Directory for the three skill files")
 	foreman.Flags().BoolVar(&check, "check", false, "Report missing or stale files without writing")
-	generate.AddCommand(foreman)
+	var checkPrompts bool
+	prompts := &cobra.Command{Use: "prompts [dir]", Short: "Write or check each automation's final prompt in prompts/ offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		dir := directory(args)
+		f, err := ofs.Load(dir)
+		if err != nil {
+			return err
+		}
+		if err := f.GeneratePrompts(dir, checkPrompts); err != nil {
+			return err
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "Prompts are current in %s\n", filepath.Join(dir, "prompts"))
+		return nil
+	}}
+	prompts.Flags().BoolVar(&checkPrompts, "check", false, "Report missing, stale or unexpected files without writing")
+	generate.AddCommand(foreman, prompts)
 	root.AddCommand(initCmd, validate, pullCmd, deleteCmd, generate)
 	for _, action := range []string{"plan", "apply"} {
 		var groups bool
@@ -248,6 +262,14 @@ func runReconcile(cmd *cobra.Command, dir string, apply, groups bool) (err error
 	f, err := ofs.Load(dir)
 	if err != nil {
 		return err
+	}
+	// Apply sends only prompts a reviewer could read in prompts/.
+	if err := f.GeneratePrompts(dir, true); err != nil {
+		err = fmt.Errorf("the written prompts differ from the source. Run gh factory generate prompts %q and review the diff: %w", dir, err)
+		if apply {
+			return err
+		}
+		fmt.Fprintln(cmd.ErrOrStderr(), "warning:", err)
 	}
 	if apply {
 		unlock, lockErr := lockFactory(dir)

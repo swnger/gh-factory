@@ -89,6 +89,9 @@ func TestRepositoryFactory(t *testing.T) {
 	if err := f.GenerateForeman(skill, true); err != nil {
 		t.Fatal(err)
 	}
+	if err := f.GeneratePrompts(filepath.Join(root, ".copilot-factory"), true); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestReferenceBehavior(t *testing.T) {

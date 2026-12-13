@@ -13,8 +13,9 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// NewDirectory publishes only a complete, locally valid factory and never merges
-// generated documents with a user's authored prompts.
+// NewDirectory publishes only a complete, locally valid factory with its
+// written prompts, and never merges generated documents with a user's
+// authored prompts.
 func NewDirectory(dir string, populate func(string) error) error {
 	return newDirectory(dir, populate, nil)
 }
@@ -54,6 +55,9 @@ func newDirectory(dir string, populate func(string) error, check func(*Factory) 
 	}
 	f, err := Load(tmp)
 	if err != nil {
+		return err
+	}
+	if err := f.GeneratePrompts(tmp, false); err != nil {
 		return err
 	}
 	if check != nil {

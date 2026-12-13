@@ -36,18 +36,27 @@ skills and GitHub settings unchanged. The three commands work offline.
 
 1. Check the target repository and model in `factory.yaml`.
 2. Edit the workers, procedures, gates, events and tool lists.
-3. Review the preview. Generate the skill in `.github/skills/foreman/`.
-4. Commit the source and generated files together.
+3. Write the final prompts and read their diff.
+4. Review the preview. Generate the skill in `.github/skills/foreman/`.
+5. Commit the source and generated files together.
 
 ```sh
+gh factory generate prompts
+gh factory generate prompts --check
 gh factory generate foreman
 gh factory generate foreman --check
 ```
 
+The compiler adds no text to a prompt. `generate prompts` writes each
+automation's prompt to `prompts/<slug>.md` in the factory directory,
+exactly as apply sends it. The command owns that folder and removes the
+files of deleted automations. `plan` warns and `apply` refuses when a
+written prompt differs from the source.
+
 The generator refuses unmarked files and symbolic links. Move handwritten
 files to a safe location before the first generation. See the
 [original example](docs/handwritten-foreman/SKILL.md).
-`--check` reports missing or stale files. It makes no changes.
+`--check` reports missing, stale or unexpected files. It makes no changes.
 
 To use another directory, give the same directory to each command.
 
@@ -124,6 +133,7 @@ go vet ./...
 go build .
 gh factory validate
 gh factory validate examples/repo-triage
+gh factory generate prompts --check
 gh factory generate foreman --check
 ```
 
