@@ -202,3 +202,68 @@ gh factory generate skills --check
 
 See [RFC 0001](docs/rfcs/0001-ofs-blueprints.md) for the design and
 [the profile](docs/copilot-profile.md) for the schema update procedure.
+
+## See where everything runs
+
+The CLI and evals run on your machine. GitHub stores the automations,
+watches the repository and starts one Copilot cloud agent session for each
+run. Each session runs as a GitHub Actions job on a GitHub-hosted runner,
+which is a full Azure virtual machine.
+
+```mermaid
+flowchart TB
+  subgraph local["Your machine"]
+    cli["<b>gh factory</b><br/>factory source · lockfile<br/>validate · plan · apply"]
+    evals["<b>gh factory evals</b><br/>local UI · SQLite · Vally"]
+  end
+
+  subgraph github["GitHub: github.com or TENANT.ghe.com"]
+    repo["<b>Repository</b><br/>issues · PRs · labels<br/>.github/skills"]
+    auto["<b>Copilot automations</b><br/>definitions · triggers<br/>task records"]
+  end
+
+  subgraph env["Agent execution environment"]
+    runtime["<b>Copilot cloud agent</b><br/>GitHub Actions job<br/>on a hosted Azure VM<br/>Ubuntu · agent firewall"]
+  end
+
+  models["<b>Copilot model API</b>"]
+
+  cli -- "push source and skills" --> repo
+  cli -- "plan · apply · pull · delete" --> auto
+  evals -- "evals capture reads tasks" --> auto
+  repo -- "issue, PR and label events" --> auto
+  auto -- "one session per run" --> runtime
+  runtime -- "comments · labels<br/>commits · draft PR" --> repo
+  runtime -- "prompts" --> models
+```
+
+`gh factory` compiles and checks the factory offline. `plan`, `apply`,
+`pull` and `delete` call the agent automations API with your `gh` login.
+`evals` serves a loopback UI and stores cases in local SQLite. Only
+`evals capture` reads from GitHub. Commit and push the source and the
+generated skills yourself.
+
+GitHub stores the automation definitions outside Git. A repository event or
+schedule fires a trigger, and GitHub applies its filters. Each run starts a
+session with the compiled prompt and the allowed tools. The agent clones the
+repository and reads the skills in `.github/skills/`. It sends prompts to
+the Copilot model API and writes to GitHub only through its tools. A label
+it adds is the next event.
+
+### Why we want ACA sandboxes
+
+Agent sessions and CI compete for the same runner capacity, and both grow
+as more teams run factories. Each factory starts more sessions, and its
+pull requests add more CI jobs. [Azure Container Apps (ACA)
+Sandboxes](https://learn.microsoft.com/en-us/azure/container-apps/sandboxes-overview)
+already run [Copilot's cloud sandboxes](https://docs.github.com/en/copilot/concepts/security-governance-and-network-settings/about-cloud-sandboxes),
+but automations can't choose them today.
+
+- A separate pool would keep agent sessions from queuing behind CI. One
+  sandbox group can burst to thousands of sandboxes.
+- A session spends most of its time waiting for the model. A microVM that
+  starts in under a second and can be suspended fits that better than a
+  full VM held for the whole session.
+- Each sandbox gets its own microVM and egress policy, and ACA supports
+  virtual network integration, so private network access wouldn't depend
+  on a scarce VNet runner pool.
