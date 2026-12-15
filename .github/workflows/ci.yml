@@ -27,9 +27,9 @@ jobs:
         run: |
           cli="$PWD/gh-factory"
           if [[ "$RUNNER_OS" == Windows ]]; then cli="$cli.exe"; fi
-          "$cli" validate
-          "$cli" generate prompts --check
-          "$cli" generate skills --check
+          "$cli" validate examples/reference-factory
+          "$cli" generate prompts examples/reference-factory --check
+          "$cli" generate skills examples/reference-factory --check
           cd "$(mktemp -d)"
           git init -q
           git remote add origin https://github.com/acme/payments.git

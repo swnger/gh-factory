@@ -21,11 +21,13 @@ import (
 	"github.com/swnger/gh-factory/internal/reconcile"
 )
 
-//go:embed .copilot-factory/factory.yaml .copilot-factory/README.md .copilot-factory/workers/*/worker.md .copilot-factory/automations/*/automation.md .copilot-factory/stages/*.md
+//go:embed examples/reference-factory/factory.yaml examples/reference-factory/README.md
+//go:embed examples/reference-factory/workers/*/worker.md examples/reference-factory/automations/*/automation.md
+//go:embed examples/reference-factory/stages/*.md
 var reference embed.FS
 
 func initFactory(dir string, repo githubapi.Repo) (*ofs.Factory, error) {
-	source, err := fs.Sub(reference, ".copilot-factory")
+	source, err := fs.Sub(reference, "examples/reference-factory")
 	if err != nil {
 		return nil, err
 	}

@@ -108,7 +108,7 @@ when a written prompt is stale.
 
 ## Connect events to stages
 
-See the [complete Blueprint](../.copilot-factory/factory.yaml).
+See the [complete Blueprint](../examples/reference-factory/factory.yaml).
 Use the Foreman for `blueprint.worker`. Assign each leaf stage to a
 separate session. Give each stage an automation target, inputs, a procedure,
 outputs and an exit. A revision loop needs a path to `end`.
@@ -184,7 +184,7 @@ Check the branch in the worker. In the sandbox, a search with
 filter, a push to the same PR did not start the worker. The scheduled
 observer uses this qualifier only for search.
 
-Both PR automations use [one procedure](../.copilot-factory/stages/pr.md).
+Both PR automations use [one procedure](../examples/reference-factory/stages/pr.md).
 They search issue comments for the exact PR URL and check the Copilot
 author, branch, original commit and proposal. If the comment is late, an
 open event permits two more reads, then the workers check the linked issue

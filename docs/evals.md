@@ -32,8 +32,10 @@ in copied commands, even for GitHub.com.
 
 Open the loopback URL printed by the CLI. Stop it with Ctrl+C. `-R` identifies
 the **history** repository. The **reference** comes from local Git commits in
-the current checkout, never uncommitted edits. The first `--ref` supplies the
-map. Without flags the UI uses HEAD and recent factory changes. Fetch the
+the current checkout, never uncommitted edits. For each commit, evals reads
+`.copilot-factory/` first and falls back to `examples/reference-factory/`
+if that directory is absent. The first `--ref` supplies the map.
+Without flags the UI uses HEAD and recent factory changes. Fetch the
 commits first if you have a shallow clone. A different stage topology gets a
 stage list instead of the reference diagram.
 

@@ -406,4 +406,18 @@ func TestRevision(t *testing.T) {
 			}
 		}
 	})
+	t.Run("reference move", func(t *testing.T) {
+		git("restore", path)
+		if err := os.Mkdir("examples", 0700); err != nil {
+			t.Fatal(err)
+		}
+		git("mv", ".copilot-factory", "examples/reference-factory")
+		git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--no-gpg-sign", "-qm", "Move reference")
+		for _, ref := range []string{"HEAD", sha} {
+			got, err := revision(t.Context(), ref)
+			if err != nil || got.Files["factory.yaml"] != factory || got.Files["automations/review/automation.md"] != automation {
+				t.Fatalf("could not read factory-relative files at %s: %v", ref, err)
+			}
+		}
+	})
 }

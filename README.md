@@ -72,9 +72,10 @@ gh factory validate
 gh factory generate skills --output-dir preview/skills
 ```
 
-`init` creates the [reference factory](.copilot-factory/README.md) in
-`.copilot-factory`. It refuses an existing path. It leaves the repository
-skills and GitHub settings unchanged. The three commands work offline.
+`init` installs the [reference factory](examples/reference-factory) from
+the extension into `.copilot-factory` by default. It refuses an existing
+path and leaves repository skills and GitHub settings unchanged. The three
+commands work offline, even outside the gh-factory checkout.
 
 1. Check the target repository and model in `factory.yaml`.
 2. Edit the workers, procedures, gates, events and tool lists.
@@ -137,7 +138,7 @@ the current PR head takes priority, even after the limit. The same label
 starts either check. A person decides when to merge. Two read-only observers
 report failures.
 
-The [setup guide](.copilot-factory/README.md) gives the four labels,
+The [setup guide](examples/reference-factory/README.md) gives the four labels,
 permissions and checks. The [smaller example](examples/repo-triage)
 uses worker targets and excludes issues that Copilot creates.
 
@@ -189,15 +190,19 @@ other clones or CI jobs.
 
 ## Develop and test
 
+In this checkout, pass `examples/reference-factory` to check the source
+that `init` embeds. Specify that directory when asking the Foreman about
+the reference workflow, since both examples name this repository.
+
 ```sh
 go test ./...
 node --test internal/evals/testdata/compare.test.cjs
 go vet ./...
 go build .
-gh factory validate
+gh factory validate examples/reference-factory
 gh factory validate examples/repo-triage
-gh factory generate prompts --check
-gh factory generate skills --check
+gh factory generate prompts examples/reference-factory --check
+gh factory generate skills examples/reference-factory --check
 ```
 
 See [RFC 0001](docs/rfcs/0001-ofs-blueprints.md) for the design and

@@ -148,7 +148,7 @@ func serve(ctx context.Context, out io.Writer, db *sql.DB, repo githubapi.Repo, 
 	auto := len(refs) == 0
 	if auto {
 		refs = []string{"HEAD"}
-		history, _ := exec.CommandContext(ctx, "git", "log", "-4", "--format=%H", "--", ":/.copilot-factory").Output()
+		history, _ := exec.CommandContext(ctx, "git", "log", "-4", "--format=%H", "--", ":/"+installedDir, ":/"+referenceDir).Output()
 		refs = append(refs, strings.Fields(string(history))...)
 	}
 	var revisions []Revision

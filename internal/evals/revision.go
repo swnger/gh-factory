@@ -9,6 +9,11 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+const (
+	installedDir = ".copilot-factory"
+	referenceDir = "examples/reference-factory"
+)
+
 type Automation struct {
 	Name     string `yaml:"displayName"`
 	Stage    string
@@ -39,16 +44,24 @@ func revision(ctx context.Context, ref string) (Revision, error) {
 		return r, err
 	}
 	r.Summary = strings.TrimSpace(string(b))
-	b, err = exec.CommandContext(ctx, "git", "ls-tree", "--full-tree", "-r", "--name-only", r.SHA+":.copilot-factory").Output()
+	// Resolve each commit independently so comparisons can span the reference move.
+	var tree string
+	for _, dir := range []string{installedDir, referenceDir} {
+		tree = r.SHA + ":" + dir
+		b, err = exec.CommandContext(ctx, "git", "ls-tree", "--full-tree", "-r", "--name-only", tree).Output()
+		if err == nil {
+			break
+		}
+	}
 	if err != nil {
-		return r, fmt.Errorf("no .copilot-factory at %s", ref)
+		return r, fmt.Errorf("no %s or %s at %s", installedDir, referenceDir, ref)
 	}
 	for path := range strings.Lines(string(b)) {
 		path = strings.TrimSpace(path)
 		if path != "factory.yaml" && !strings.HasPrefix(path, "automations/") && !strings.HasPrefix(path, "workers/") && !strings.HasPrefix(path, "stages/") {
 			continue
 		}
-		data, err := exec.CommandContext(ctx, "git", "cat-file", "blob", r.SHA+":.copilot-factory/"+path).Output()
+		data, err := exec.CommandContext(ctx, "git", "cat-file", "blob", tree+"/"+path).Output()
 		if err != nil {
 			return r, err
 		}

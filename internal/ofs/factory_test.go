@@ -179,7 +179,7 @@ Worker text.
 func referenceCopy(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", ".copilot-factory"))); err != nil {
+	if err := os.CopyFS(dir, os.DirFS(referenceDir)); err != nil {
 		t.Fatal(err)
 	}
 	return dir

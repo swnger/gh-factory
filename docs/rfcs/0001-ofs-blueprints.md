@@ -286,9 +286,9 @@ Return the item URL, action, evidence and next owner. Distinguish a recorded req
 
 1. **Inspect the reference workflow.** Read the repository instructions, reference commit and pinned OFS source. Check the target repository’s available triggers, tools and policy when authorized. Distinguish missing access from a rejected capability.
 2. **Implement one OFS loader.** Validate the pinned schemas and cross-file rules. Resolve inheritance and check target support. Use this loader for all commands that consume factory definitions.
-3. **Define the reference factory in OFS.** Express the seven enabled automations in `.copilot-factory`. Define their workers, stage prompts, transitions, gates and event filters. Use this definition as the canonical template for `gh factory init`. Update the command help, examples, tests and documentation.
+3. **Define the reference factory in OFS.** Express the seven enabled automations in `examples/reference-factory`. Define their workers, stage prompts, transitions, gates and event filters. Use this definition as the canonical template for `gh factory init`. Update the command help, examples, tests and documentation.
 4. **Compile and test.** Check the resolved payloads, actor restrictions, tool permissions and handoffs against section 5. Test planning with a fake client and a test lockfile. A remote automation payload cannot reveal the original Blueprint. Never invent a graph during import.
-5. **Generate the skill.** Verify all three documents against the resolved factory and add drift checks. Run `gh factory validate --live .copilot-factory` with authorized access before deployment. An unavailable catalog does not block offline work.
+5. **Generate the skill.** Verify all three documents against the resolved factory and add drift checks. Run `gh factory validate --live examples/reference-factory` with authorized access before deployment. An unavailable catalog does not block offline work.
 6. **Pilot separately.** With explicit deployment approval, test in an isolated repository. Check the live catalog and actual behavior. Do not change production settings as part of this RFC.
 
 ### Minimum test matrix

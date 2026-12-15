@@ -173,6 +173,10 @@ func TestEvalsDefaultDirectories(t *testing.T) {
 
 func TestOfflineInit(t *testing.T) {
 	t.Setenv("GH_HOST", "")
+	guide, err := os.ReadFile("examples/reference-factory/README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, test := range []struct {
 		name, remote, dir string
 		args              []string
@@ -205,7 +209,19 @@ func TestOfflineInit(t *testing.T) {
 					t.Fatalf("missing %s in %s", want, out)
 				}
 			}
-			for _, path := range []string{".github", filepath.Join(test.dir, "automations", "hello"), filepath.Join(test.dir, ".copilot-factory.lock.json")} {
+			installed, err := os.ReadFile(filepath.Join(test.dir, "README.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(installed) != string(guide) {
+				t.Fatal("installed guide differs from the reference factory")
+			}
+			for _, path := range []string{
+				".github", "examples",
+				filepath.Join(test.dir, "automations", "hello"),
+				filepath.Join(test.dir, "automations", "verify"),
+				filepath.Join(test.dir, ".copilot-factory.lock.json"),
+			} {
 				if _, err := os.Lstat(path); !os.IsNotExist(err) {
 					t.Fatal("unexpected output", path)
 				}

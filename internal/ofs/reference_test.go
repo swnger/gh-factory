@@ -7,10 +7,11 @@ import (
 	"testing"
 )
 
+const referenceDir = "../../examples/reference-factory"
+
 func TestRepositoryFactory(t *testing.T) {
 	t.Setenv("GH_HOST", "other.ghe.com") // A hostless manifest still targets GitHub.com.
-	root := filepath.Join("..", "..")
-	f, err := Load(filepath.Join(root, ".copilot-factory"))
+	f, err := Load(referenceDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,16 +94,16 @@ func TestRepositoryFactory(t *testing.T) {
 			}
 		}
 	}
-	if err := f.GenerateSkills(filepath.Join(root, ".github", "skills"), true); err != nil {
+	if err := f.GenerateSkills(filepath.Join("..", "..", ".github", "skills"), true); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.GeneratePrompts(filepath.Join(root, ".copilot-factory"), true); err != nil {
+	if err := f.GeneratePrompts(referenceDir, true); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestReferenceBehavior(t *testing.T) {
-	f, err := Load(filepath.Join("..", "..", ".copilot-factory"))
+	f, err := Load(referenceDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +144,7 @@ func TestReferenceBehavior(t *testing.T) {
 }
 
 func TestReferencePublication(t *testing.T) {
-	f, err := Load(filepath.Join("..", "..", ".copilot-factory"))
+	f, err := Load(referenceDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +184,7 @@ func TestReferencePublication(t *testing.T) {
 }
 
 func TestReferencePRHandoff(t *testing.T) {
-	f, err := Load(filepath.Join("..", "..", ".copilot-factory"))
+	f, err := Load(referenceDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +229,7 @@ func TestReferencePRHandoff(t *testing.T) {
 }
 
 func TestReferencePRDiff(t *testing.T) {
-	f, err := Load(filepath.Join("..", "..", ".copilot-factory"))
+	f, err := Load(referenceDir)
 	if err != nil {
 		t.Fatal(err)
 	}
