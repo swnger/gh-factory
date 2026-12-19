@@ -90,6 +90,18 @@ func TestCaptureReadOnly(t *testing.T) {
 	})
 }
 
+func TestMatchReplySession(t *testing.T) {
+	r := Run{Issue: 21}
+	reply := task{Name: `Running automation "Factory / Specification" for new comment on issue #21`}
+	if r.match(reply) != "Factory / Specification" {
+		t.Fatal("missing spec revision from the writer's reply")
+	}
+	r.Issue = 2
+	if r.match(reply) != "" {
+		t.Fatal("matched a different issue")
+	}
+}
+
 func TestReportAttribution(t *testing.T) {
 	now := time.Now()
 	pr := Document{URL: "https://github.com/a/b/pull/8"}

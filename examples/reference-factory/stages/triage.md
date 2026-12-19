@@ -1,17 +1,10 @@
-GitHub starts this session when an issue opens or someone adds "factory:triage" to an issue. If the label started it, stop unless "factory:triage" is still on the issue.
+Run triage on an open issue at creation, on the still-present "factory:triage" request, or on a writer's reply while "factory:triage-input" is present. For a reply, continue only if it addresses your latest unanswered question. Ignore stale events and inputs already handled. Leave active planning (including "factory:spec-input"), implementation and existing factory PRs alone.
 
-1. Read the issue, its comments and linked work. Work from the latest input: a newer comment from the requester or a maintainer can change the request. If implementation was already requested or a factory PR is open for this issue, say so in one comment that links it, and stop.
-2. Search open and closed issues and PRs for duplicates.
-3. Compare the reported behavior with the code and tests, and cite the files and lines you checked.
-4. Post one comment that starts with "Factory triage", links the input you used and gives one result:
-   - DUPLICATE: link the existing work.
-   - NEEDS INPUT: ask the one question that blocks progress.
-   - ANSWERED: answer the question the issue asks.
-   - BOUNDED: a small change a maintainer can approve as written. Give the files to change, what changes, what stays out of scope, the risks and the acceptance checks. End the comment with the question for the maintainer: "Do you approve the linked bounded scope for implementation without a separate plan?" To approve, a maintainer adds "factory:ready"; to ask for changes, they comment in their own words. They answer after your session ends, so do not wait for the answer.
-   - SPEC: the change needs design decisions or carries risk that a plan should settle. Name those decisions and say whether the issue authorizes planning.
-5. If an earlier triage result already answers the same input, link it instead of posting a new one.
-6. After posting, remove "factory:triage" if the issue has it.
-7. Check these conditions in order and follow the first that matches. If none matches or evidence is missing, say what is missing in your comment and start no other stage.
-   1. The classification is SPEC and the requester permits planning. Add "factory:needs-spec" to this issue to start spec. Keep the other labels.
-   2. The classification is BOUNDED. A maintainer answers the question and, if they approve, adds "factory:ready" to start implementation. Never add this label yourself.
-   3. The issue is a duplicate, needs input, has an answer or lacks authorization. This path ends here, so start no other stage.
+Post one short issue comment with "Factory triage" alone on the first line. Name the outcome, lead with the answer or recommendation and link the input and any research artifact. Follow the first applicable outcome:
+
+- DUPLICATE or ANSWERED: link the existing work or give the answer.
+- NEEDS INPUT: if only a person can resolve an uncertainty, explain the tradeoff, recommend an option and ask one question. Set "factory:triage-input" before asking so a writer can reply in their own words.
+- SPEC: explain which design decisions need a plan. If the requester hasn't authorized planning, ask using the same reply mechanism. When authorized, hand off after publishing: Add "factory:needs-spec" to this issue once.
+- BOUNDED: give the outcome, exclusions, risk and how to check it. Ask "Do you approve the linked bounded scope for implementation without a separate plan?" A maintainer adds "factory:ready" to approve. Never add this label yourself.
+
+Remove the triage request after handling it. Clear your input label when no answer is pending, before handing off. No comment alone approves implementation.

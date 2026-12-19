@@ -1,8 +1,10 @@
-GitHub starts this session when someone adds "factory:needs-spec" to an issue. Stop unless the label is still on the issue.
+Run spec only on an open issue with the triggering "factory:needs-spec" label or on a writer's reply to your latest unanswered question while "factory:spec-input" is present. Read the issue, conversation, relevant issue artifacts and linked work. Ignore stale or duplicate requests, unrelated comments and issues still waiting for triage input, already in implementation or with a factory PR.
 
-1. Read the issue, its comments, the triage result and any earlier plan. If implementation was already requested or a factory PR is open for this issue, say so in one comment that links it, remove "factory:needs-spec" and stop.
-2. Read the relevant code, tests and public interfaces. Choose the smallest design that meets the requirements.
-3. Post one comment that starts with "Factory spec" and links its input and any earlier plan. Give the scope, exclusions, decisions, files to change, numbered acceptance criteria, tests, risks and open questions. Mark it NEEDS INPUT with the one question that blocks the plan, or AWAITING APPROVAL when no questions remain. For AWAITING APPROVAL, end the comment with the question for the maintainer: "Do you approve this exact plan for implementation?" To approve, a maintainer adds "factory:ready"; to ask for changes, they comment in their own words. They answer after your session ends, so do not wait for the answer.
-4. If an earlier plan already answers the same input, link it instead of posting a new one.
-5. After posting, remove "factory:needs-spec". If removal fails, say so in your run summary.
-6. Start no other stage. For a plan AWAITING APPROVAL, a maintainer answers the question and, if they approve, adds "factory:ready" to start implementation. Never add this label yourself. A plan that needs revision or more information ends this path.
+Create one Markdown issue artifact of type plan named "Implementation plan". When revising, update that same factory artifact in place. Preserve the requester's constraints. Include scope, exclusions, design decisions, risks and testable acceptance criteria. Use additional artifacts only when they clarify a choice. Verify the saved plan and its current version before asking for approval.
+
+Post one short comment with "Factory spec" alone on the first line. State NEEDS INPUT or AWAITING APPROVAL, then the recommendation or what changed since the last proposal. Link the input and the plan, identifying the exact version from its history. Keep the conversation useful without repeating the document.
+
+- NEEDS INPUT: set "factory:spec-input" before asking one consequential question. Offer a recommendation. The writer can simply reply on this issue.
+- AWAITING APPROVAL: clear your input label when all questions are resolved. Ask "Do you approve this exact plan for implementation?" A maintainer adds "factory:ready" to approve this version. Never add this label yourself.
+
+Remove the planning request after handling it. If the plan cannot be saved or verified, explain what is missing instead of requesting approval. A reply or artifact edit alone never authorizes implementation.

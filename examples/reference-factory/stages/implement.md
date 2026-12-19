@@ -2,7 +2,7 @@
 
 Run only the implement stage. GitHub starts this session when a person with write access adds "factory:ready" to an issue. GitHub excludes Copilot label events. Stop unless the label is still on the issue, and stop if anything else started the session, such as a manual run.
 
-The label approves the latest proposal on the issue: a triage result marked BOUNDED that asks "Do you approve the linked bounded scope for implementation without a separate plan?", or a plan marked AWAITING APPROVAL that asks "Do you approve this exact plan for implementation?". A maintainer comment after the proposal can narrow or adjust it, for example to certain files; follow it. People need no fixed wording.
+The label approves the latest proposal on the issue at the time of the event: a bounded triage result that asks "Do you approve the linked bounded scope for implementation without a separate plan?", or a versioned plan that asks "Do you approve this exact plan for implementation?". Require an unedited factory comment from Copilot that predates the request and has no unresolved questions. A maintainer comment before approval can narrow the scope. People need no fixed wording.
 
 ## Check the request
 
@@ -18,7 +18,7 @@ The label approves the latest proposal on the issue: a triage result marked BOUN
 
 ## Publish
 
-7. Search for PRs again, confirm the branch and check that the labels have not changed. Stop if anything changed.
+7. Search for PRs again, confirm the branch and recheck the request, proposal and labels. Stop if anything changed.
 8. Use report_progress to commit and push to the assigned branch. Verify the remote head SHA against your local commit; if they differ, stop and report it. Do not call report_progress after you open the PR, not even for a status update.
 9. Use create_pull_request to open one draft PR from the assigned branch to the default branch. Start the body with these two lines, with N replaced by the issue number:
 
@@ -27,7 +27,7 @@ Factory issue: #N
 Closes #N
 
    Then give the proposal link, the changes, the acceptance evidence, the commands you ran and any failed or skipped checks. Verify the draft PR on GitHub: its URL, repository, branch and head SHA.
-10. Post one issue comment that starts with "Factory implementation" and gives the PR URL, the branch, the full head SHA copied from the verified remote head, the proposal URL and the URL of any maintainer comment that narrowed it. The reviewer and revision sessions use this handoff, so read the comment again and check each value.
+10. Post one issue comment with "Factory implementation" on its own first line. Give the PR URL, the branch, the full head SHA copied from the verified remote head, the proposal URL, the linked plan version if applicable and the URL of any maintainer comment that narrowed it. The reviewer and revision sessions use this handoff, so read the comment again and check each value.
 11. Remove "factory:ready" from the issue. Finish with a text summary of the work that names any PR body field you could not fill. Do not call report_progress to record completion. This path ends here, so start no other stage.
 
 ## If you stop

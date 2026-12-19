@@ -42,6 +42,21 @@ func TestRepositoryFactory(t *testing.T) {
 			slices.Contains(a.Tools, "create_pull_request") != (slug == "implement") {
 			t.Errorf("%s: unexpected code publication tools", slug)
 		}
+		if slices.Contains(a.Tools, "github/issue_artifact_write") != (slug == "triage" || slug == "spec") ||
+			slices.Contains(a.Tools, "github/pull_request_artifact_write") != (slug == "review") ||
+			slices.Contains(a.Tools, "github/issue_artifact_read") != (slug != "pr-observer") ||
+			slices.Contains(a.Tools, "github/pull_request_artifact_read") != (slug == "review" || slug == "remediate") {
+			t.Errorf("%s: unexpected artifact permissions", slug)
+		}
+		reply := a.Triggers["issue_comment"]
+		if slug == "triage" || slug == "spec" {
+			label := "factory:" + slug + "-input"
+			if reply["query"] != `is:open label:"`+label+`"` || reply["allow_copilot_triggers"] != false || !strings.Contains(a.Prompt, label) {
+				t.Errorf("%s: route only writer replies while waiting for %s", slug, label)
+			}
+		} else if reply != nil {
+			t.Errorf("%s: unexpected issue reply trigger", slug)
+		}
 	}
 	for _, route := range []struct {
 		slug, event, label string
@@ -88,7 +103,7 @@ func TestRepositoryFactory(t *testing.T) {
 		}
 		for _, tool := range a.Tools {
 			switch tool {
-			case "github/search_issues", "github/search_pull_requests", "github/issue_read", "github/pull_request_read":
+			case "github/search_issues", "github/search_pull_requests", "github/issue_read", "github/pull_request_read", "github/issue_artifact_read":
 			default:
 				t.Errorf("%s: unexpected observer tool %s", name, tool)
 			}
@@ -108,8 +123,8 @@ func TestReferenceBehavior(t *testing.T) {
 		t.Fatal(err)
 	}
 	for slug, phrases := range map[string][]string{
-		"triage":    {"BOUNDED", "without a separate plan", "1. The classification is SPEC", "2. The classification is BOUNDED", "NEEDS INPUT", "Never add this label yourself", "factory:needs-spec", "follow the first that matches", "start no other stage", "do not wait for the answer"},
-		"spec":      {"Do you approve this exact plan for implementation?", "AWAITING APPROVAL", "Never add this label yourself", "do not wait for the answer"},
+		"triage":    {"Factory triage", "BOUNDED", "SPEC", "NEEDS INPUT", "Never add this label yourself", "requester hasn't authorized planning"},
+		"spec":      {"Factory spec", "Implementation plan", "AWAITING APPROVAL", "Never add this label yourself", "exact version", "same factory artifact"},
 		"implement": {"Do you approve the linked bounded scope for implementation without a separate plan?", "Do you approve this exact plan for implementation?", "such as a manual run", "The label approves the latest proposal", "People need no fixed wording", "changed the requirements or asked for changes after the proposal", "If you stop", `remove "factory:ready"`, "Factory issue: #N", "Never start a second PR", "one draft PR", "This path ends here", "do not retry it", "never remove and re-add a label"},
 		"remediate": {
 			"Do not look up who applied it", "such as a manual run", "use the first matching rule",

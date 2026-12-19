@@ -11,7 +11,7 @@ A label requests work. It gives no proof that a session started.
    and test instructions for your repository.
 3. Check each tool list in `automations/`. Check the actor and write restrictions.
    Keep the observers read-only. Scheduled runs ignore the write scope.
-4. Ask a maintainer to create the four labels in the table. Use the Labels
+4. Ask a maintainer to create the six labels in the table. Use the Labels
    page in GitHub or run the commands below in the target repository.
 5. Protect the default branch. Require reviews and CI checks. Confirm that
    the maintainers can verify the identity of each person who gives approval.
@@ -19,13 +19,17 @@ A label requests work. It gives no proof that a session started.
 | Label | Item | Who can request the action |
 |---|---|---|
 | `factory:triage` | Existing issue | A writer or an authorized Copilot session can request another investigation. |
+| `factory:triage-input` | Issue | Triage sets this while waiting for a writer's answer. |
 | `factory:needs-spec` | Issue | A writer or an authorized Copilot session can request a plan. |
+| `factory:spec-input` | Issue | Spec sets this while waiting for a writer's answer. |
 | `factory:ready` | Issue | A writer approves the latest proposal. Copilot events are excluded. |
 | `factory:autofix` | PR | A writer or Copilot starts the check. A fresh request from a verified human writer takes priority over the factory report, regardless of who adds the label. |
 
 ```sh
 gh label create factory:triage
+gh label create factory:triage-input
 gh label create factory:needs-spec
+gh label create factory:spec-input
 gh label create factory:ready
 gh label create factory:autofix
 ```
@@ -55,6 +59,12 @@ Seven shared automations are enabled, including an automatic writer. Events
 and the daily scan can cause charges. No native review ruleset or Actions
 workflow is needed to route requests.
 
+`plan` previews a map in the repository's `AGENTS.md`. Edit the introduction
+in `factory.yaml` under `description` and each stage's summary under `outputs`.
+The CLI derives the rest from enabled automations. `apply` updates only the
+marked section locally and reconciles GitHub. Review and commit `AGENTS.md`
+with the lockfile. Neither command commits or pushes.
+
 For upgrades, finish pending revisions first and create `factory:autofix`.
 The existing `remediate` ID becomes **Factory / Autofix**. The old
 `factory:revise` label no longer starts work. Keep the disabled `verify`
@@ -75,18 +85,23 @@ unavailable. Do not relax the automatic limit.
 
 1. Open one issue. You can also ask the Foreman to find or record the work.
    Do not add a triage label to a new issue.
-2. Read the triage result. Answer questions on the issue. Use the triage
-   label once for a new investigation.
+2. Read the triage result. While an input label is present, a writer can
+   answer on the issue. For example: “Write for first-time contributors.
+   Keep it to two sentences.” No command or label change is needed. Only
+   the waiting stage listens. Copilot comments do not resume it.
 3. Authorize planning for a complex change. A bounded change can omit the plan.
-4. To approve the latest proposal, a maintainer adds the implementation
-   label. A comment before it can narrow the scope, in any words. To ask for
-   changes, comment on the issue and add the triage or planning label for a
-   new proposal. If the requirements changed after the proposal, the session
-   asks instead of implementing.
+   Spec updates a single **Implementation plan** issue artifact. Its short
+   comment links the plan version and asks for the next decision.
+4. Read that version or the bounded scope. A maintainer adds `factory:ready`
+   to approve it. A comment before approval can narrow the scope. To revise
+   a proposal after the input label clears, comment and request triage or
+   planning again. If the approved version changes or cannot be verified,
+   the worker asks for a new decision instead of implementing.
 5. Read the `Factory implementation` comment on the issue. Check the PR
    link, branch, full head SHA and the proposal it implements. The PR
    event starts one independent review, even on a draft.
-6. Read both verdicts in `Factory review`. For confirmed in-scope defects,
+6. Read both verdicts in `Factory review`. Check linked PR artifacts against
+   the reviewed head commit. For confirmed in-scope defects,
    the reviewer adds `factory:autofix`. The implementation worker first checks
    for a verified human request on the current head and follows only that
    request if present. Otherwise it needs a current, unhandled factory report

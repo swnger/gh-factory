@@ -134,10 +134,16 @@ gh factory generate skills ./factory
 
 Open one issue or ask the Foreman to find existing work first.
 Triage can answer a question, propose a bounded change or request a plan.
-A maintainer approves the latest proposal by adding the implementation
-label. The implementation worker links the draft PR to the issue and records
+When triage or planning asks a question, a writer can reply on the issue
+in their own words. The next session reads the conversation and updates
+the same plan artifact. A maintainer adds `factory:ready` to approve a
+bounded proposal or a specific plan version. Editing the artifact or
+replying to a question never starts implementation.
+
+The implementation worker links the draft PR to the issue and records
 the proposal, branch and commit in an issue comment. An independent reviewer
 reports both review and verification verdicts on draft creation and each push.
+It can link detailed evidence in a PR artifact for that commit.
 For confirmed defects within scope it requests `factory:autofix`. The same
 implementation worker revises the PR in a fresh session. The prompts limit
 automatic fixes to two pushes per PR. A verified maintainer's request on
@@ -145,7 +151,7 @@ the current PR head takes priority, even after the limit. The same label
 starts either check. A person decides when to merge. Two read-only observers
 report failures.
 
-The [setup guide](examples/reference-factory/README.md) gives the four labels,
+The [setup guide](examples/reference-factory/README.md) gives the six labels,
 permissions and checks. The [smaller example](examples/repo-triage)
 uses worker targets and excludes issues that Copilot creates.
 
@@ -163,8 +169,12 @@ separately. Live validation checks repository policy, trigger names and tool
 IDs. It cannot prove model access, filter behavior, approval identity or
 client integration. See the [verification record](docs/verification.md).
 
-The plan compares compiled definitions with GitHub. A skill describes the
-local configuration only. A successful check gives no proof of deployment.
+The plan compares compiled definitions with GitHub. For a Blueprint it also
+previews **How this factory works** in the root `AGENTS.md` of the Git
+checkout containing the factory. Write the overview in `factory.yaml`'s
+`description` and the stage summaries in `outputs`. The CLI renders these
+alongside the enabled triggers, worker assignments and a Mermaid diagram of
+handoffs. It calls no model. Worker-only imports leave this file alone.
 
 ## Manage automation IDs
 
@@ -172,8 +182,11 @@ local configuration only. A successful check gives no proof of deployment.
 automatic PR writer. Deployment can cause charges.** The checked-in factory
 also keeps `verify` disabled for existing lockfiles. New factories omit it.
 Test the label handoff without push access in an isolated repository first.
-Use `gh factory apply` only after approval. Apply checks the live catalog
-before it writes to GitHub.
+Use `gh factory apply` only after approval. After preflight, apply updates
+the local `AGENTS.md` block before writing to GitHub. It preserves text
+outside the markers. Review and commit the file to the default branch so
+Copilot can read it. The map describes the intended setup, even if a later
+GitHub write fails. It does not prove which automations are running.
 
 Commit `.copilot-factory.lock.json` after a successful import or apply.
 The lockfile associates local directory names with remote IDs. Without

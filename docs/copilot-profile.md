@@ -101,10 +101,19 @@ automation body and the stage procedure, in that order. Put the stage
 name, the entry check, the gate question and the next step in the worker
 file or the stage procedure. Write the session and evidence rules in each
 worker file, worded for its role, so you can change and evaluate one
-worker without touching the others. The `inputs` and `outputs` of a stage
-describe it in `factory.yaml` only. `gh factory generate prompts` writes
+worker without touching the others. `inputs` and `outputs` are not part
+of the session prompt. `gh factory generate prompts` writes
 each final prompt to `prompts/<slug>.md` for review, and apply refuses
 when a written prompt is stale.
+
+For a Blueprint, `plan` previews and `apply` writes the repository map in
+the checkout's root `AGENTS.md`. It copies the authored `description` and
+stage `outputs`, lists enabled automation events and draws the resolved
+label routes. Dotted lines show possible PR events after publication.
+GitHub still checks the event filters. The map grants no tools or approvals.
+Keep one Blueprint per checkout. The CLI preserves instructions outside
+the `<!-- gh-factory:begin -->` and `<!-- gh-factory:end -->` lines and
+refuses ambiguous markers or a symlink. Commit the map for cloud sessions.
 
 ## Connect events to stages
 
@@ -137,6 +146,15 @@ label, so adding it is the approval of the latest proposal. A comment can
 narrow it in any words. The next session checks that the requirements did
 not change after the proposal and asks in a comment if they did. Manual
 entry cannot replace that event.
+
+The reference triage and spec sessions use `issue_comment` filtered by
+`is:open label:"factory:triage-input"` or `is:open label:"factory:spec-input"`.
+The worker sets its own waiting label before asking a question. GitHub
+excludes Copilot replies and requires write access. Any matching comment
+can start a billable session, so the worker checks that it answers the
+pending question. Spec publishes the plan in an issue artifact and names
+the version in its approval request. Workers check the version again before
+acting. This is a prompt safeguard, not a lock on the document.
 
 For example, this valid OFS gate list requires two ordered pauses.
 
@@ -177,8 +195,9 @@ of evidence, the worker stops. It repeats the decision before publishing.
 The only automatic publication route in a Blueprint is an explicit same-PR
 handoff from a `review` worker on open or synchronize to an `implement`
 worker on a single PR label. Both need writer-only actors, trigger scope and
-the label tool. Both may read the PR, issue and files, search issues, post
-a comment and change labels. Only the writer may also use `report_progress`.
+the label tool. Both may read the PR, issue, their artifacts and files,
+search issues, post a comment and change labels. Only the reviewer may
+write PR artifacts, and only the writer may use `report_progress`.
 The compiler checks configuration. The workers check the event, approval,
 verdicts and history at run time. A completed run alone never requests a fix.
 

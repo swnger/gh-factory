@@ -95,7 +95,7 @@ func repositoryRoot(dir string) (string, error) {
 			return d, nil
 		}
 		if filepath.Dir(d) == d {
-			return "", fmt.Errorf("%s: keep the factory in a Git repository; hook paths and the hook output are relative to its root", dir)
+			return "", fmt.Errorf("%s: keep the factory in a Git repository; generated repository files are relative to its root", dir)
 		}
 	}
 }

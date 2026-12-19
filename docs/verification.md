@@ -1,5 +1,27 @@
 # Reference factory verification
 
+## Private sandbox checks on 19 December 2026
+
+On issue #21, a temporary planning automation with isolated labels and no
+code publication tools ran twice on `gpt-6.2-sol`. The first run created a
+plan artifact, asked which audience the README should serve and set the
+waiting label. A writer replied in ordinary prose. The second session
+updated the same artifact to version 2, linked the reply and the new version,
+removed the waiting label and asked for approval. No implementation started.
+The first prompt relied on a status heading that Copilot omitted in the
+comment. The reference now asks for the status explicitly and checks the
+approval question and version rather than depending on that heading.
+
+The sandbox accepted all seven definitions with temporary names and
+`enabled: false`. After apply, plan reported no changes. Removing the local
+map produced a local-only plan; apply restored the file byte for byte.
+We removed the temporary automations and labels and closed the test issue.
+The nine existing automations remained disabled. The group catalog still
+returned HTTP 404 with an empty body on API version `2026-03-10`.
+
+This pilot did not test publication, PR artifact writes, automatic revisions,
+or whether a cloud session reads a newly committed `AGENTS.md`.
+
 ## Offline checks on 13 December 2026
 
 The Linux build, tests, race detector and `go vet` passed. The built CLI

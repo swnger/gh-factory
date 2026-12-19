@@ -221,6 +221,12 @@ func (r *run) checkRevisionScope(writer bool) error {
 	}
 	for _, tool := range r.spec.Tools {
 		switch tool {
+		case "github/issue_artifact_read", "github/pull_request_artifact_read":
+			continue
+		case "github/pull_request_artifact_write":
+			if !writer {
+				continue
+			}
 		case "github/pull_request_read", "github/issue_read", "github/search_issues", "github/get_file_contents", "github/add_issue_comment", "github/update_issue_labels":
 			continue
 		case "report_progress":
@@ -347,6 +353,8 @@ func (f *Factory) checkHandoffs() error {
 	return nil
 }
 
+var openLabeledIssue = regexp.MustCompile(`^is:open label:"[^"\r\n]+"$`)
+
 func handoff(from *run, entries []entry, human bool) (entry, error) {
 	kind := resource(from.Triggers[0].Event)
 	for _, t := range from.Triggers {
@@ -376,7 +384,10 @@ func handoff(from *run, entries []entry, human bool) (entry, error) {
 		default:
 			if q := t.Filter["query"]; q != nil {
 				for _, src := range from.Triggers {
-					if q == "is:open" && !strings.HasSuffix(src.Event, "_closed") && src.Filter["query"] == nil {
+					// A reply on an open, labeled issue can hand off to an open-issue route.
+					query, _ := src.Filter["query"].(string)
+					reply := src.Event == "issue_comment" && openLabeledIssue.MatchString(query)
+					if q == "is:open" && !strings.HasSuffix(src.Event, "_closed") && (src.Filter["query"] == nil || reply) {
 						continue
 					}
 					if src.Filter["query"] != q {

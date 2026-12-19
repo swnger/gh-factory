@@ -13,6 +13,8 @@ triggers:
 x-copilot:
   tools:
     - github/pull_request_read
+    - github/issue_artifact_read
+    - github/pull_request_artifact_read
     - github/search_issues
     - github/issue_read
     - github/get_file_contents

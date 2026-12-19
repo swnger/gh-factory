@@ -10,9 +10,17 @@ triggers:
       query: "is:open"
     x-copilot:
       allow_copilot_triggers: true
+  - provider: github
+    event: issue_comment
+    filter:
+      query: 'is:open label:"factory:spec-input"'
+    x-copilot:
+      allow_copilot_triggers: false
 x-copilot:
   tools:
     - github/issue_read
+    - github/issue_artifact_read
+    - github/issue_artifact_write
     - github/search_pull_requests
     - github/get_file_contents
     - github/add_issue_comment

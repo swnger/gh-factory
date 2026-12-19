@@ -145,7 +145,7 @@ func TestSkillsSymlinks(t *testing.T) {
 
 func TestForemanNeedsDescription(t *testing.T) {
 	dir := referenceCopy(t)
-	replace(t, dir, workerPath("foreman"), "description: Starts,", "x-note: Starts,")
+	replace(t, dir, workerPath("foreman"), "description:", "x-note:")
 	f, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -164,7 +164,7 @@ func TestForemanNeedsDescription(t *testing.T) {
 
 func TestPromptDrift(t *testing.T) {
 	dir := referenceCopy(t)
-	replace(t, dir, "stages/spec.md", "Choose the smallest design", "Choose the simplest design")
+	replace(t, dir, "stages/spec.md", "Implementation plan", "Proposed design")
 	put(t, dir, "prompts/retired.md", "old prompt")
 	f, err := Load(dir)
 	if err != nil {
@@ -186,7 +186,7 @@ func TestPromptDrift(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "prompts", "spec.md"))
-	if err != nil || string(data) != f.Automations["spec"].Prompt || !strings.Contains(string(data), "Choose the simplest design") {
+	if err != nil || string(data) != f.Automations["spec"].Prompt || !strings.Contains(string(data), "Proposed design") {
 		t.Fatal("prompt file differs from the deployed prompt", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "prompts", "retired.md")); !os.IsNotExist(err) {

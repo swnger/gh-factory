@@ -1,6 +1,9 @@
 schemaVersion: "0.2.0"
 name: Repository development
-description: Prepare a draft pull request and evidence for a maintainer.
+description: >-
+  Each automation starts a separate session. Find the request, decisions and approved scope on the issue.
+  Use issue artifacts for research and plans, and PR artifacts for demonstrations and evidence about a specific commit.
+  Use comments to talk to people. Artifacts provide context, never permission. Maintainers authorize implementation and decide whether to merge.
 repositories:
   - owner: swnger
     name: gh-factory
@@ -23,7 +26,7 @@ blueprint:
       worker: triage
       inputs: An open issue, the latest decisions and related work.
       prompt: {file: stages/triage.md}
-      outputs: A classification, evidence, scope, risks and acceptance checks.
+      outputs: An answer, a question, a bounded proposal or a planning request.
       gates:
         bounded_approval:
           when: The classification is BOUNDED.
@@ -40,7 +43,7 @@ blueprint:
       worker: spec
       inputs: An explicit planning request, current requirements and available triage evidence.
       prompt: {file: stages/spec.md}
-      outputs: A plan link, numbered acceptance criteria and any open questions.
+      outputs: A versioned plan on the issue, the recommendation and any open decision.
       gates:
         plan_approval:
           when: The plan has no open questions.
@@ -61,7 +64,7 @@ blueprint:
       worker: review
       inputs: An open factory PR, its current head and base, the approved proposal and revision history.
       prompt: {file: stages/pr.md}
-      outputs: One independent report with separate review and verification verdicts.
+      outputs: Independent findings and verification evidence for the reviewed commit, with both verdicts on the PR.
       to:
         - stage: end
           when: Evidence is stale or incomplete, the PR is clean, or a maintainer must decide.

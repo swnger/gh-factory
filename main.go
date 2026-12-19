@@ -258,9 +258,9 @@ func command() *cobra.Command {
 		}}
 		c.Flags().BoolVar(&groups, "experimental-groups", false, groupsUsage)
 		if action == "plan" {
-			c.Short = "Show changes without modifying GitHub or the lockfile"
+			c.Short = "Preview GitHub and local AGENTS.md changes without writing"
 		} else {
-			c.Short = "Reconcile GitHub and checkpoint managed IDs"
+			c.Short = "Update local AGENTS.md, reconcile GitHub and checkpoint managed IDs"
 		}
 		root.AddCommand(c)
 	}
@@ -336,14 +336,25 @@ func runReconcile(cmd *cobra.Command, dir string, apply, groups bool) (err error
 	if err != nil {
 		return err
 	}
-	if len(plan.Changes) == 0 {
+	block, err := f.ReconcileAgents(apply)
+	if err != nil {
+		return err
+	}
+	if block != "" {
+		if apply {
+			fmt.Fprintln(cmd.OutOrStdout(), "Updated local AGENTS.md. Review and commit it to the default branch for Copilot.")
+		} else {
+			fmt.Fprintln(cmd.OutOrStdout(), "Update local AGENTS.md:")
+			fmt.Fprintln(cmd.OutOrStdout(), block)
+		}
+	} else if len(plan.Changes) == 0 {
 		fmt.Fprintln(cmd.OutOrStdout(), "No changes.")
 		return nil
 	}
 	for _, change := range plan.Changes {
 		fmt.Fprintln(cmd.OutOrStdout(), change)
 	}
-	if apply {
+	if apply && len(plan.Changes) > 0 {
 		return plan.Apply(cmd.Context(), dir)
 	}
 	return nil

@@ -77,7 +77,7 @@ func pages[T any](ctx context.Context, host, path string) ([]T, error) {
 	return slices.Concat(data...), nil
 }
 
-var triggered = regexp.MustCompile(`^Running automation "([^"]+)" for (?:new |updated )?(issue|pull request) #([0-9]+)$`)
+var triggered = regexp.MustCompile(`^Running automation "([^"]+)" for (?:new comment on |new |updated )?(issue|pull request) #([0-9]+)$`)
 var reportSHA = regexp.MustCompile(` [0-9a-f]{40}$`)
 
 func (r Run) match(t task) string {
