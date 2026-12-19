@@ -26,9 +26,7 @@ runs. Those require the [isolated pilot](#pilot-checks).
 The Linux checks passed for the reference factory and the worker-only
 example. The tests used temporary directories for initialization and
 generation. They used a fake GitHub client and a test lockfile for
-planning, application and import. The CI workflow runs the built CLI on
-Linux and Windows. See the [branch runs](https://github.com/swnger/gh-factory/actions/workflows/ci.yml?query=branch%3Acodex%2Freference-factory)
-for the result for each commit.
+planning, application and import.
 
 ## Live checks on 12 December 2026
 

@@ -167,4 +167,6 @@ gains and regressions before interpreting the pass-rate difference.
 
 Run `go test ./...` and `node --test internal/evals/testdata/*.cjs` to test
 locally. The offline grading tests skip locally when `vally` is absent.
-GitHub Actions installs Node.js 24 and Vally 0.23.0 and requires these tests.
+Install Node.js 24 and Vally 0.23.0 (`npm install -g @microsoft/vally-cli@0.23.0`)
+to run the grading tests too. The repository has no CI, so run these tests
+before you push.
