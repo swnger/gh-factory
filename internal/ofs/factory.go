@@ -97,6 +97,7 @@ type manifest struct {
 	Forges    []string     `yaml:"codeForges,omitempty"`
 	Defaults  layer        `yaml:"workerDefaults"`
 	Blueprint *scope       `yaml:"blueprint,omitempty"`
+	Hooks     []hookSource `yaml:"hooks,omitempty"`
 	Copilot   struct {
 		Host  string               `yaml:"host,omitempty"`
 		Type  string               `yaml:"type"`
@@ -110,6 +111,14 @@ type manifest struct {
 	Cloud          map[string]any `yaml:"cloudProviders,omitempty"`
 	Integrations   []any          `yaml:"integrations,omitempty"`
 	ScorerDefaults map[string]any `yaml:"scorerDefaults,omitempty"`
+}
+
+type hookSource struct {
+	Format     string
+	Path       string
+	Repository *repository
+	Strict     bool
+	OnAsk      string `yaml:"onAsk"`
 }
 
 type worker struct {
@@ -136,6 +145,10 @@ type source struct {
 	stages      map[string]*stage
 	automations map[string]*automation
 	unsupported string
+	dir         string
+	// hookEvents holds every source's hook entries, in declared order.
+	hookEvents []hookEvent
+	hookDirs   []string
 }
 
 type targetError struct{ error }
@@ -168,6 +181,9 @@ func directories(dir string) ([]string, error) {
 	}
 	var names []string
 	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "@") {
+			return nil, &targetError{fmt.Errorf("%s: remove it; gh-factory does not resolve shared Factory components, so it has nothing to override", filepath.Join(dir, entry.Name()))}
+		}
 		if !entry.IsDir() || !filepath.IsLocal(entry.Name()) {
 			return nil, fmt.Errorf("%s: expected a resource directory for %q", dir, entry.Name())
 		}
@@ -234,7 +250,7 @@ func readSource(dir string) (*source, error) {
 	if err := checkTree(dir); err != nil {
 		return nil, err
 	}
-	s := &source{workers: map[string]*worker{}, stages: map[string]*stage{}, automations: map[string]*automation{}}
+	s := &source{dir: dir, workers: map[string]*worker{}, stages: map[string]*stage{}, automations: map[string]*automation{}}
 	if _, err := readDoc(filepath.Join(dir, "factory.yaml"), "factory", &s.manifest); err != nil {
 		return nil, err
 	}
@@ -245,6 +261,22 @@ func readSource(dir string) (*source, error) {
 		if len(s.Forges) == 1 && r.Forge == "" {
 			s.Repos[i].Forge = s.Forges[0]
 		}
+	}
+	for _, shared := range []string{"imports", "routers"} {
+		if _, err := os.Lstat(filepath.Join(dir, shared)); err == nil {
+			return nil, &targetError{fmt.Errorf("%s/: remove it; gh-factory does not resolve shared Factory components, so define the components locally", shared)}
+		}
+	}
+	for _, kind := range []string{"runners", "scorers"} {
+		entries, _ := os.ReadDir(filepath.Join(dir, kind))
+		for _, entry := range entries {
+			if strings.HasPrefix(entry.Name(), "@") {
+				return nil, &targetError{fmt.Errorf("%s/%s: remove it; gh-factory does not resolve shared Factory components, so it has nothing to override", kind, entry.Name())}
+			}
+		}
+	}
+	if err := s.readHooks(dir); err != nil {
+		return nil, err
 	}
 	var err error
 	if s.skills, err = readSkills(dir); err != nil {
@@ -276,6 +308,16 @@ func readSource(dir string) (*source, error) {
 	}
 	if s.foreman == "" {
 		return nil, fmt.Errorf("workers/: declare exactly one foreman with workerRole")
+	}
+	// OFS lets workerDefaults omit both only when every worker selects its own.
+	// A selection names a model or a harness type; other harness fields only tune it.
+	selects := func(l layer) bool { t, _ := l.Harness["type"].(string); return l.Model != "" || t != "" }
+	if !selects(s.Defaults) {
+		for _, name := range names {
+			if w := s.workers[name]; !selects(w.layer) {
+				return nil, fmt.Errorf("%s: set model or harness.type, because factory.yaml workerDefaults selects neither", workerPath(name))
+			}
+		}
 	}
 	if err := s.checkLayer(dir, "factory.yaml workerDefaults", s.Defaults); err != nil {
 		return nil, err

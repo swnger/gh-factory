@@ -1,6 +1,6 @@
 # gh-factory
 
-`gh factory` compiles an [Open Factory Spec (OFS) 0.1](https://github.com/warpdotdev/open-factory-spec/blob/a2e08ab586c0c962b19a74cec89781c8bd6f88fa/SPEC.md)
+`gh factory` compiles an [Open Factory Spec (OFS) 0.2.0](https://github.com/warpdotdev/open-factory-spec/blob/131a6e04ef01c287967a0470a55a9cf48b05b907/SPEC.md)
 factory for GitHub Copilot. It produces cloud automation definitions and a
 [Foreman skill](.github/skills/foreman/SKILL.md) from the same source.
 
@@ -115,6 +115,13 @@ refuses symbolic links. Handwritten skills with other names stay
 unchanged. See the [original example](docs/handwritten-foreman/SKILL.md).
 `--check` reports missing, stale or unexpected files. It makes no changes.
 
+Factory-level `hooks` in `factory.yaml` name directories of Copilot hook
+files. `gh factory generate hooks` combines them, in the listed order, into
+`.github/hooks/gh-factory.json` in the factory's repository, where Copilot
+cloud agent runs them in every session. Commit the generated file to the
+default branch: Copilot loads hooks only from there. See
+[the profile](docs/copilot-profile.md#add-hooks) for the format and limits.
+
 To use another directory, give the same directory to each command.
 
 ```sh
@@ -203,6 +210,7 @@ gh factory validate examples/reference-factory
 gh factory validate examples/repo-triage
 gh factory generate prompts examples/reference-factory --check
 gh factory generate skills examples/reference-factory --check
+gh factory generate hooks examples/reference-factory --check
 ```
 
 See [RFC 0001](docs/rfcs/0001-ofs-blueprints.md) for the design and

@@ -7,7 +7,7 @@ residency. Put the repository and execution defaults in `factory.yaml`.
 This example defines one worker target without a Blueprint.
 
 ```yaml
-schemaVersion: "0.1"
+schemaVersion: "0.2.0"
 name: Issue intake
 repositories:
   - owner: acme
@@ -150,7 +150,10 @@ The profile rejects this list. One label event cannot prove both responses.
 Use separate stages with separate human events. The profile also rejects
 nested execution, inline Foreman sessions and unsupported runtime settings.
 These include runners, active secrets, harness credentials, network policies,
-MCP server definitions, webhooks, scorers and benchmarks.
+MCP server definitions, webhooks, scorers and benchmarks. The compiler
+resolves no shared Factory components, so it rejects `extends`, `params`,
+`agentDefaults`, `model: router:...`, `imports/`, `routers/` and
+`@<alias>` override paths.
 
 Do not use a transition list for parallel work. The reference reviewer
 checks the diff and runs verification in one session, separate from the
@@ -202,6 +205,68 @@ reference. [Copilot can replace the PR description](https://github.blog/changelo
 Check the [GitHub issue link](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)
 before merge. A description edit alone cannot start the checks.
 
+## Add hooks
+
+Hooks run commands at fixed points in a Copilot session, such as before
+each tool call, so they can enforce a rule that a prompt can only ask for.
+List hook sources at the top level of `factory.yaml`.
+
+```yaml
+hooks:
+  - format: copilot
+    path: .copilot-factory/hooks
+    repository: {owner: acme, name: payments}
+```
+
+`repository` must name the factory repository, and `path` is relative to
+its root, without `..` segments or symbolic links. Each `*.json` file
+directly in that directory uses the
+[Copilot hook format](https://docs.github.com/en/copilot/reference/hooks-reference):
+`version: 1` and a `hooks` object of event lists. A command entry needs a
+nonblank `bash`, or a nonblank `command` without `bash`, because an explicit
+`bash` wins on Linux; `type` defaults to `command`. An HTTP entry needs
+`type: http` and an `https://` URL with a host. Commands run from the
+repository root, so refer to scripts by their repository path, such as
+`.copilot-factory/hooks/protect.sh`.
+
+Use only events that Copilot cloud agent runs: `sessionStart`,
+`sessionEnd`, `userPromptSubmitted`, `userPromptTransformed`, `preToolUse`,
+`postToolUse`, `postToolUseFailure`, `agentStop`, `subagentStart`,
+`subagentStop`, `errorOccurred` and `preCompact`. The profile also rejects
+CLI-only fields such as `exec` and `args`, `disableAllHooks`, and fields
+of the wrong type, because Copilot drops such an entry without an error.
+It checks only that a `matcher` is a string: GitHub does not document the
+regular expression dialect, so test each matcher in a Copilot session.
+
+`gh factory generate hooks` writes every entry into one file,
+`.github/hooks/gh-factory.json` in the factory's Git repository, wherever
+you run the command. Each event list holds the sources in their listed
+order, and each source's files in name order. Copilot runs the entries of
+one event list in that order. The generator owns only that file, replaces
+it in one step and removes it when the factory declares no hooks. Copilot
+loads hooks only from the default branch, so a hook takes effect after you
+merge the generated file.
+
+Copilot cloud agent runs these hooks in every session in the repository,
+not only in factory automations. Copilot CLI and other Copilot agents also
+run them in local checkouts.
+
+Copilot's failure handling differs from OFS for the sources it accepts,
+which are not strict. A `preToolUse` command that crashes or exits with a
+nonzero status denies the tool call, although OFS says an error in a
+non-strict source does not by itself deny the action. A hook that times
+out allows the call. Other events log a failure and continue.
+
+The profile rejects hooks that Copilot cannot run as declared:
+
+- `workerDefaults.hooks` and worker `hooks`, because a cloud agent session
+  cannot limit hooks to one automation. An empty list is accepted.
+- `strict: true`, because Copilot allows the action when a hook times out.
+- `onAsk: fail_run`, because Copilot denies an unanswered request and
+  continues the run.
+- Other formats, such as `cursor`, and sources outside the factory
+  repository or in `.github/hooks/` itself.
+
 ## Configure GitHub
 
 Use `triggers[].provider`, `event` and `filter` for event selection.
@@ -233,8 +298,10 @@ Limit observer tools to read operations. Never store credentials in source files
 
 ## Update the offline schemas
 
-The [OFS source](https://github.com/warpdotdev/open-factory-spec/tree/a2e08ab586c0c962b19a74cec89781c8bd6f88fa)
-uses revision `a2e08ab586c0c962b19a74cec89781c8bd6f88fa`.
+The [OFS source](https://github.com/warpdotdev/open-factory-spec/tree/131a6e04ef01c287967a0470a55a9cf48b05b907)
+uses revision `131a6e04ef01c287967a0470a55a9cf48b05b907`, OFS 0.2.0.
+Factories must declare `schemaVersion: "0.2.0"`, the only version the
+compiler supports.
 See [NOTICE](../internal/ofs/NOTICE) and [the license](../internal/ofs/schemas/LICENSE).
 
 1. Check out the selected upstream revision. Compare `SPEC.md` with the previous revision.

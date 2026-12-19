@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -21,8 +23,9 @@ var compile = sync.OnceValues(func() (map[string]*jsonschema.Schema, error) {
 	c := jsonschema.NewCompiler()
 	files, _ := schemas.ReadDir("schemas")
 	paths := map[string]string{"triggers": "triggers.json"}
+	// Prefix the Copilot profile schemas so OFS schema names cannot replace them.
 	for _, name := range []string{"root", "settings", "trigger"} {
-		paths[name] = "profile.json#/$defs/" + name
+		paths["copilot-"+name] = "profile.json#/$defs/" + name
 	}
 	resources := []string{"profile.json", "triggers.json"}
 	for _, file := range files {
@@ -86,6 +89,9 @@ func decode(data []byte, kind string, dst any) error {
 	}
 	if kind != "skill" {
 		if err := validate(kind, value); err != nil {
+			if m, ok := value.(map[string]any); ok && kind == "factory" && m["schemaVersion"] == "0.1" {
+				return fmt.Errorf(`schemaVersion: gh-factory supports only OFS "0.2.0"`)
+			}
 			if kind == "automation" {
 				if m, ok := value.(map[string]any); ok && m["stage"] != nil {
 					for _, k := range []string{"worker", "model", "harness", "runner", "secrets", "mcpServers", "requiredRepos"} {
@@ -100,11 +106,66 @@ func decode(data []byte, kind string, dst any) error {
 		if err := extensions(value, kind); err != nil {
 			return &targetError{err}
 		}
+		if err := unshared(value, kind); err != nil {
+			return &targetError{err}
+		}
 	}
 	if dst == nil {
 		return nil
 	}
 	return doc.Decode(dst)
+}
+
+// unshared rejects the OFS 0.2.0 fields that this profile cannot resolve,
+// so that a valid declaration never compiles without its effect.
+func unshared(value any, kind string) error {
+	m, _ := value.(map[string]any)
+	const shared = "remove it; gh-factory does not resolve shared Factory components, so define the component locally"
+	perWorker := "remove it or leave it empty; Copilot cannot limit hooks to one worker, so use the top-level hooks list in factory.yaml"
+	if list, _ := m["hooks"].([]any); kind == "worker" && len(list) > 0 {
+		return fmt.Errorf("hooks: %s", perWorker)
+	}
+	if _, ok := m["extends"]; ok {
+		return fmt.Errorf("extends: %s", shared)
+	}
+	if _, ok := m["params"]; ok && kind == "worker" {
+		return fmt.Errorf("params: %s", shared)
+	}
+	if model, _ := m["model"].(string); strings.HasPrefix(model, "router:") {
+		return fmt.Errorf("model: %s", shared)
+	}
+	if kind != "factory" {
+		return nil
+	}
+	if _, ok := m["agentDefaults"]; ok {
+		return fmt.Errorf("agentDefaults: rename it to workerDefaults")
+	}
+	defaults, _ := m["workerDefaults"].(map[string]any)
+	if model, _ := defaults["model"].(string); strings.HasPrefix(model, "router:") {
+		return fmt.Errorf("workerDefaults.model: %s", shared)
+	}
+	if list, _ := defaults["hooks"].([]any); len(list) > 0 {
+		return fmt.Errorf("workerDefaults.hooks: %s", perWorker)
+	}
+	var scope func(path string, s map[string]any) error
+	scope = func(path string, s map[string]any) error {
+		if _, ok := s["extends"]; ok {
+			return fmt.Errorf("%s.extends: %s", path, shared)
+		}
+		stages, _ := s["stages"].(map[string]any)
+		for _, name := range slices.Sorted(maps.Keys(stages)) {
+			if st, ok := stages[name].(map[string]any); ok {
+				if err := scope(path+".stages."+name, st); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	if b, ok := m["blueprint"].(map[string]any); ok {
+		return scope("blueprint", b)
+	}
+	return nil
 }
 
 func extensions(value any, path string) error {
@@ -115,11 +176,11 @@ func extensions(value any, path string) error {
 				var schema string
 				switch path {
 				case "factory":
-					schema = "root"
+					schema = "copilot-root"
 				case "factory.workerDefaults", "worker", "automation":
-					schema = "settings"
+					schema = "copilot-settings"
 				case "automation.triggers":
-					schema = "trigger"
+					schema = "copilot-trigger"
 				default:
 					return fmt.Errorf("%s: remove misplaced x-copilot", path)
 				}

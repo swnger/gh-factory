@@ -228,7 +228,28 @@ func command() *cobra.Command {
 		return nil
 	}}
 	prompts.Flags().BoolVar(&checkPrompts, "check", false, "Report missing, stale or unexpected files without writing")
-	generate.AddCommand(skills, prompts)
+	var hooksOut string
+	var checkHooks bool
+	hooks := &cobra.Command{Use: "hooks [dir]", Short: "Generate or check the factory-level Copilot hook files offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		f, err := ofs.Load(directory(args))
+		if err != nil {
+			return err
+		}
+		out := hooksOut
+		if out == "" {
+			if out, err = f.HooksDir(); err != nil {
+				return err
+			}
+		}
+		if err := f.GenerateHooks(out, checkHooks); err != nil {
+			return err
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "Hooks are current in %s for %s\n", out, f.Repo)
+		return nil
+	}}
+	hooks.Flags().StringVar(&hooksOut, "output-dir", "", "Directory for gh-factory.json (default: .github/hooks in the factory's Git repository)")
+	hooks.Flags().BoolVar(&checkHooks, "check", false, "Report missing, stale or unexpected files without writing")
+	generate.AddCommand(skills, prompts, hooks)
 	root.AddCommand(initCmd, validate, pullCmd, deleteCmd, generate, evals.Command(target))
 	for _, action := range []string{"plan", "apply"} {
 		var groups bool

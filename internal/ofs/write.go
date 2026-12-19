@@ -86,7 +86,7 @@ func writeDoc(path string, header any, markdown bool, body string) error {
 }
 
 func Write(dir string, f *Factory) error {
-	m := manifest{Version: "0.1", Name: f.Repo.Name + " factory", Repos: []repository{{Repo: f.Repo}}}
+	m := manifest{Version: "0.2.0", Name: f.Repo.Name + " factory", Repos: []repository{{Repo: f.Repo}}}
 	m.Defaults.Harness = map[string]any{"type": "github-copilot", "model": ""}
 	if err := writeDoc(filepath.Join(dir, workerPath("foreman")), worker{Role: "foreman"}, true, ""); err != nil {
 		return err

@@ -24,7 +24,7 @@ func put(t *testing.T, dir, path, text string) {
 
 func TestAutomationOverridesFactoryDefaults(t *testing.T) {
 	dir := t.TempDir()
-	put(t, dir, "factory.yaml", `schemaVersion: "0.1"
+	put(t, dir, "factory.yaml", `schemaVersion: "0.2.0"
 name: Demo
 repositories: [{owner: o, name: r}]
 workerDefaults:
@@ -87,7 +87,7 @@ func TestRejectInvalidAutomation(t *testing.T) {
 
 func minimal(t *testing.T, dir string) {
 	t.Helper()
-	put(t, dir, "factory.yaml", "schemaVersion: '0.1'\nname: Demo\nrepositories: [{owner: o, name: r}]\nworkerDefaults: {model: one}\n")
+	put(t, dir, "factory.yaml", "schemaVersion: '0.2.0'\nname: Demo\nrepositories: [{owner: o, name: r}]\nworkerDefaults: {model: one}\n")
 	put(t, dir, "workers/lead/worker.md", "---\nworkerRole: foreman\n---\n")
 }
 func TestFilterCannotOverridePolicy(t *testing.T) {
@@ -129,7 +129,7 @@ func TestWeeklySchedule(t *testing.T) {
 
 func TestWorkerLayers(t *testing.T) {
 	dir := t.TempDir()
-	put(t, dir, "factory.yaml", `schemaVersion: "0.1"
+	put(t, dir, "factory.yaml", `schemaVersion: "0.2.0"
 name: Test
 repositories: [{owner: o, name: r}]
 workerDefaults:

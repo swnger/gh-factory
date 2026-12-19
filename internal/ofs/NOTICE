@@ -22,6 +22,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-schemas/*.json are unmodified Open Factory Spec 0.1 schemas from
-https://github.com/warpdotdev/open-factory-spec/tree/a2e08ab586c0c962b19a74cec89781c8bd6f88fa/schemas
+schemas/*.json are unmodified Open Factory Spec 0.2.0 schemas from
+https://github.com/warpdotdev/open-factory-spec/tree/131a6e04ef01c287967a0470a55a9cf48b05b907/schemas
 Copyright (c) 2026 Warp. See schemas/LICENSE for the MIT license.

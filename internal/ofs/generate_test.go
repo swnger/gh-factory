@@ -1,6 +1,8 @@
 package ofs
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -189,5 +191,195 @@ func TestPromptDrift(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "prompts", "retired.md")); !os.IsNotExist(err) {
 		t.Fatal("kept a prompt for a missing automation")
+	}
+}
+
+// hookFactory places a minimal factory at repo/factory with hooks in repo/guard.
+func hookFactory(t *testing.T, hooks string) (repo, dir string) {
+	t.Helper()
+	return hookFactoryIn(t, t.TempDir(), hooks)
+}
+
+func hookFactoryIn(t *testing.T, repo, hooks string) (string, string) {
+	t.Helper()
+	dir := filepath.Join(repo, "factory")
+	minimal(t, dir)
+	if err := os.Mkdir(filepath.Join(repo, ".git"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	put(t, dir, "automations/hello/automation.md", "---\ntriggers: [{provider: github, event: manual}]\n---\nPrompt")
+	data, err := os.ReadFile(filepath.Join(dir, "factory.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, dir, "factory.yaml", string(data)+hooks)
+	return repo, dir
+}
+
+const guardHook = `{"version": 1, "hooks": {"preToolUse": [{"type": "command", "bash": "guard/deny.sh", "timeoutSec": 10}]}}`
+
+func TestHooksPublishInDeclaredOrder(t *testing.T) {
+	// Eleven sources make 1, 10, 11, 2 sort differently from the declared order.
+	var sources strings.Builder
+	sources.WriteString("hooks:\n")
+	repo := t.TempDir()
+	for i := 1; i <= 11; i++ {
+		fmt.Fprintf(&sources, "  - {format: copilot, path: s%d, repository: {owner: o, name: r}}\n", i)
+		put(t, repo, fmt.Sprintf("s%d/a.json", i), fmt.Sprintf(`{"version": 1, "hooks": {"sessionStart": [{"bash": "echo %d"}]}}`, i))
+	}
+	put(t, repo, "s1/b.json", `{"version": 1, "hooks": {"sessionStart": [{"command": "echo 1b"}], "preToolUse": [{"type": "http", "url": "https://audit.example/pre"}]}}`)
+	repo, dir := hookFactoryIn(t, repo, sources.String())
+	f, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := f.HooksDir()
+	if err != nil || out != filepath.Join(repo, ".github", "hooks") {
+		t.Fatalf("expected the factory repository's .github/hooks, got %q %v", out, err)
+	}
+	// Files the generator did not write stay, whatever their names.
+	put(t, out, "gh-factory-handwritten.json", "handwritten")
+	if err := os.MkdirAll(filepath.Join(out, "gh-factory-config.json"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.GenerateHooks(out, true); err == nil || !strings.Contains(err.Error(), "missing") {
+		t.Fatalf("expected a missing file, got %v", err)
+	}
+	if err := f.GenerateHooks(out, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.GenerateHooks(out, true); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Version int
+		Hooks   map[string][]map[string]string
+	}
+	data, _ := os.ReadFile(filepath.Join(out, "gh-factory.json"))
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	for _, e := range got.Hooks["sessionStart"] {
+		order = append(order, e["bash"]+e["command"])
+	}
+	if want := "echo 1,echo 1b,echo 2,echo 3,echo 4,echo 5,echo 6,echo 7,echo 8,echo 9,echo 10,echo 11"; got.Version != 1 || strings.Join(order, ",") != want ||
+		len(got.Hooks["preToolUse"]) != 1 || got.Hooks["preToolUse"][0]["url"] != "https://audit.example/pre" {
+		t.Fatalf("expected the sources in declared order, got %s", data)
+	}
+	// Removing the sources removes only the generated file.
+	put(t, dir, "factory.yaml", "schemaVersion: '0.2.0'\nname: Demo\nrepositories: [{owner: o, name: r}]\nworkerDefaults: {model: one}\n")
+	if f, err = Load(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.GenerateHooks(out, true); err == nil || !strings.Contains(err.Error(), "unexpected") {
+		t.Fatalf("expected an unexpected file, got %v", err)
+	}
+	if err := f.GenerateHooks(out, false); err != nil {
+		t.Fatal(err)
+	}
+	files, _ := os.ReadDir(out)
+	if len(files) != 2 || files[0].Name() != "gh-factory-config.json" || files[1].Name() != "gh-factory-handwritten.json" {
+		t.Fatalf("expected only the files the generator did not write, got %v", files)
+	}
+}
+
+func TestRejectUnsupportedOFS02(t *testing.T) {
+	const source = "hooks: [{format: copilot, path: guard, repository: {owner: o, name: r}%s}]\n"
+	plain := strings.ReplaceAll(source, "%s", "")
+	entry := func(event, fields string) string {
+		return `{"version": 1, "hooks": {"` + event + `": [{` + fields + `}]}}`
+	}
+	for _, tt := range []struct{ name, factory, path, text, want string }{
+		{"version 0.1", "", "factory.yaml", "schemaVersion: '0.1'\nname: Demo\nrepositories: [{owner: o, name: r}]\nworkerDefaults: {model: one}\n", `supports only OFS "0.2.0"`},
+		{"strict", strings.ReplaceAll(source, "%s", ", strict: true"), "", "", "strict: remove it"},
+		{"fail run", strings.ReplaceAll(source, "%s", ", onAsk: fail_run"), "", "", "onAsk: use deny"},
+		{"cursor format", "hooks: [{format: cursor, path: guard, repository: {owner: o, name: r}}]\n", "", "", "format: use copilot"},
+		{"runner path", "hooks: [{format: copilot, path: /opt/hooks}]\n", "", "", "set repository"},
+		{"other repository", "hooks: [{format: copilot, path: guard, repository: {owner: o, name: other}}]\n", "", "", "declare o/other once"},
+		{"parent path", "hooks: [{format: copilot, path: ../guard, repository: {owner: o, name: r}}]\n", "", "", "no .. segment"},
+		{"inner parent path", "hooks: [{format: copilot, path: temp/../guard, repository: {owner: o, name: r}}]\n", "", "", "no .. segment"},
+		{"publish directory", "hooks: [{format: copilot, path: .github/hooks, repository: {owner: o, name: r}}]\n", "", "", "outside .github/hooks"},
+		{"symlinked source", "hooks: [{format: copilot, path: linked, repository: {owner: o, name: r}}]\n", "", "", "symlink"},
+		{"untyped http", plain, "../guard/protect.json", entry("preToolUse", `"url": "https://audit.example"`), "command: set a nonblank bash"},
+		{"windows only", plain, "../guard/protect.json", entry("preToolUse", `"type": "command", "powershell": "x"`), "set a nonblank bash"},
+		{"cli exec", plain, "../guard/protect.json", entry("preToolUse", `"exec": "x", "bash": "x"`), "exec runs only in Copilot CLI"},
+		{"timeout text", plain, "../guard/protect.json", entry("preToolUse", `"bash": "x", "timeoutSec": "fast"`), "timeoutSec"},
+		{"env flag", plain, "../guard/protect.json", entry("preToolUse", `"bash": "x", "env": true`), "env: use an object"},
+		{"numeric matcher", plain, "../guard/protect.json", entry("preToolUse", `"bash": "x", "matcher": 3`), "matcher: use a string"},
+		{"blank bash", plain, "../guard/protect.json", entry("preToolUse", `"bash": "  "`), "bash: set a nonblank bash"},
+		{"blank bash shadows command", plain, "../guard/protect.json", entry("preToolUse", `"bash": "  ", "command": "echo ok"`), "bash: set a nonblank bash"},
+		{"blank command", plain, "../guard/protect.json", entry("preToolUse", `"command": " "`), "command: set a nonblank bash"},
+		{"null type", plain, "../guard/protect.json", entry("preToolUse", `"type": null, "bash": "x"`), "type: use command or http"},
+		{"port without host", plain, "../guard/protect.json", entry("sessionEnd", `"type": "http", "url": "https://:443/test"`), "with a host"},
+		{"port out of range", plain, "../guard/protect.json", entry("sessionEnd", `"type": "http", "url": "https://a.example:99999/"`), "port from 1 to 65535"},
+		{"url without host", plain, "../guard/protect.json", entry("sessionEnd", `"type": "http", "url": "https://"`), "with a host"},
+		{"numeric headers", plain, "../guard/protect.json", entry("sessionEnd", `"type": "http", "url": "https://a.example", "headers": 12`), "headers"},
+		{"permission request", plain, "../guard/protect.json", entry("permissionRequest", `"bash": "x"`), "hooks.permissionRequest: use an event"},
+		{"notification", plain, "../guard/protect.json", entry("notification", `"bash": "x"`), "hooks.notification: use an event"},
+		{"pascal case", plain, "../guard/protect.json", entry("PreToolUse", `"bash": "x"`), "hooks.PreToolUse: use an event"},
+		{"disabled file", plain, "../guard/protect.json", `{"version": 1, "disableAllHooks": true, "hooks": {}}`, "disableAllHooks"},
+		{"default hooks", "", "factory.yaml", "schemaVersion: '0.2.0'\nname: Demo\nrepositories: [{owner: o, name: r}]\nworkerDefaults: {model: one, hooks: [{format: copilot, path: guard}]}\n", "workerDefaults.hooks"},
+		{"worker hooks", "", "workers/lead/worker.md", "---\nworkerRole: foreman\nhooks: [{format: copilot, path: guard}]\n---\n", "use the top-level hooks list"},
+		{"agentDefaults", "", "factory.yaml", "schemaVersion: '0.2.0'\nname: Demo\nrepositories: [{owner: o, name: r}]\nagentDefaults: {model: one}\n", "rename it to workerDefaults"},
+		{"worker without model", "", "factory.yaml", "schemaVersion: '0.2.0'\nname: Demo\nrepositories: [{owner: o, name: r}]\nworkerDefaults: {}\n", "workers/lead/worker.md: set model or harness"},
+		{"worker with only auth", "", "factory.yaml", "schemaVersion: '0.2.0'\nname: Demo\nrepositories: [{owner: o, name: r}]\nworkerDefaults: {}\n", "workers/lead/worker.md: set model or harness"},
+		{"worker with only reasoning", "", "factory.yaml", "schemaVersion: '0.2.0'\nname: Demo\nrepositories: [{owner: o, name: r}]\nworkerDefaults: {}\n", "workers/lead/worker.md: set model or harness"},
+		{"skill override", "", "skills/@local/SKILL.md", "---\nname: '@local'\ndescription: d\n---\nx", "nothing to override"},
+		{"router model", "", "workers/lead/worker.md", "---\nworkerRole: foreman\nmodel: router:ci/team\n---\n", "model: remove it"},
+		{"factory extends", "extends: acme/base\n", "", "", "extends: remove it"},
+		{"worker extends", "", "workers/lead/worker.md", "---\nworkerRole: foreman\nextends: acme/lead\n---\n", "extends: remove it"},
+		{"automation extends", "", "automations/hello/automation.md", "---\nextends: acme/hello\n---\nPrompt", "extends: remove it"},
+		{"stage extends", "blueprint: {worker: lead, start: {to: work}, stages: {work: {extends: acme/flow, to: end}}}\n", "", "", "blueprint.stages.work.extends"},
+		{"imports", "", "imports/acme.yaml", "source: acme/shared\n", "imports/: remove it"},
+		{"routers", "", "routers/@acme/fast.yaml", "{}\n", "routers/: remove it"},
+		{"worker override", "", "workers/@acme/lead/worker.md", "---\n---\n", "nothing to override"},
+		{"runner override", "", "runners/@acme/linux.yaml", "{}\n", "runners/@acme: remove it"},
+		{"scorer override", "", "scorers/@acme/quality/scorer.md", "---\n---\nRubric", "scorers/@acme: remove it"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			repo, dir := hookFactory(t, tt.factory)
+			put(t, repo, "guard/protect.json", guardHook)
+			if strings.Contains(tt.factory, "path: linked") {
+				if err := os.Symlink(filepath.Join(repo, "guard"), filepath.Join(repo, "linked")); err != nil {
+					t.Skip(err)
+				}
+			}
+			if harness, ok := map[string]string{"worker with only reasoning": "{reasoningLevel: high}", "worker with only auth": "{auth: null}"}[tt.name]; ok {
+				// The automation's model must not hide the worker's missing selection.
+				put(t, dir, "workers/lead/worker.md", "---\nworkerRole: foreman\nharness: "+harness+"\n---\n")
+				put(t, dir, "automations/hello/automation.md", "---\nmodel: override\ntriggers: [{provider: github, event: manual}]\n---\nPrompt")
+			}
+			if tt.path != "" {
+				put(t, dir, tt.path, tt.text)
+			}
+			if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("want %q, got %v", tt.want, err)
+			}
+		})
+	}
+}
+
+// The generated file must pass the same checks as a source, including
+// events whose list is empty, which Copilot rejects as null.
+func TestHooksRoundTrip(t *testing.T) {
+	repo, dir := hookFactory(t, "hooks: [{format: copilot, path: guard, repository: {owner: o, name: r}}]\n")
+	put(t, repo, "guard/protect.json", `{"version": 1, "hooks": {"sessionStart": [], "preToolUse": [`+
+		`{"bash": "guard/deny.sh", "matcher": "(?!bash).*", "env": {"MODE": "strict"}}, {"command": "true", "matcher": "(?i)edit"}]}}`)
+	f, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(repo, ".github", "hooks")
+	if err := f.GenerateHooks(out, false); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "gh-factory.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, err := parseHookFile(string(data))
+	if err != nil || len(events) != 1 || events[0].name != "preToolUse" || len(events[0].entries) != 2 {
+		t.Fatalf("generated file must parse as a source with only non-empty events: %v %s", err, data)
 	}
 }

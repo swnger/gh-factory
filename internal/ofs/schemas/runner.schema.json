@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "runners/<name>.yaml (0.1)",
+  "title": "runners/<name>.yaml (0.2.0)",
   "description": "Execution environment specification for runs. The runner's identity comes from its file name.",
   "type": "object",
   "additionalProperties": false,
@@ -8,6 +8,10 @@
     "^x-": {}
   },
   "properties": {
+    "extends": {
+      "$ref": "common.schema.json#/$defs/sharedComponentExtends",
+      "description": "Imported shared runner to inherit from (<alias>/<name> or cross-source { source, path?, name })."
+    },
     "description": {
       "$ref": "common.schema.json#/$defs/optionalText"
     },
@@ -122,65 +126,78 @@
   "allOf": [
     {
       "if": {
-        "$ref": "#/$defs/declaresLinuxOrDefault"
-      },
-      "then": {
-        "required": [
-          "platform"
-        ],
-        "properties": {
-          "platform": {
-            "required": [
-              "linux"
-            ],
-            "not": {
-              "required": [
-                "mac"
-              ]
-            }
-          }
+        "not": {
+          "required": [
+            "extends"
+          ]
         }
-      }
-    },
-    {
-      "if": {
-        "$ref": "#/$defs/declaresMacOS"
       },
       "then": {
-        "properties": {
-          "platform": {
-            "not": {
+        "allOf": [
+          {
+            "if": {
+              "$ref": "#/$defs/declaresLinuxOrDefault"
+            },
+            "then": {
               "required": [
-                "linux"
-              ]
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "$ref": "#/$defs/declaresWindows"
-      },
-      "then": {
-        "properties": {
-          "platform": {
-            "not": {
-              "anyOf": [
-                {
+                "platform"
+              ],
+              "properties": {
+                "platform": {
                   "required": [
                     "linux"
-                  ]
-                },
-                {
-                  "required": [
-                    "mac"
-                  ]
+                  ],
+                  "not": {
+                    "required": [
+                      "mac"
+                    ]
+                  }
                 }
-              ]
+              }
+            }
+          },
+          {
+            "if": {
+              "$ref": "#/$defs/declaresMacOS"
+            },
+            "then": {
+              "properties": {
+                "platform": {
+                  "not": {
+                    "required": [
+                      "linux"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "$ref": "#/$defs/declaresWindows"
+            },
+            "then": {
+              "properties": {
+                "platform": {
+                  "not": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "linux"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "mac"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
             }
           }
-        }
+        ]
       }
     }
   ],

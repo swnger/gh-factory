@@ -300,3 +300,50 @@ func TestInitRejectsSymlink(t *testing.T) {
 		t.Fatal("symlink changed")
 	}
 }
+
+// Generating hooks for a factory in another repository must write there,
+// not into the repository where the command runs.
+func TestHooksFollowTheFactoryRepository(t *testing.T) {
+	root := t.TempDir()
+	here, other := filepath.Join(root, "here"), filepath.Join(root, "other")
+	for _, repo := range []string{here, other} {
+		if err := os.MkdirAll(filepath.Join(repo, ".git"), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mine := filepath.Join(here, ".github", "hooks", "gh-factory.json")
+	if err := os.MkdirAll(filepath.Dir(mine), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mine, []byte("mine"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	factory := filepath.Join(other, "factory")
+	if _, err := initFactory(factory, githubapi.Repo{Owner: "o", Name: "r"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(other, "guard"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(other, "guard", "a.json"), []byte(`{"version": 1, "hooks": {"sessionStart": [{"bash": "true"}]}}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(factory, "factory.yaml")
+	data, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manifest, append(data, "hooks: [{format: copilot, path: guard, repository: {owner: o, name: r}}]\n"...), 0644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(here)
+	if out, err := cli(t, "generate", "hooks", "../other/factory"); err != nil || !strings.Contains(out, filepath.Join(other, ".github", "hooks")) {
+		t.Fatalf("generate hooks: %q %v", out, err)
+	}
+	if data, _ := os.ReadFile(mine); string(data) != "mine" {
+		t.Fatalf("changed the current repository's hooks: %q", data)
+	}
+	if _, err := os.Stat(filepath.Join(other, ".github", "hooks", "gh-factory.json")); err != nil {
+		t.Fatal(err)
+	}
+}
