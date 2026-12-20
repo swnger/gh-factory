@@ -52,14 +52,13 @@ factory directory, give that directory to each command.
 `init` installs `foreman`, `github-artifacts`, `github-reactions` and
 `technical-writing` in `.github/skills/`. Edit their sources in
 `workers/foreman/` and `skills/`.
-After customization, regenerate the prompts and skills and commit both with
+After customization, rebuild the prompts and skills and commit both with
 the factory so Copilot can discover the skills in the repository.
 
 ```sh
 gh factory validate
-gh factory generate prompts
-gh factory generate skills
-gh factory generate skills --check
+gh factory build
+gh factory build --check
 gh factory validate --live
 gh factory plan
 ```

@@ -56,18 +56,21 @@ func cli(t *testing.T, args ...string) (string, error) {
 	return output.String(), err
 }
 
-func TestControlDefaultsToUI(t *testing.T) {
+func TestControlCommands(t *testing.T) {
 	t.Chdir(t.TempDir())
-	for _, args := range [][]string{{"control"}, {"control", "ui"}} {
-		// A missing ref exercises UI startup without leaving a server running.
-		_, err := cli(t, append(args, "-R", "a/b", "--data-dir", "history", "--port", "0", "--ref", "missing")...)
-		if err == nil || !strings.Contains(err.Error(), `cannot resolve local commit "missing"`) {
-			t.Errorf("%v: expected blueprint lookup, got %v", args, err)
-		}
+	// A missing ref exercises UI startup without leaving a server running.
+	_, err := cli(t, "control", "-R", "a/b", "--data-dir", "history", "--port", "0", "--ref", "missing")
+	if err == nil || !strings.Contains(err.Error(), `cannot resolve local commit "missing"`) {
+		t.Errorf("expected blueprint lookup, got %v", err)
 	}
-	out, err := cli(t, "control", "sets", "-R", "a/b", "--data-dir", "history")
+	out, err := cli(t, "evals", "--json", "-R", "a/b", "--data-dir", "history")
 	if err != nil || strings.TrimSpace(out) != "{}" {
-		t.Errorf("control sets: got %q, %v", out, err)
+		t.Errorf("evals --json: got %q, %v", out, err)
+	}
+	for _, args := range [][]string{{"evals", "grade"}, {"evals", "grade", "set", "--outputs", "batch.json"}} {
+		if _, err := cli(t, append(args, "-R", "a/b", "--data-dir", "history")...); err == nil || !strings.Contains(err.Error(), "either a SET-ID or --outputs") {
+			t.Errorf("%v: expected one grading source, got %v", args, err)
+		}
 	}
 }
 
@@ -75,7 +78,7 @@ func TestInvalidCaptureLeavesNoHistory(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	for _, flags := range [][]string{nil, {"--issue", "0"}, {"--issue", "7", "--pr", "7"}, {"--issue", "7", "--pr", "-1"}, {"--issue", "7", "--pr", "0"}} {
 		dir := filepath.Join(t.TempDir(), "history")
-		args := []string{"control", "capture", "-R", "a/b", "--data-dir", dir}
+		args := []string{"capture", "-R", "a/b", "--data-dir", dir}
 		if _, err := cli(t, append(args, flags...)...); err == nil || !strings.Contains(err.Error(), "--issue") {
 			t.Errorf("%v: expected number validation, got %v", flags, err)
 		}
@@ -160,7 +163,7 @@ func TestEvalsDefaultDirectories(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", base)
 	t.Setenv("GH_HOST", "octo.ghe.com")
 	for selector, key := range map[string]string{"github.com/A/B": "a/b", "A/B": "octo.ghe.com/a/b"} {
-		if _, err := cli(t, "control", "sets", "-R", selector); err != nil {
+		if _, err := cli(t, "evals", "-R", selector); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := os.Stat(filepath.Join(base, "gh-factory", "evals", key, "history.sqlite")); err != nil {
@@ -202,7 +205,7 @@ func TestOfflineInit(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, want := range []string{"acme/payments", "shared", "7 enabled", "charges", "validate", "generate skills"} {
+			for _, want := range []string{"acme/payments", "shared", "7 enabled", "charges", "validate", "build"} {
 				if !strings.Contains(out, want) {
 					t.Fatalf("missing %s in %s", want, out)
 				}
@@ -222,8 +225,8 @@ func TestOfflineInit(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if _, err := cli(t, "generate", "skills", test.dir, "--check"); err != nil {
-				t.Fatal("init must install current skills:", err)
+			if _, err := cli(t, "build", test.dir, "--check"); err != nil {
+				t.Fatal("init must install current skills and prompts:", err)
 			}
 			for _, path := range []string{
 				"examples",
@@ -252,10 +255,7 @@ func TestOfflineInit(t *testing.T) {
 			if _, err := cli(t, "validate", test.dir); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := cli(t, "generate", "prompts", test.dir, "--check"); err != nil {
-				t.Fatal("init must write current prompts:", err)
-			}
-			if _, err := cli(t, "generate", "skills", test.dir, "--output-dir", "preview"); err != nil {
+			if _, err := cli(t, "build", test.dir, "--skills-dir", "preview"); err != nil {
 				t.Fatal(err)
 			}
 			for _, name := range []string{filepath.Join("automations", "spec", "automation.md"), filepath.Join("stages", "triage.md"), filepath.Join("stages", "spec.md")} {
@@ -272,13 +272,13 @@ func TestOfflineInit(t *testing.T) {
 			if _, err := cli(t, append([]string{"init"}, test.args...)...); err == nil {
 				t.Fatal("second init succeeded")
 			}
-			if _, err := cli(t, "generate", "skills", test.dir, "--output-dir", "preview", "--check"); err != nil {
-				t.Fatal("a trigger change should not require regenerating Foreman:", err)
+			if _, err := cli(t, "build", test.dir, "--skills-dir", "preview", "--check"); err == nil || !strings.Contains(err.Error(), "prompts") || strings.Contains(err.Error(), "preview") {
+				t.Fatal("a trigger change should change prompts but not require regenerating Foreman:", err)
 			}
-			if _, err := cli(t, "apply", test.dir); err == nil || !strings.Contains(err.Error(), "generate prompts") {
+			if _, err := cli(t, "apply", test.dir); err == nil || !strings.Contains(err.Error(), "gh factory build") {
 				t.Fatalf("apply must refuse stale prompts before it contacts GitHub: %v", err)
 			}
-			if _, err := cli(t, "generate", "prompts", test.dir); err != nil {
+			if _, err := cli(t, "build", test.dir, "--skills-dir", "preview"); err != nil {
 				t.Fatal(err)
 			}
 			if data, err := os.ReadFile(filepath.Join(test.dir, "prompts", "spec.md")); err != nil || !strings.Contains(string(data), "request-plan") {
@@ -287,7 +287,7 @@ func TestOfflineInit(t *testing.T) {
 			if err := os.WriteFile(file, []byte("invalid"), 0644); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := cli(t, "generate", "skills", test.dir, "--output-dir", "invalid"); err == nil {
+			if _, err := cli(t, "build", test.dir, "--skills-dir", "invalid"); err == nil {
 				t.Fatal("invalid source accepted")
 			}
 			if _, err := os.Stat("invalid"); !os.IsNotExist(err) {
@@ -328,7 +328,7 @@ func TestInitProtectsRepositorySkills(t *testing.T) {
 	if data, err := os.ReadFile(root + "mine/SKILL.md"); err != nil || string(data) != "handwritten" {
 		t.Fatalf("changed existing skill: %q, %v", data, err)
 	}
-	if _, err := cli(t, "generate", "skills", dir, "--check"); err != nil {
+	if _, err := cli(t, "build", dir, "--check"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -346,7 +346,7 @@ func TestInitRejectsSymlink(t *testing.T) {
 	}
 }
 
-// Generating hooks for a factory in another repository must write there,
+// Building hooks for a factory in another repository must write there,
 // not into the repository where the command runs.
 func TestHooksFollowTheFactoryRepository(t *testing.T) {
 	root := t.TempDir()
@@ -382,8 +382,8 @@ func TestHooksFollowTheFactoryRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(here)
-	if out, err := cli(t, "generate", "hooks", "../other/factory"); err != nil || !strings.Contains(out, filepath.Join(other, ".github", "hooks")) {
-		t.Fatalf("generate hooks: %q %v", out, err)
+	if out, err := cli(t, "build", "../other/factory"); err != nil || !strings.Contains(out, filepath.Join(other, ".github", "hooks")) {
+		t.Fatalf("build hooks: %q %v", out, err)
 	}
 	if data, _ := os.ReadFile(mine); string(data) != "mine" {
 		t.Fatalf("changed the current repository's hooks: %q", data)

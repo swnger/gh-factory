@@ -2,9 +2,8 @@
 
 Run `gh factory control` to start Mission Control, the local UI. Open the URL it prints to
 inspect historical sessions, save immutable inputs and check recorded outputs.
-The explicit `ui` subcommand also works.
 
-Only `gh factory control capture` contacts GitHub. It reads with your existing
+Only `gh factory capture` contacts GitHub. It reads with your existing
 `gh` login. No eval command deploys a factory, changes an issue, runs a
 worker or invokes a model judge.
 
@@ -19,12 +18,13 @@ before starting the UI. Browsing needs neither Node nor Vally.
 ```sh
 npm install -g @microsoft/vally-cli@0.23.0
 repo=OWNER/REPO
-gh factory control capture -R "$repo" --issue 19 --pr 20 --logs
+gh factory capture -R "$repo" --issue 19 --pr 20 --logs
 gh factory control -R "$repo" --ref 3f45a28 --ref 35cffd4 --ref 310a35d
 ```
 
 For Enterprise Cloud, set `repo=octocorp.ghe.com/acme/payments` and use it
-on **every** eval command, including `sets`, `grade` and `import`. You can
+on **every** command that reads history: `control`, `capture`, `evals` and
+`evals grade`. You can
 also use `GH_HOST=octocorp.ghe.com` with `-R acme/payments`. Evals follow
 the [CLI repository selection rules](../README.md#choose-a-github-host)
 independently of the blueprint's deployment host. The UI includes the host
@@ -121,8 +121,8 @@ JSON results directly, independent of a running Vally server. To regrade
 offline or inspect the manifests (stdout may contain private data):
 
 ```sh
-gh factory control sets -R "$repo"
-gh factory control grade -R "$repo" SET-ID
+gh factory evals -R "$repo" --json
+gh factory evals grade -R "$repo" SET-ID
 ```
 
 ## Compare two recorded revisions
@@ -138,7 +138,7 @@ recorded outputs with known revisions. Historical grades alone don't qualify.
 There is no live replay executor. Select a frozen set in **Performance** and open **How to import** to copy
 the JSON templates with its case hashes and the two commits already filled in.
 To import an offline recorder's output, use
-one JSON file per side, replacing the placeholders with values from `sets`
+one JSON file per side, replacing the placeholders with values from `gh factory evals --json`
 and your recorder. This example shows one case and one repeat.
 
 ```json
@@ -157,8 +157,8 @@ and your recorder. This example shows one case and one repeat.
 ```
 
 ```sh
-gh factory control import -R "$repo" base.json
-gh factory control import -R "$repo" target.json
+gh factory evals grade -R "$repo" --outputs base.json
+gh factory evals grade -R "$repo" --outputs target.json
 ```
 
 Use the same frozen set, model settings, harness and event stream. The recorder

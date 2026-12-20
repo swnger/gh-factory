@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
 	"github.com/swnger/gh-factory/internal/githubapi"
 )
 
@@ -51,9 +52,7 @@ func TestCaptureReadOnly(t *testing.T) {
 		t.Setenv("GH_HOST", "other.ghe.com")
 		for _, host := range []string{"github.com", "octo.ghe.com"} {
 			t.Setenv("TEST_GH_HOST", host)
-			cmd := Command(githubapi.ParseRepo)
-			cmd.SetArgs([]string{"capture", "--issue", "7", "--pr", "8", "--logs", "-R", host + "/A/B", "--data-dir", history})
-			if err := cmd.Execute(); err != nil {
+			if err := commands("capture", "--issue", "7", "--pr", "8", "--logs", "-R", host+"/A/B", "--data-dir", history).Execute(); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -388,8 +387,7 @@ func TestRevision(t *testing.T) {
 			if err := os.WriteFile("batch.json", []byte(body), 0600); err != nil {
 				t.Fatal(err)
 			}
-			cmd := Command(githubapi.ParseRepo)
-			cmd.SetArgs([]string{"import", "batch.json", "-R", "a/b", "--data-dir", dir})
+			cmd := commands("evals", "grade", "--outputs", "batch.json", "-R", "a/b", "--data-dir", dir)
 			cmd.SetOut(io.Discard)
 			cmd.SetErr(io.Discard)
 			return cmd.Execute()
@@ -432,4 +430,12 @@ func TestRevision(t *testing.T) {
 			}
 		}
 	})
+}
+
+// commands runs the Mission Control commands under a stand-in root, as gh factory does.
+func commands(args ...string) *cobra.Command {
+	root := &cobra.Command{Use: "factory"}
+	root.AddCommand(Commands(githubapi.ParseRepo)...)
+	root.SetArgs(args)
+	return root
 }

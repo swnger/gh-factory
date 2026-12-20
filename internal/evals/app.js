@@ -445,5 +445,5 @@ function tray() {
 }
 function cli(action) {
   const quote = (x) => (/^[\w./-]+$/.test(x) ? x : "'" + x.replaceAll("'", "'\\''") + "'");
-  return `gh factory control ${action} -R ${quote(db.QualifiedRepo)} --data-dir ${quote(db.DataDir)}`;
+  return `gh factory ${action} -R ${quote(db.QualifiedRepo)} --data-dir ${quote(db.DataDir)}`;
 }

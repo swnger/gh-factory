@@ -72,7 +72,7 @@ automations or agent tasks. Check `gh factory validate --live` before deployment
 Run `gh factory control` in a checkout with a committed factory to start
 Mission Control, the local UI. Open the URL it prints to see what the factory did and where it
 struggled, freeze cases, grade reports offline with Vally and compare revisions. To add GitHub history, run
-`gh factory control capture --issue NUMBER --pr NUMBER` and reload the UI. Use
+`gh factory capture --issue NUMBER --pr NUMBER` and reload the UI. Use
 `-R [HOST/]OWNER/REPO` on both commands to read history from a different repository.
 The [eval guide](docs/evals.md) walks through the review pair, local SQLite
 storage and the comparison contract. Eval commands never enable automations.
@@ -86,7 +86,7 @@ with a GitHub remote. If Git cannot identify the repository, use
 ```sh
 gh factory init
 gh factory validate
-gh factory generate skills --check
+gh factory build --check
 ```
 
 `init` installs the editable [reference factory](examples/reference-factory)
@@ -94,30 +94,27 @@ in `.copilot-factory` by default and the skills in `.github/skills/`.
 It refuses an existing factory directory or a conflicting skill and leaves
 unrelated skills alone. All three commands work offline. No GitHub settings change.
 
-`init` and `generate skills` use the root of the Git checkout containing the
+`init` and `build` write skills to the root of the Git checkout containing the
 factory. Outside Git, they use the factory directory's parent. To preview
-changes elsewhere, run `gh factory generate skills --output-dir preview/skills`.
+skill changes elsewhere, run `gh factory build --skills-dir preview/skills`.
 
 1. Check the target repository and model in `factory.yaml`.
 2. Edit the workers, procedures, gates, events and tool lists.
-3. Write the final prompts and read their diff.
-4. Regenerate the skills after editing the Foreman or shared skills.
-5. Commit the source and generated files together.
+3. Build the prompts, skills and hooks, and read their diff.
+4. Commit the source and generated files together.
 
 ```sh
-gh factory generate prompts
-gh factory generate prompts --check
-gh factory generate skills
-gh factory generate skills --check
+gh factory build
+gh factory build --check
 ```
 
-The compiler adds no text to a prompt. `generate prompts` writes each
+The compiler adds no text to a prompt. `build` writes each
 automation's prompt to `prompts/<slug>.md` in the factory directory,
 exactly as apply sends it. The command owns that folder and removes the
 files of deleted automations. `plan` warns and `apply` refuses when a
 written prompt differs from the source.
 
-`generate skills` writes one folder per skill in `.github/skills/`, where
+`build` writes one folder per skill in `.github/skills/`, where
 Copilot offers it to every session in the repository by its description.
 `foreman/SKILL.md` contains only the Foreman worker's description and
 instructions under the generated skill name. The reference Foreman reads
@@ -137,7 +134,7 @@ unchanged. See the [original example](docs/handwritten-foreman/SKILL.md).
 `--check` reports missing, stale or unexpected files. It makes no changes.
 
 Factory-level `hooks` in `factory.yaml` name directories of Copilot hook
-files. `gh factory generate hooks` combines them, in the listed order, into
+files. `gh factory build` combines them, in the listed order, into
 `.github/hooks/gh-factory.json` in the factory's repository, where Copilot
 cloud agent runs them in every session. Commit the generated file to the
 default branch: Copilot loads hooks only from there. See
@@ -148,7 +145,7 @@ To use another directory, give the same directory to each command.
 ```sh
 gh factory init ./factory -R acme/payments
 gh factory validate ./factory
-gh factory generate skills ./factory
+gh factory build ./factory
 ```
 
 ## Follow the reference workflow
@@ -251,9 +248,7 @@ go vet ./...
 go build .
 gh factory validate examples/reference-factory
 gh factory validate examples/repo-triage
-gh factory generate prompts examples/reference-factory --check
-gh factory generate skills examples/reference-factory --check
-gh factory generate hooks examples/reference-factory --check
+gh factory build examples/reference-factory --check
 ```
 
 See [RFC 0001](docs/rfcs/0001-ofs-blueprints.md) for the design and

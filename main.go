@@ -97,6 +97,7 @@ func command() *cobra.Command {
 		SilenceUsage: true, SilenceErrors: true,
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
+	cobra.EnableCommandSorting = false // List commands in workflow order.
 	var initRepo, pullRepo string
 	var pull reconcile.PullOptions
 	var live, groups bool
@@ -117,7 +118,7 @@ func command() *cobra.Command {
 				enabled++
 			}
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "Initialized %s for %s (%s ownership, %d enabled automations). Applying shared automations can incur charges.\nRead the prompts in %s and the installed skills in %s.\nNext local commands\n  gh factory validate %q\n  gh factory generate skills %q --check\n", dir, repo, f.Type, enabled, filepath.Join(dir, "prompts"), f.SkillsDir(), dir, dir)
+		fmt.Fprintf(cmd.OutOrStdout(), "Initialized %s for %s (%s ownership, %d enabled automations). Applying shared automations can incur charges.\nRead the prompts in %s and the installed skills in %s.\nNext local commands\n  gh factory validate %q\n  gh factory build %q --check\n", dir, repo, f.Type, enabled, filepath.Join(dir, "prompts"), f.SkillsDir(), dir, dir)
 		return nil
 	}}
 	initCmd.Flags().StringVarP(&initRepo, "repo", "R", "", "Target GitHub repository ([HOST/]OWNER/REPO)")
@@ -198,73 +199,64 @@ func command() *cobra.Command {
 		return runDelete(cmd, directory(args[1:]), args[0])
 	}}
 	deleteCmd.Flags().BoolVar(&confirmDelete, "yes", false, "Confirm deletion of the remote automation and its dedicated data")
-	generate := &cobra.Command{Use: "generate", Short: "Generate local files from the OFS factory"}
-	var out string
+	var skillsDir, hooksDir string
 	var check bool
-	skills := &cobra.Command{Use: "skills [dir]", Short: "Generate or check the Foreman skill and the shared skills offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		f, err := ofs.Load(directory(args))
-		if err != nil {
-			return err
-		}
-		if out == "" {
-			out = f.SkillsDir()
-		}
-		if err := f.GenerateSkills(out, check); err != nil {
-			return err
-		}
-		fmt.Fprintf(cmd.OutOrStdout(), "Skills are current in %s for %s\n", out, f.Repo)
-		return nil
-	}}
-	skills.Flags().StringVar(&out, "output-dir", "", "Skill directory (default .github/skills in the factory's repository)")
-	skills.Flags().BoolVar(&check, "check", false, "Report missing, stale or unexpected files without writing")
-	var checkPrompts bool
-	prompts := &cobra.Command{Use: "prompts [dir]", Short: "Write or check each automation's final prompt in prompts/ offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	build := &cobra.Command{Use: "build [dir]", Short: "Write or check the factory's prompts, skills and hooks offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		dir := directory(args)
 		f, err := ofs.Load(dir)
 		if err != nil {
 			return err
 		}
-		if err := f.GeneratePrompts(dir, checkPrompts); err != nil {
-			return err
+		skills, hooks := skillsDir, hooksDir
+		if skills == "" {
+			skills = f.SkillsDir()
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "Prompts are current in %s\n", filepath.Join(dir, "prompts"))
-		return nil
-	}}
-	prompts.Flags().BoolVar(&checkPrompts, "check", false, "Report missing, stale or unexpected files without writing")
-	var hooksOut string
-	var checkHooks bool
-	hooks := &cobra.Command{Use: "hooks [dir]", Short: "Generate or check the factory-level Copilot hook files offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		f, err := ofs.Load(directory(args))
-		if err != nil {
-			return err
-		}
-		out := hooksOut
-		if out == "" {
-			if out, err = f.HooksDir(); err != nil {
+		// Without hooks, a factory still builds outside a Git checkout, as after offline init.
+		if hooks == "" {
+			if hooks, err = f.HooksDir(); err != nil && f.HasHooks() {
 				return err
 			}
 		}
-		if err := f.GenerateHooks(out, checkHooks); err != nil {
+		err = errors.Join(f.GeneratePrompts(dir, check), f.GenerateSkills(skills, check))
+		if hooks != "" {
+			err = errors.Join(err, f.GenerateHooks(hooks, check))
+		}
+		if err != nil {
 			return err
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "Hooks are current in %s for %s\n", out, f.Repo)
+		out := cmd.OutOrStdout()
+		fmt.Fprintf(out, "Prompts are current in %s\nSkills are current in %s for %s\n", filepath.Join(dir, "prompts"), skills, f.Repo)
+		if hooks != "" {
+			fmt.Fprintf(out, "Hooks are current in %s for %s\n", hooks, f.Repo)
+		}
 		return nil
 	}}
-	hooks.Flags().StringVar(&hooksOut, "output-dir", "", "Directory for gh-factory.json (default: .github/hooks in the factory's Git repository)")
-	hooks.Flags().BoolVar(&checkHooks, "check", false, "Report missing, stale or unexpected files without writing")
-	generate.AddCommand(skills, prompts, hooks)
-	root.AddCommand(initCmd, validate, pullCmd, deleteCmd, generate, evals.Command(target))
+	build.Flags().BoolVar(&check, "check", false, "Report missing, stale or unexpected files without writing")
+	build.Flags().StringVar(&skillsDir, "skills-dir", "", "Skill directory (default .github/skills in the factory's repository)")
+	build.Flags().StringVar(&hooksDir, "hooks-dir", "", "Directory for gh-factory.json (default .github/hooks in the factory's Git repository)")
+	root.AddGroup(&cobra.Group{ID: "build", Title: "Build a factory:"}, &cobra.Group{ID: "ship", Title: "Ship it to GitHub:"}, &cobra.Group{ID: "watch", Title: "Watch it run:"})
+	for _, c := range []*cobra.Command{initCmd, pullCmd, build, validate} {
+		c.GroupID = "build"
+	}
+	root.AddCommand(initCmd, pullCmd, build, validate)
 	for _, action := range []string{"plan", "apply"} {
 		var groups bool
 		c := &cobra.Command{Use: action + " [dir]", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 			return runReconcile(cmd, directory(args), action == "apply", groups)
 		}}
 		c.Flags().BoolVar(&groups, "experimental-groups", false, groupsUsage)
+		c.GroupID = "ship"
 		if action == "plan" {
 			c.Short = "Preview GitHub and local AGENTS.md changes without writing"
 		} else {
 			c.Short = "Update local AGENTS.md, reconcile GitHub and checkpoint managed IDs"
 		}
+		root.AddCommand(c)
+	}
+	deleteCmd.GroupID = "ship"
+	root.AddCommand(deleteCmd)
+	for _, c := range evals.Commands(target) {
+		c.GroupID = "watch"
 		root.AddCommand(c)
 	}
 	return root
@@ -300,7 +292,7 @@ func runReconcile(cmd *cobra.Command, dir string, apply, groups bool) (err error
 	}
 	// Apply sends only prompts a reviewer could read in prompts/.
 	if err := f.GeneratePrompts(dir, true); err != nil {
-		err = fmt.Errorf("the written prompts differ from the source. Run gh factory generate prompts %q and review the diff: %w", dir, err)
+		err = fmt.Errorf("the written prompts differ from the source. Run gh factory build %q and review the diff: %w", dir, err)
 		if apply {
 			return err
 		}

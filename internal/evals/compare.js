@@ -250,7 +250,7 @@ function importGuide(set, refs, sides) {
   return card(
     `<div class="stack"><div class="stack tight"><h2>Import outputs for both revisions</h2><p class="muted">GitHub recordings don’t say which revision was deployed, so scores per revision come from imported outputs. Record each commit’s reports with the same model, harness, events and repeats.</p></div>
     <div class="columns">${checklist.join("")}</div>
-    <ol class="steps"><li>Copy the JSON template for each missing side and fill in its reports.${templates.join("")}</li><li>Save it as FILE.json and run this from the Git checkout:<div class="cmd"><code id="command">${esc(cli("import"))} FILE.json</code>${btn("copy", ic("copy") + "Copy", "btn sm")}</div></li><li>Reload to compare. ${btn("reload", ic("again") + "Reload results", "btn sm primary")} <span id="feedback" class="muted sm" role="status"></span></li></ol></div>`,
+    <ol class="steps"><li>Copy the JSON template for each missing side and fill in its reports.${templates.join("")}</li><li>Save it as FILE.json and run this from the Git checkout:<div class="cmd"><code id="command">${esc(cli("evals grade"))} --outputs FILE.json</code>${btn("copy", ic("copy") + "Copy", "btn sm")}</div></li><li>Reload to compare. ${btn("reload", ic("again") + "Reload results", "btn sm primary")} <span id="feedback" class="muted sm" role="status"></span></li></ol></div>`,
     "pad",
   );
 }

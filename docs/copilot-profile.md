@@ -83,7 +83,7 @@ A stage target selects its worker through `blueprint.stages`. Do not add
 
 Put skills for every Copilot session in `skills/<name>/SKILL.md`, with a
 matching `name`, a `description` and instructions. Other files in the
-folder, such as scripts, belong to the skill. `gh factory generate skills`
+folder, such as scripts, belong to the skill. `gh factory build`
 copies each folder whole into `.github/skills/<name>/`. Copilot offers a
 repository skill to every session, including code review, the CLI and
 chat, and loads it only when its description fits the task. So a skill
@@ -102,7 +102,7 @@ name, the entry check, the gate question and the next step in the worker
 file or the stage procedure. Write the session and evidence rules in each
 worker file, worded for its role, so you can change and evaluate one
 worker without touching the others. `inputs` and `outputs` are not part
-of the session prompt. `gh factory generate prompts` writes
+of the session prompt. `gh factory build` writes
 each final prompt to `prompts/<slug>.md` for review, and apply refuses
 when a written prompt is stale.
 
@@ -268,7 +268,7 @@ of the wrong type, because Copilot drops such an entry without an error.
 It checks only that a `matcher` is a string: GitHub does not document the
 regular expression dialect, so test each matcher in a Copilot session.
 
-`gh factory generate hooks` writes every entry into one file,
+`gh factory build` writes every entry into one file,
 `.github/hooks/gh-factory.json` in the factory's Git repository, wherever
 you run the command. Each event list holds the sources in their listed
 order, and each source's files in name order. Copilot runs the entries of

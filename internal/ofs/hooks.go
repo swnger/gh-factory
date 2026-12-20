@@ -69,7 +69,7 @@ func (s *source) readHooks(dir string) error {
 			return &targetError{fmt.Errorf("%s onAsk: use deny; Copilot denies an unanswered request and continues the run", path)}
 		}
 		if filepath.Clean(filepath.FromSlash(h.Path)) == filepath.Join(".github", "hooks") {
-			return &targetError{fmt.Errorf("%s path: keep the source outside .github/hooks, where gh factory generate hooks publishes it", path)}
+			return &targetError{fmt.Errorf("%s path: keep the source outside .github/hooks, where gh factory build publishes it", path)}
 		}
 		hookDir := filepath.Join(root, filepath.FromSlash(h.Path))
 		if err := safeParents(hookDir); err != nil {
@@ -285,6 +285,9 @@ func checkHookEntry(m map[string]any) error {
 
 // HooksDir is the default output: .github/hooks in the factory's repository,
 // wherever the command runs.
+// HasHooks reports whether the factory declares any hook sources.
+func (f *Factory) HasHooks() bool { return len(f.source.hookDirs) > 0 }
+
 func (f *Factory) HooksDir() (string, error) {
 	root, err := repositoryRoot(f.source.dir)
 	if err != nil {

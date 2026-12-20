@@ -111,7 +111,7 @@ test("trace links and copied commands stay on the selected host", () => {
     const page = context.trace();
     for (const path of ["issues/1", "pull/8", "pull/8#issuecomment-23", "tasks/verify"])
       assert.ok(page.includes(`href="https://${host}/a/b/${path}"`), path);
-    assert.equal(context.cli("capture"), `gh factory control capture -R ${host}/a/b --data-dir history`);
+    assert.equal(context.cli("capture"), `gh factory capture -R ${host}/a/b --data-dir history`);
     context.restorePage("");
   }
 });
@@ -283,6 +283,7 @@ test("suggest imported alternatives only for the same factory and frozen set", (
   const page = context.importGuide(set, db.Revisions.slice(0, 2), [[], []]);
   assert.match(page, /data-do="useRevision:2:0"/);
   assert.doesNotMatch(page, /useRevision:3:|useRevision:2:1/);
+  assert.match(page, /gh factory evals grade -R \S+ --data-dir data --outputs FILE\.json/);
 });
 
 test("empty history guides capture into the active directory without selecting a stage", () => {

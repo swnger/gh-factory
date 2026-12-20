@@ -68,7 +68,7 @@ func (f *Factory) GenerateSkills(root string, check bool) error {
 		}
 		files, err := os.ReadDir(dir)
 		if err == nil && len(files) > 0 && !marked(dir) {
-			refused = append(refused, fmt.Errorf("%s: this folder has no generated SKILL.md. Move it, or choose a preview directory with --output-dir", dir))
+			refused = append(refused, fmt.Errorf("%s: this folder has no generated SKILL.md. Move it, or choose a preview directory with --skills-dir", dir))
 		}
 	}
 	if check || len(drift) == 0 {
