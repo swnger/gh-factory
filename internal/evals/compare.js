@@ -137,7 +137,7 @@ function rules(l, r) {
               (g) => `<p>${esc(g.when)}<br>${esc(g.prompt)}<br>${esc(g.outputs)}</p>`,
             )
           : Array.isArray(stage.to)
-            ? stage.to.map((t) => `<p>${esc(t.when)} → <strong>${esc(t.stage)}</strong></p>`)
+            ? stage.to.map((t) => `<p>${esc(t.when)} → <code>${esc(t.stage)}</code></p>`)
             : [`<p>Next: ${esc(stage.to || "No route")}</p>`];
       return `<div class="rules"><h3>${stageName(k)}</h3><p class="muted">${esc(stage.outputs)}</p>${conditions.join("")}${details("Triggers", rev.Automations?.filter((a) => a.Stage === k) || [])}</div>`;
     });
@@ -329,7 +329,7 @@ function performanceView(l, r) {
   const active = pairs[s.pair];
   const scores = summary.map((x, i) => {
     const rate = ((100 * x.passed) / n).toFixed(1);
-    return `<div class="stat"><span class="muted sm">${i ? "Target" : "Base"}</span><strong>${rate}%</strong><span class="muted sm">${x.passed}/${n} passed</span><div class="rate"><i style="width:${rate}%"></i></div></div>`;
+    return `<div class="stat"><span class="muted sm">${i ? "Target" : "Base"}</span><span class="figure">${rate}%</span><span class="muted sm">${x.passed}/${n} passed</span><div class="rate"><i style="width:${rate}%"></i></div></div>`;
   });
   const pairLabel = (p) => labelFor(p.c) + (a.Repeats > 1 ? " · Repeat " + p.i : "");
   const rows = pairs.map(
@@ -341,7 +341,7 @@ function performanceView(l, r) {
   const regressions = pairs.filter((p) => change(p.trials) === "Regression").length;
   return (
     controls +
-    `<div class="stats">${scores.join("")}<div class="stat"><span class="muted sm">Change</span><strong>${plural(gains, "gain")} · ${plural(regressions, "regression")}${delta === 0 ? " · Same pass rate" : ""}</strong><span class="muted sm">${delta === 0 ? "Small samples do not establish a winner." : `${Math.abs(delta).toFixed(1)} points ${delta > 0 ? "higher" : "lower"}. Small samples do not establish a winner.`}</span></div></div>` +
+    `<div class="stats">${scores.join("")}<div class="stat"><span class="muted sm">Change</span><span class="figure">${plural(gains, "gain")} · ${plural(regressions, "regression")}${delta === 0 ? " · Same pass rate" : ""}</span><span class="muted sm">${delta === 0 ? "Small samples do not establish a winner." : `${Math.abs(delta).toFixed(1)} points ${delta > 0 ? "higher" : "lower"}. Small samples do not establish a winner.`}</span></div></div>` +
     card(
       `<table class="comparison"><thead><tr><th>${a.Repeats > 1 ? "Case · repeat" : "Case"}</th><th>Base</th><th>Target</th><th>Change</th></tr></thead><tbody>${rows.join("")}</tbody></table>`,
     ) +

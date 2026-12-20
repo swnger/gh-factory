@@ -442,7 +442,7 @@ function tray() {
   if (!s.picks.length || ["save", "organize"].includes(s.page)) return "";
   const names = s.picks.map(caseName).join(", "),
     importOnly = s.picks.filter(needsImport).length;
-  return `<div class="tray" role="region" aria-label="Selection"><span class="count"><strong>${s.picks.length}<span class="wide"> ${s.picks.length === 1 ? "case" : "cases"}</span> selected</strong>${importOnly ? `<span class="sub">${importOnly} for import only</span>` : ""}</span><span class="names" title="${names}">${names}</span>${btn("clear", "Clear", "btn sm ghost")}${btn("save", `Create <span class="wide">eval </span>set` + ic("right"), "btn sm primary")}</div>`;
+  return `<div class="tray" role="region" aria-label="Selection"><span class="count"><span class="what">${s.picks.length}<span class="wide"> ${s.picks.length === 1 ? "case" : "cases"}</span> selected</span>${importOnly ? `<span class="sub">${importOnly} for import only</span>` : ""}</span><span class="names" title="${names}">${names}</span>${btn("clear", "Clear", "btn sm ghost")}${btn("save", `Create <span class="wide">eval </span>set` + ic("right"), "btn sm primary")}</div>`;
 }
 function cli(action) {
   const quote = (x) => (/^[\w./-]+$/.test(x) ? x : "'" + x.replaceAll("'", "'\\''") + "'");

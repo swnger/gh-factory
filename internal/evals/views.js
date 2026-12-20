@@ -50,7 +50,7 @@ function overview() {
             .map((p) =>
               btn(
                 p.experiment ? "experiment:" + p.experiment : "attempt:" + p.id,
-                `<i class="dot ${p.tone}"></i><span class="main"><strong>${p.text}</strong></span><span class="sub">${p.run}</span>${chevron()}`,
+                `<i class="dot ${p.tone}"></i><span class="main"><span class="title">${p.text}</span></span><span class="sub">${p.run}</span>${chevron()}`,
                 "item issue",
               ),
             )
@@ -83,7 +83,7 @@ function overview() {
             .join("");
           return btn(
             "attempt:" + n + ".0",
-            `<span class="main"><strong>${esc(r.Source.Title)}</strong><span class="sub">${meta.join(" · ")}</span></span><span class="strip" aria-hidden="true">${strip}</span><span class="status">${signal(tone, label)}</span>${chevron()}`,
+            `<span class="main"><span class="title">${esc(r.Source.Title)}</span><span class="sub">${meta.join(" · ")}</span></span><span class="strip" aria-hidden="true">${strip}</span><span class="status">${signal(tone, label)}</span>${chevron()}`,
             "item run",
             `aria-label="Open run #${r.n}: ${esc(r.Source.Title)}, ${label}"`,
           );
@@ -144,7 +144,7 @@ function stageView() {
         r = runs[a.n];
       return `<div class="item att">${sessionPick(a, caseName(id))}${btn(
         "attempt:" + id,
-        `<span class="main"><strong>${a.name} <span class="muted">· #${r.n} ${esc(r.Source.Title)}</span></strong><span class="sub">${day(a.created_at)} · ${a.start.slice(0, 5)} UTC · ${elapsed(a.to - a.from)}${a.State && a.State !== "completed" ? " · " + esc(a.State) : ""}</span></span><span class="status">${outcomeLabel(a)}${overlaps(id) ? `<span class="tag">In #${r.n} full run</span>` : grade(id)}</span>${chevron()}`,
+        `<span class="main"><span class="title">${a.name} <span class="muted">· #${r.n} ${esc(r.Source.Title)}</span></span><span class="sub">${day(a.created_at)} · ${a.start.slice(0, 5)} UTC · ${elapsed(a.to - a.from)}${a.State && a.State !== "completed" ? " · " + esc(a.State) : ""}</span></span><span class="status">${outcomeLabel(a)}${overlaps(id) ? `<span class="tag">In #${r.n} full run</span>` : grade(id)}</span>${chevron()}`,
         "open",
         `aria-label="Open ${caseName(id)}: ${a.label}"`,
       )}</div>`;
@@ -237,7 +237,7 @@ function trace() {
     Report: !imported
       ? `${g ? `<div class="gradeline">${kind === "direct" ? "Graded" : "Graded with the full run"}: ${outcome(g)} in ${btn("experiment:" + latest.ID + ":" + latest.Trials.indexOf(g), esc(db.Sets[latest.Set].Name), "link")}</div>` : ""}<pre class="doc">${esc(a.Report.Body)}</pre><div class="sm">${link(a.Report.html_url.split("/").slice(5).join("/"), a.Report.created_at ? `Posted ${day(a.Report.created_at)} · ${a.Report.created_at.slice(11, 16)} UTC` : "Comment", "quiet")}</div>`
       : empty(
-          `<strong>No recorded report</strong><span>No unedited report matched this session, so its recording can’t be graded. Select it for import to freeze it as a case, then grade it with outputs you import for each revision.</span>`,
+          `<h3>No recorded report</h3><span>No unedited report matched this session, so its recording can’t be graded. Select it for import to freeze it as a case, then grade it with outputs you import for each revision.</span>`,
         ),
     Inputs:
       `<h3>Trigger</h3>${pre(a.Trigger || "Trigger unavailable")}<h3>Prompt</h3>${pre(a.Prompt || "Prompt unavailable")}` +

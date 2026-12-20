@@ -115,3 +115,26 @@ test("keyboard focus stays on the activated tab and moves to a new page's headin
   await page.keyboard.press("Enter");
   assert.equal(await page.evaluate(() => document.activeElement.tagName), "H1");
 });
+
+test("pages use the bundled Geist faces and only the three type weights", async () => {
+  const page = await open();
+  const pages = ["", "#stage?id=review", `#trace?id=${runs[19]}.0`, "#evals", "#compare?tab=Rules"];
+  const weights = new Set();
+  for (const hash of pages) {
+    await page.goto(base + hash);
+    await page.waitForSelector("h1");
+    await page.evaluate(() => document.fonts.ready);
+    for (const w of await page.evaluate(() =>
+      [...document.querySelectorAll("#app *")]
+        .filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
+        .map((e) => getComputedStyle(e).fontWeight),
+    ))
+      weights.add(w);
+  }
+  assert.deepEqual([...weights].sort(), ["400", "500", "600"]);
+  const loaded = await page.evaluate(() =>
+    [...document.fonts].filter((f) => f.status === "loaded").map((f) => `${f.family} ${f.weight}`),
+  );
+  for (const face of ["Geist 400", "Geist 500", "Geist 600", "Geist Mono 400"])
+    assert.ok(loaded.includes(face), `${face} did not load: ${loaded}`);
+});

@@ -20,7 +20,7 @@ function score(e) {
 function scoreBar(e) {
   const { passed, total, ungraded } = score(e),
     failed = total - passed - ungraded;
-  return `<span class="score"><span class="meter" aria-hidden="true"><i class="good" style="width:${(100 * passed) / total}%"></i><i class="bad" style="width:${(100 * failed) / total}%"></i></span><span><strong>${passed}/${total}</strong> passed${ungraded ? ` · ${ungraded} ungraded` : ""}</span></span>`;
+  return `<span class="score"><span class="meter" aria-hidden="true"><i class="good" style="width:${(100 * passed) / total}%"></i><i class="bad" style="width:${(100 * failed) / total}%"></i></span><span><span class="value">${passed}/${total}</span> passed${ungraded ? ` · ${ungraded} ungraded` : ""}</span></span>`;
 }
 function experimentTitle(e) {
   const { passed, total, ungraded } = score(e);
@@ -36,7 +36,7 @@ function rowsOf(kind, list) {
       if (kind === "experiment")
         return btn(
           "experiment:" + x.ID,
-          `<span class="main"><strong>${x.Revision ? esc(x.Name) : `${day(x.Created)} · ${x.Created.slice(11, 16)} UTC`}</strong><span class="sub">${x.Revision ? experimentSummary(x) : "Graded recording"}</span></span>${scoreBar(x)}${chevron()}`,
+          `<span class="main"><span class="title">${x.Revision ? esc(x.Name) : `${day(x.Created)} · ${x.Created.slice(11, 16)} UTC`}</span><span class="sub">${x.Revision ? experimentSummary(x) : "Graded recording"}</span></span>${scoreBar(x)}${chevron()}`,
           "item",
         );
       if (kind === "set") {
@@ -46,13 +46,13 @@ function rowsOf(kind, list) {
         const checks = x.Cases.reduce((n, c) => n + (c.Checks?.length || 0), 0);
         return btn(
           "set:" + x.ID,
-          `<span class="main"><strong>${esc(x.Name)}</strong><span class="sub">${plural(x.Cases.length, "case")} · ${plural(checks, "check")}</span></span>${latest ? scoreBar(latest) : `<span class="tag">Not graded</span>`}${chevron()}`,
+          `<span class="main"><span class="title">${esc(x.Name)}</span><span class="sub">${plural(x.Cases.length, "case")} · ${plural(checks, "check")}</span></span>${latest ? scoreBar(latest) : `<span class="tag">Not graded</span>`}${chevron()}`,
           "item",
         );
       }
       return btn(
         "study:" + x.ID,
-        `<span class="main"><strong>${esc(x.Name)}</strong><span class="sub">${esc(x.Question || "No question")}</span></span><span class="muted sm">${plural((x.Sets || []).length, "set")}</span>${chevron()}`,
+        `<span class="main"><span class="title">${esc(x.Name)}</span><span class="sub">${esc(x.Question || "No question")}</span></span><span class="muted sm">${plural((x.Sets || []).length, "set")}</span>${chevron()}`,
         "item",
       );
     })
@@ -129,7 +129,7 @@ function caseRow(c) {
         `<li><span class="muted">${line.startsWith("!") ? "Must not contain" : "Contains"}</span> <code>${esc(line.replace(/^!/, ""))}</code></li>`,
     )
     .join("");
-  return `<details class="item case"><summary><span class="main"><strong>${labelFor(c)}</strong><span class="sub">${esc(runs[c.Source].Source.Title)}</span></span>${status}</summary><div class="dbody">${list ? `<ul class="checks">${list}</ul>` : "<p>Edit checks in a copy to grade this case.</p>"}<div class="row wrap">${sourceButton(c)}</div>${details("Recorded report", report)}</div></details>`;
+  return `<details class="item case"><summary><span class="main"><span class="title">${labelFor(c)}</span><span class="sub">${esc(runs[c.Source].Source.Title)}</span></span>${status}</summary><div class="dbody">${list ? `<ul class="checks">${list}</ul>` : "<p>Edit checks in a copy to grade this case.</p>"}<div class="row wrap">${sourceButton(c)}</div>${details("Recorded report", report)}</div></details>`;
 }
 function setView() {
   const x = db.Sets[s.set],
@@ -319,7 +319,7 @@ function experiment() {
   const list = e.Trials.map((x, i) =>
     btn(
       "trial:" + i,
-      `<span class="main"><strong>${labelFor(getCase(x))}</strong>${e.Repeats > 1 ? `<span class="sub">Repeat ${x.Repeat}</span>` : ""}</span>${outcome(x)}`,
+      `<span class="main"><span class="title">${labelFor(getCase(x))}</span>${e.Repeats > 1 ? `<span class="sub">Repeat ${x.Repeat}</span>` : ""}</span>${outcome(x)}`,
       "item",
       i === s.trial ? 'aria-current="true"' : "",
     ),
