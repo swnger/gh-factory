@@ -77,15 +77,15 @@ func pages[T any](ctx context.Context, host, path string) ([]T, error) {
 	return slices.Concat(data...), nil
 }
 
-var triggered = regexp.MustCompile(`^Running automation "([^"]+)" for (?:new comment on |new |updated )?(issue|pull request) #([0-9]+)$`)
-var reportSHA = regexp.MustCompile(` [0-9a-f]{40}$`)
+var triggered = regexp.MustCompile(`^Running automation "(.+)" for (?:new comment on |new |updated )?(issue|pull request) #([0-9]+)$`)
+var taskName = regexp.MustCompile(`^Running automation "(.+?)"(?: |$)`)
 
 func (r Run) match(t task) string {
 	m := triggered.FindStringSubmatch(t.Name)
 	if m == nil {
 		return ""
 	}
-	if m[2] == "issue" && m[3] == strconv.Itoa(r.Issue) {
+	if r.Issue > 0 && m[2] == "issue" && m[3] == strconv.Itoa(r.Issue) {
 		return m[1]
 	}
 	if r.PR > 0 && m[2] == "pull request" && m[3] == strconv.Itoa(r.PR) {
@@ -105,33 +105,31 @@ func (r *Run) linkReports() {
 	candidates := map[int][]*Document{}
 	uses := map[int64]int{}
 	for i, a := range r.Attempts {
-		thread := r.Source.URL
-		if strings.Contains(a.Trigger, "pull request #") {
-			thread = r.Pull.URL
+		if a.Start.IsZero() {
+			continue
 		}
-		want := strings.Replace(a.Automation, " / ", " ", 1)
-		switch want {
-		case "Factory Autofix":
-			want = "Factory revision"
-		case "Factory Specification":
-			want = "Factory spec"
-		case "Factory Verification":
-			want = "Factory verify"
+		m := triggered.FindStringSubmatch(a.Trigger)
+		if m == nil {
+			continue
+		}
+		thread := r.Source.URL
+		if m[2] == "pull request" {
+			thread = r.Pull.URL
 		}
 		for j := range r.Comments {
 			c := &r.Comments[j]
-			if c.User.Login != "Copilot" || !strings.HasPrefix(c.URL, thread+"#issuecomment-") {
+			if c.User.Login != "Copilot" || thread == "" || !strings.HasPrefix(c.URL, thread+"#issuecomment-") || strings.TrimSpace(c.Body) == "" {
 				continue
 			}
-			if c.Created.Before(a.Start) || c.Created.After(a.End) || !c.Updated.Equal(c.Created) {
+			if c.Created.Before(a.Start) || (!a.End.IsZero() && c.Created.After(a.End)) || !c.Updated.Equal(c.Created) {
 				continue
 			}
-			title, _, _ := strings.Cut(c.Body, "\n")
-			title = reportSHA.ReplaceAllString(strings.TrimSpace(strings.TrimLeft(title, "#")), "")
-			if strings.EqualFold(title, want) {
+			// An ongoing session can make attribution ambiguous, but its
+			// own comment window is not yet closed.
+			if !a.End.IsZero() {
 				candidates[i] = append(candidates[i], c)
-				uses[c.ID]++
 			}
+			uses[c.ID]++
 		}
 	}
 	for i, cs := range candidates {
@@ -141,16 +139,18 @@ func (r *Run) linkReports() {
 	}
 }
 
-func capture(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool) (Run, error) {
+func capture(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool, tasks ...string) (Run, error) {
 	r := Run{Repo: repo.String(), Issue: issue, PR: pr, ID: strconv.Itoa(issue), Captured: time.Now().UTC()}
 	host := repo.Hostname()
 	rest := "repos/" + repo.FullName() + "/"
 	web := "https://" + repo.Qualified()
-	if err := get(ctx, host, rest+"issues/"+strconv.Itoa(issue), &r.Source, false); err != nil {
-		return r, err
-	}
-	if !strings.EqualFold(r.Source.URL, web+"/issues/"+strconv.Itoa(issue)) {
-		return r, fmt.Errorf("expected an issue in %s for --issue %d", repo, issue)
+	if issue > 0 {
+		if err := get(ctx, host, rest+"issues/"+strconv.Itoa(issue), &r.Source, false); err != nil {
+			return r, err
+		}
+		if !strings.EqualFold(r.Source.URL, web+"/issues/"+strconv.Itoa(issue)) {
+			return r, fmt.Errorf("expected an issue in %s for --issue %d", repo, issue)
+		}
 	}
 	if pr > 0 {
 		path := rest + "pulls/" + strconv.Itoa(pr)
@@ -159,6 +159,9 @@ func capture(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool)
 		}
 		if !strings.EqualFold(r.Pull.URL, web+"/pull/"+strconv.Itoa(pr)) {
 			return r, fmt.Errorf("expected a pull request in %s for --pr %d", repo, pr)
+		}
+		if issue == 0 {
+			r.ID, r.Source = "pr:"+strconv.Itoa(pr), r.Pull
 		}
 		var err error
 		r.Commits, err = pages[json.RawMessage](ctx, host, path+"/commits")
@@ -183,49 +186,74 @@ func capture(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool)
 		r.Events = append(r.Events, events...)
 	}
 	path := "agents/" + rest + "tasks"
-	var batches []struct{ Tasks []task }
-	if err := get(ctx, host, path+"?per_page=100", &batches, true); err != nil {
-		return r, err
+	var ids []string
+	labels := map[string]string{}
+	if issue > 0 || pr > 0 {
+		var batches []struct{ Tasks []task }
+		if err := get(ctx, host, path+"?per_page=100", &batches, true); err != nil {
+			return r, err
+		}
+		for _, batch := range batches {
+			for _, t := range batch.Tasks {
+				if label := r.match(t); label != "" {
+					ids = append(ids, t.ID)
+					labels[t.ID] = label
+				}
+			}
+		}
+		r.Warnings = append(r.Warnings, "Automatic matching includes only numbered tasks. Associations are supplied at capture.")
+	}
+	// A schedule or completion trigger has no issue number. Only include those
+	// tasks by explicit ID, never by proximity to a numbered session.
+	for _, id := range tasks {
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
 	}
 	seen := map[string]bool{}
-	for _, batch := range batches {
-		for _, t := range batch.Tasks {
-			label := r.match(t)
-			if label == "" {
-				continue
+	for _, id := range ids {
+		var detail task
+		if err := get(ctx, host, path+"/"+id, &detail, false); err != nil {
+			return r, err
+		}
+		label := r.match(detail)
+		if detail.ID != id || len(detail.Sessions) != detail.Count || labels[id] != "" && labels[id] != label {
+			return r, fmt.Errorf("incomplete task %s", id)
+		}
+		if label == "" {
+			if (issue > 0 || pr > 0) && triggered.MatchString(detail.Name) {
+				return r, fmt.Errorf("task %s belongs to a different issue or pull request", id)
 			}
-			var detail task
-			if err := get(ctx, host, path+"/"+t.ID, &detail, false); err != nil {
-				return r, err
+			label = detail.Name
+			if m := taskName.FindStringSubmatch(detail.Name); m != nil {
+				label = m[1]
 			}
-			if detail.ID != t.ID || len(detail.Sessions) != detail.Count || r.match(detail) != label {
-				return r, fmt.Errorf("incomplete task %s", t.ID)
+		}
+		for _, a := range detail.Sessions {
+			if a.ID == "" || seen[a.ID] {
+				return r, fmt.Errorf("missing or repeated session ID")
 			}
-			for _, a := range detail.Sessions {
-				if a.ID == "" || seen[a.ID] {
-					return r, fmt.Errorf("missing or repeated session ID")
+			seen[a.ID] = true
+			a.Task, a.Trigger, a.Automation = id, detail.Name, label
+			if logs {
+				b, err := exec.CommandContext(ctx, "gh", "agent-task", "view", a.ID, "--log", "-R", repo.Qualified()).Output()
+				if err != nil {
+					r.Warnings = append(r.Warnings, "No log for "+a.ID)
+				} else {
+					a.Log = string(b)
 				}
-				seen[a.ID] = true
-				a.Task = t.ID
-				a.Trigger = t.Name
-				a.Automation = label
-				if logs {
-					b, err := exec.CommandContext(ctx, "gh", "agent-task", "view", a.ID, "--log", "-R", repo.Qualified()).Output()
-					if err != nil {
-						r.Warnings = append(r.Warnings, "No log for "+a.ID)
-					} else {
-						a.Log = string(b)
-					}
-				}
-				r.Attempts = append(r.Attempts, a)
 			}
+			r.Attempts = append(r.Attempts, a)
 		}
 	}
 	if len(r.Attempts) == 0 {
-		return r, fmt.Errorf("no matching numbered automation sessions; existing history unchanged")
+		return r, fmt.Errorf("no matching sessions; supply --task ID for an unnumbered task. Existing history unchanged")
 	}
-	r.Warnings = append(r.Warnings, "Only numbered automation tasks are included. Issue and PR association supplied at capture.")
 	slices.SortFunc(r.Attempts, func(a, b Attempt) int { return a.Start.Compare(b.Start) })
+	if issue == 0 && pr == 0 {
+		r.ID = "task:" + tasks[0]
+		r.Source = Document{Title: r.Attempts[0].Trigger, Created: r.Attempts[0].Start}
+	}
 	r.linkReports()
 	return r, ctx.Err()
 }

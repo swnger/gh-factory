@@ -22,7 +22,7 @@ const routes = {
     path: "stage",
     params: () => ({ id: s.stage }),
     restore: ({ id }) =>
-      Object.hasOwn(stages, id) || Object.hasOwn(edges, id) || id === "other" ? { stage: id } : null,
+      Object.hasOwn(stages, id) || Object.hasOwn(edges, id) || id === outside ? { stage: id } : null,
   },
   trace: {
     path: "trace",
@@ -84,17 +84,12 @@ function form(page, state) {
   Object.assign(s, state);
   s.page = page;
 }
-function drawMap() {
-  const wrap = root.querySelector("[data-map]");
-  if (wrap) wrap.innerHTML = layout(wrap.clientWidth);
-}
 function render(restoring = false) {
   const body = views[s.page]();
   root.innerHTML =
     nav() +
     `<div class="page ${s.page}">${s.notice ? `<div role="status">${note(esc(s.notice), "alert")}</div>` : ""}${body}</div>` +
     tray();
-  drawMap();
   s.notice = "";
   const hash = pageHash();
   if (hash !== location.hash) {
@@ -124,7 +119,6 @@ const checked = (kind) => [...root.querySelectorAll(`input[name=${kind}]:checked
 const actions = {
   go: (page) => go(page),
   stage: (k) => go("stage", { stage: decodeURIComponent(k) }),
-  showAttempts: (k) => actions.stage(k),
   attempt: (id) => go("trace", { id: id.replace(/\.all$/, ".0"), detail: "Result" }),
   set: (id) => go("set", { set: id }),
   study: (id) => go("study", { study: id }),
@@ -135,9 +129,11 @@ const actions = {
     const e = s.page === "compare" ? db.Experiments[s.experiment] : null;
     const state = { autoPair: false, bench: set, mode: "Performance", pair: null };
     if (e?.Revision) {
-      const index = db.Revisions.findIndex((rev) => rev.SHA === e.Revision);
+      const index = db.Revisions.findIndex((rev) => importedFor(e, rev));
       if (index < 0)
-        throw Error(`Restart the UI with --ref ${e.Revision} and a second --ref to compare this experiment.`);
+        throw Error(
+          `Restart the UI ${e.FactoryDir ? "with --factory-dir " + e.FactoryDir : "with the default factory"}, --ref ${e.Revision} and a second --ref to compare this experiment.`,
+        );
       if (index === Number(s.base)) state.left = e.ID;
       else Object.assign(state, { target: index, right: e.ID });
     }
@@ -173,8 +169,6 @@ const actions = {
   },
   clear: () => (s.picks = []),
 
-  reject: (i) => fillVerdict(i, true),
-  accept: (i) => fillVerdict(i, false),
   async template(_, __, button) {
     await navigator.clipboard.writeText(button.previousElementSibling.textContent);
     button.textContent = "JSON copied";
@@ -225,27 +219,12 @@ const actions = {
     go("study", { study });
   },
 };
-// Fill a case's checks from an expected review verdict at the chosen head.
-function fillVerdict(i, changes) {
-  const sha = byId("head" + i).value;
-  if (byId("checks" + i).value.trim() && !confirm("Replace the checks for this case?")) return false;
-  byId("checks" + i).value = cases[s.picks[i]].legacyHead
-    ? `Factory review ${sha}\n## ${changes ? "CHANGES REQUESTED" : "NO BLOCKERS"}`
-    : "Head SHA: `" +
-      sha +
-      "`\n" +
-      (changes
-        ? "Review: CHANGES REQUESTED\nVerification: FAIL\nRequest: factory:autofix"
-        : "Review: NO BLOCKERS\nVerification: PASS\n!Request: factory:autofix");
-  updateReady();
-  return false;
-}
 // On narrow screens, these actions reveal the part of the page they changed.
 const reveal = { inspect: ".detail", trial: ".evidence", rule: ".revmain" };
 root.onclick = async (e) => {
-  const button = e.target.closest("[data-do],[data-wire]");
+  const button = e.target.closest("[data-do]");
   if (!button) return;
-  const [act, v, index] = (button.dataset.do || "stage:" + button.dataset.wire).split(":");
+  const [act, v, index] = button.dataset.do.split(":");
   const page = s.page,
     label = button.innerHTML;
   // Block input while the server saves or grades.
@@ -271,10 +250,6 @@ root.onclick = async (e) => {
 };
 root.onchange = (e) => {
   const x = e.target;
-  if (x.id.startsWith("head")) {
-    for (const b of x.closest(".fill-from").querySelectorAll("button")) b.disabled = !x.value;
-    return;
-  }
   if (x.dataset.pick) pick([x.dataset.pick]);
   else if (x.id === "pickAll") pick(available());
   else if (["base", "target", "rule", "bench", "left", "right"].includes(x.id)) {
@@ -291,16 +266,23 @@ root.onchange = (e) => {
 };
 root.oninput = ({ target }) => {
   if (s.page === "save") updateReady();
-  if (target.id !== "issue" && target.id !== "pr") return;
-  const [issue, pr] = ["issue", "pr"].map((id) => byId(id).value.trim());
+  if (!["issue", "pr", "tasks", "logs"].includes(target.id)) return;
+  const [issue, pr, tasks] = ["issue", "pr", "tasks"].map((id) => byId(id).value.trim());
   const valid = /^[1-9]\d*$/;
-  const ok = valid.test(issue) && (!pr || valid.test(pr));
+  const ids = tasks.split(/\s+/).filter(Boolean);
+  const ok =
+    (issue || pr || tasks) &&
+    (!issue || valid.test(issue)) &&
+    (!pr || (valid.test(pr) && pr !== issue)) &&
+    ids.every((id) => /^[\w-]+$/.test(id));
+  const args = [issue && "--issue " + issue, pr && "--pr " + pr, ...ids.map((id) => "--task " + id)];
+  if (byId("logs").checked) args.push("--logs");
   byId("command").textContent =
-    cli("capture") + " --issue " + (ok ? issue + (pr ? " --pr " + pr : "") : "NUMBER");
+    cli("capture") + " " + (ok ? args.filter(Boolean).join(" ") : "--issue NUMBER");
   root.querySelector('[data-do="copy"]').disabled = !ok;
   byId("feedback").textContent = ok
     ? "Run the command in a terminal, then reload."
-    : "Use positive numbers without #.";
+    : "Use distinct positive numbers without # or task IDs without URLs.";
 };
 function openLocation() {
   if (!db) return;
@@ -308,7 +290,6 @@ function openLocation() {
   if (s.notice) window.scrollTo(0, 0);
   render(true);
 }
-window.addEventListener("resize", drawMap);
 window.addEventListener("hashchange", openLocation);
 window.addEventListener("DOMContentLoaded", () =>
   request()

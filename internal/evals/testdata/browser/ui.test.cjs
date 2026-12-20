@@ -10,7 +10,7 @@ before(async () => {
   runs = Object.fromEntries(Object.entries(api.Sources).map(([key, r]) => [r.Issue, key]));
 });
 after(() => browser?.close());
-async function open(hash = "", width = 1280) {
+async function open(hash = "", width = 1280, triage = false) {
   const page = await browser.newPage({ viewport: { width, height: 800 } });
   page.problems = [];
   page.on("pageerror", (e) => page.problems.push(e.message));
@@ -18,6 +18,13 @@ async function open(hash = "", width = 1280) {
     page.problems.push(d.message());
     d.dismiss();
   });
+  if (triage)
+    await page.route("**/api", async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.Revisions.reverse();
+      await route.fulfill({ response, json });
+    });
   await page.goto(base + hash);
   await page.waitForSelector("h1");
   return page;
@@ -29,6 +36,88 @@ async function saveSet(page, name, checks = "Review") {
   await page.locator('[data-do="freeze"]').click();
   await page.waitForSelector(`h1:text-is("${name}")`);
 }
+
+test("repo-triage maps the actual dependency and treats a summary-only session as complete", async () => {
+  const page = await open("", 320, true);
+  assert.equal(await page.locator("h1").innerText(), "Repo Triage Factory");
+  assert.deepEqual(await page.locator(".stageName").allTextContents(), ["Issue Triage", "PR Follow-up"]);
+  assert.match(
+    await page.locator(".run", { hasText: "Update the getting started guide" }).innerText(),
+    /Sessions complete/,
+  );
+  assert.doesNotMatch(await page.locator("body").innerText(), /Stalled|Needs attention|Not reviewed/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.getByRole("button", { name: "Issue Triage → PR Follow-up" }).click();
+  await page.reload();
+  assert.match(await page.locator(".note").innerText(), /automation_completed/);
+  assert.equal(await page.locator(".att").count(), 2);
+  assert.ok(await page.locator(`[data-pick="${runs[17]}.1"]`).isEnabled());
+  assert.match(await page.locator(".att").last().innerText(), /Import only/);
+  await page.locator(`[data-pick="${runs[17]}.0"]`).check();
+  await saveSet(page, "Docs", "docs");
+  await page.getByRole("button", { name: "Revisions", exact: true }).click();
+  await page.locator("#rule").selectOption({ label: "Changed · PR Follow-up" });
+  await page.getByRole("button", { name: "View sessions" }).click();
+  assert.equal(await page.locator("h1").innerText(), "PR Follow-up");
+  assert.deepEqual(page.problems, []);
+});
+
+test("capture supports a PR by itself and explicit unnumbered tasks", async () => {
+  const page = await open("", 390, true);
+  await page.locator('[data-do="capture"]').click();
+  await page.locator("#pr").fill("32");
+  assert.match(await page.locator("#command").innerText(), / --pr 32$/);
+  await page.locator("#pr").fill("");
+  await page.locator("#tasks").fill("nightly follow-up");
+  assert.match(await page.locator("#command").innerText(), / --task nightly --task follow-up$/);
+  await page.locator("#logs").check();
+  assert.match(await page.locator("#command").innerText(), / --task follow-up --logs$/);
+  await page.locator("#tasks").fill("not/an/id");
+  assert.ok(await page.locator('[data-do="copy"]').isDisabled());
+  assert.deepEqual(page.problems, []);
+});
+
+test("review comments are evidence beside independent checks, never a default grade", async () => {
+  const page = await open();
+  assert.ok(await page.getByRole("button", { name: "Implement → Review" }).isVisible());
+  assert.ok(await page.getByRole("button", { name: "Remediate → Review" }).isVisible());
+  assert.match(
+    await page.locator(".run", { hasText: "Format elapsed time" }).innerText(),
+    /Sessions complete/,
+  );
+  await page.getByRole("button", { name: "Review, 2 sessions" }).click();
+  await page.locator(`[data-pick="${runs[19]}.0"]`).check();
+  await page.locator('.tray [data-do="save"]').click();
+  assert.equal(await page.locator("textarea").inputValue(), "");
+  assert.match(await page.locator(".recorded").innerText(), /Head SHA: .*\nReview: CHANGES REQUESTED/);
+  await page.locator("textarea").fill("Review: CHANGES REQUESTED");
+  assert.match(await page.locator("#preview0").innerText(), /All checks match/);
+  assert.deepEqual(page.problems, []);
+});
+
+test("repo-triage links a recording gap to the route and a shell error to its log", async () => {
+  const page = await open("", 1280, true);
+  await page.route("**/api", async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    json.Revisions.reverse();
+    const run = json.Sources[runs[17]];
+    run.Attempts.pop();
+    json.Sources[runs[18]].Attempts[1].Log =
+      "Bash: Run tests\n$ npm test\n  <shellId: test completed with exit code 1>";
+    await route.fulfill({ response: res, json });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: /No subsequent PR Follow-up session recorded/ }).click();
+  assert.match(await page.locator(".dcontent").innerText(), /outside this capture/);
+  await page.getByRole("button", { name: "View route" }).click();
+  assert.match(await page.locator("h1").innerText(), /Issue Triage → PR Follow-up/);
+  await page.locator('[data-do="go:home"]').first().click();
+  await page.locator(".issue", { hasText: "1 tool error" }).click();
+  await page.getByRole("button", { name: "View log" }).click();
+  assert.match(await page.locator(".dcontent").innerText(), /npm test/);
+  assert.deepEqual(page.problems, []);
+});
 
 test("a selected whole run blocks its sessions, and the server accepts the set", async () => {
   const page = await open(`#trace?id=${runs[19]}.0`);
@@ -44,7 +133,8 @@ test("a selected whole run blocks its sessions, and the server accepts the set",
 test("a session without a matching result links to history and can be frozen for import", async () => {
   const page = await open(`#trace?id=${runs[18]}.0`);
   const detail = await page.locator(".detail").innerText();
-  assert.match(detail, /No matching result comment/);
+  assert.match(detail, /Completed/);
+  assert.doesNotMatch(detail, /Stalled|No matching result comment/);
   await page.locator('.dcontent [data-do="detail:History"]').click();
   assert.ok(await page.locator(".dcontent summary", { hasText: "Comments" }).isVisible());
   await page.locator('[data-do="detail:Result"]').click();

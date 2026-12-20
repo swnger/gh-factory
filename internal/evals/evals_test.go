@@ -46,6 +46,21 @@ func TestCaptureReadOnly(t *testing.T) {
 	if _, err := capture(t.Context(), repo, 8, 0, false); err == nil || !strings.Contains(err.Error(), "expected an issue") {
 		t.Fatalf("PR supplied as the issue: %v", err)
 	}
+	r, err = capture(t.Context(), repo, 0, 8, false)
+	if err != nil || r.ID != "pr:8" || r.Source.URL != r.Pull.URL || len(r.Attempts) != 1 || r.Attempts[0].Report == nil {
+		t.Fatalf("PR without issue: %+v, %v", r, err)
+	}
+	r, err = capture(t.Context(), repo, 0, 0, false, "follow")
+	if err != nil || r.ID != "task:follow" || len(r.Attempts) != 1 || r.Attempts[0].Automation != "PR Follow-up" || r.Source.Created != r.Attempts[0].Start {
+		t.Fatalf("standalone task: %+v, %v", r, err)
+	}
+	r, err = capture(t.Context(), repo, 7, 0, false, "task", "follow")
+	if err != nil || len(r.Attempts) != 2 || r.Attempts[1].State != "completed" || r.Attempts[1].Report != nil {
+		t.Fatalf("explicit follow-up: %+v, %v", r, err)
+	}
+	if _, err := capture(t.Context(), repo, 7, 0, false, "verify"); err == nil {
+		t.Fatal("included a task from an unrelated PR")
+	}
 
 	t.Run("same issue and session IDs in a shared database", func(t *testing.T) {
 		history := t.TempDir()
@@ -69,7 +84,7 @@ func TestCaptureReadOnly(t *testing.T) {
 			req := httptest.NewRequest("GET", "http://127.0.0.1:7000/api", nil)
 			req.Header.Set("X-Factory", "local")
 			w := httptest.NewRecorder()
-			handler(db, selected, history, req.Host, nil).ServeHTTP(w, req)
+			handler(db, selected, history, "", req.Host, nil).ServeHTTP(w, req)
 			var view struct {
 				Library
 				QualifiedRepo string
@@ -104,15 +119,35 @@ func TestMatchReplySession(t *testing.T) {
 func TestReportAttribution(t *testing.T) {
 	now := time.Now()
 	pr := Document{URL: "https://github.com/a/b/pull/8"}
-	c := Document{ID: 1, URL: pr.URL + "#issuecomment-1", Created: now, Updated: now, Body: "Factory review"}
+	c := Document{ID: 1, URL: pr.URL + "#issuecomment-1", Created: now, Updated: now, Body: "This looks like a docs issue."}
 	c.User.Login = "Copilot"
-	a := Attempt{Automation: "Factory / Review", Trigger: `Running automation "Factory / Review" for new pull request #8`, Start: now.Add(-time.Minute), End: now.Add(time.Minute)}
+	a := Attempt{Automation: "Classify", Trigger: `Running automation "Classify" for new pull request #8`, Start: now.Add(-time.Minute), End: now.Add(time.Minute)}
 	r := Run{Pull: pr, Comments: []Document{c}, Attempts: []Attempt{a, a}}
+	r.Attempts[1].Automation = "Someone else"
 	r.linkReports()
 	if r.Attempts[0].Report != nil || r.Attempts[1].Report != nil {
 		t.Fatal("assigned ambiguous report")
 	}
+	r.Attempts[1].End = time.Time{}
+	r.linkReports()
+	if r.Attempts[0].Report != nil || r.Attempts[1].Report != nil {
+		t.Fatal("assigned a comment during an overlapping ongoing session")
+	}
 	r.Attempts = r.Attempts[:1]
+	other := c
+	other.ID, other.URL, other.Body = 2, pr.URL+"#issuecomment-2", "## Classify"
+	r.Comments = append(r.Comments, other)
+	r.linkReports()
+	if r.Attempts[0].Report != nil {
+		t.Fatal("preferred a heading over ambiguous evidence")
+	}
+	r.Comments = r.Comments[:1]
+	r.Comments[0].User.Login = "maintainer"
+	r.linkReports()
+	if r.Attempts[0].Report != nil {
+		t.Fatal("assigned a comment from a personal account")
+	}
+	r.Comments[0] = c
 	r.Comments[0].Updated = now.Add(time.Second)
 	r.linkReports()
 	if r.Attempts[0].Report != nil {
@@ -244,7 +279,7 @@ func TestBrowserBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	h := handler(db, githubapi.Repo{Owner: "a", Name: "b"}, "history", "127.0.0.1:7000", nil)
+	h := handler(db, githubapi.Repo{Owner: "a", Name: "b"}, "history", "", "127.0.0.1:7000", nil)
 	for _, tc := range []struct {
 		host, origin, header string
 		code                 int
@@ -310,7 +345,8 @@ func TestVallyRecording(t *testing.T) {
 	}
 }
 
-func TestRevision(t *testing.T) {
+func gitCheckout(t *testing.T) func(...string) string {
+	t.Helper()
 	t.Chdir(t.TempDir())
 	git := func(args ...string) string {
 		t.Helper()
@@ -321,6 +357,11 @@ func TestRevision(t *testing.T) {
 		return strings.TrimSpace(string(out))
 	}
 	git("init", "-q")
+	return git
+}
+
+func TestRevision(t *testing.T) {
+	git := gitCheckout(t)
 	if err := os.MkdirAll(".copilot-factory/automations/review", 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +380,7 @@ func TestRevision(t *testing.T) {
 	if err := os.WriteFile(path, []byte("uncommitted"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	r, err := revision(t.Context(), "HEAD")
+	r, err := revision(t.Context(), "HEAD", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +389,7 @@ func TestRevision(t *testing.T) {
 	}
 	t.Run("from subdirectory", func(t *testing.T) {
 		t.Chdir(".copilot-factory/automations")
-		fromSubdir, err := revision(t.Context(), sha)
+		fromSubdir, err := revision(t.Context(), sha, "")
 		if err != nil || fromSubdir.Files["factory.yaml"] != factory {
 			t.Fatalf("could not load committed factory from a subdirectory: %v", err)
 		}
@@ -407,7 +448,7 @@ func TestRevision(t *testing.T) {
 			t.Fatalf("expected one persisted experiment, got %d: %v", len(l.Experiments), err)
 		}
 		for _, e := range l.Experiments {
-			if e.Revision != sha || e.Set != set || len(e.Trials) != 1 {
+			if e.Revision != sha || e.FactoryDir != installedDir || e.Set != set || len(e.Trials) != 1 {
 				t.Fatalf("wrong imported experiment: %+v", e)
 			}
 			o := e.Trials[0]
@@ -415,6 +456,62 @@ func TestRevision(t *testing.T) {
 				t.Fatalf("wrong imported grade: %+v", o)
 			}
 		}
+	})
+	t.Run("standalone automation in a different directory", func(t *testing.T) {
+		for file, body := range map[string]string{
+			"custom/factory.yaml":                     "name: Scheduled\nworkerDefaults: {x-copilot: {tools: [create_pull_request]}}\n",
+			"custom/workers/planner/worker.md":        "---\nworkerRole: foreman\nx-copilot: {tools: [report_progress]}\n---\n",
+			"custom/automations/daily/automation.md":  "---\nenabled: false\ntriggers: [{event: cron_fired}]\n---\n",
+			"custom/automations/manual/automation.md": "---\ntriggers: [{event: manual}]\nx-copilot: {tools: []}\n---\n",
+		} {
+			if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte(body), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		git("add", "custom")
+		git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--no-gpg-sign", "-qm", "Add schedule")
+		got, err := revision(t.Context(), "HEAD", "custom")
+		if err != nil || got.Name != "Scheduled" || len(got.Automations) != 2 || got.Automations[0].Name != "daily" || got.Automations[0].Enabled {
+			t.Fatalf("wrong standalone automation: %+v, %v", got, err)
+		}
+		if got.Automations[0].Publishes != "pull_request_synchronize" || got.Automations[1].Publishes != "" {
+			t.Fatalf("worker override or explicit tool clear ignored: %+v", got.Automations)
+		}
+		if _, err := revision(t.Context(), sha, "custom"); err == nil {
+			t.Fatal("silently switched to another factory")
+		}
+	})
+	t.Run("root factory with a nested scope", func(t *testing.T) {
+		const nested = `name: Dispatch
+blueprint:
+  start: {to: warehouse}
+  stages:
+    warehouse:
+      start: {to: pack}
+      stages:
+        pack:
+          prompt: {file: packing.md}
+          gates: {weigh: {prompt: 'Weight?'}, approve: {prompt: 'Ready?'}}
+          to: end
+      to: deliver
+    deliver: {to: end}
+`
+		for file, body := range map[string]string{"factory.yaml": nested, "packing.md": "Check the weight."} {
+			if err := os.WriteFile(file, []byte(body), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		git("add", "factory.yaml", "packing.md")
+		git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--no-gpg-sign", "-qm", "Dispatch")
+		got, err := revision(t.Context(), "HEAD", ".")
+		b := got.Blueprint
+		if err != nil || got.Files["packing.md"] != "Check the weight." || strings.Join(b.Order, ",") != "warehouse,pack,deliver" || b.Parent["pack"] != "warehouse" || strings.Join(b.GateOrder["pack"], ",") != "weigh,approve" {
+			t.Fatalf("wrong scope: %+v, %v", got, err)
+		}
+		git("rm", "factory.yaml", "packing.md")
 	})
 	t.Run("reference move", func(t *testing.T) {
 		git("restore", path)
@@ -424,7 +521,7 @@ func TestRevision(t *testing.T) {
 		git("mv", ".copilot-factory", "examples/reference-factory")
 		git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--no-gpg-sign", "-qm", "Move reference")
 		for _, ref := range []string{"HEAD", sha} {
-			got, err := revision(t.Context(), ref)
+			got, err := revision(t.Context(), ref, "")
 			if err != nil || got.Files["factory.yaml"] != factory || got.Files["automations/review/automation.md"] != automation {
 				t.Fatalf("could not read factory-relative files at %s: %v", ref, err)
 			}

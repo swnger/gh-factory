@@ -14,7 +14,9 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -27,10 +29,10 @@ import (
 // Commands returns the Mission Control commands: control serves the UI,
 // capture records runs from GitHub, and evals lists and grades frozen sets.
 func Commands(target func(string) (githubapi.Repo, error)) []*cobra.Command {
-	var repo, dir, outputs string
+	var repo, dir, outputs, factoryDir string
 	var issue, pr, port int
 	var logs, asJSON bool
-	var refs []string
+	var refs, tasks []string
 	run := func(cmd *cobra.Command, args []string) error {
 		targetRepo, err := target(repo)
 		if err != nil {
@@ -67,9 +69,9 @@ func Commands(target func(string) (githubapi.Repo, error)) []*cobra.Command {
 			if err != nil {
 				return err
 			}
-			return serve(ctx, out, db, targetRepo, dir, port, refs)
+			return serve(ctx, out, db, targetRepo, dir, factoryDir, port, refs)
 		case "capture":
-			r, err := capture(ctx, targetRepo, issue, pr, logs)
+			r, err := capture(ctx, targetRepo, issue, pr, logs, tasks...)
 			if err != nil {
 				return err
 			}
@@ -100,6 +102,14 @@ func Commands(target func(string) (githubapi.Repo, error)) []*cobra.Command {
 				if b.Revision == "" {
 					return errors.New("revision required")
 				}
+				if factoryDir != "" && b.FactoryDir != "" && path.Clean(factoryDir) != path.Clean(b.FactoryDir) {
+					return errors.New("--factory-dir disagrees with FactoryDir in the imported outputs")
+				}
+				rev, err := revision(ctx, b.Revision, cmp.Or(factoryDir, b.FactoryDir))
+				if err != nil {
+					return err
+				}
+				b.Revision, b.FactoryDir = rev.SHA, rev.Directory
 			} else {
 				b.Set = args[0]
 			}
@@ -121,16 +131,23 @@ func Commands(target func(string) (githubapi.Repo, error)) []*cobra.Command {
 	}
 	control := shared(&cobra.Command{Use: "control", Short: "Open Mission Control, the local UI for factory runs and evals", Args: cobra.NoArgs, RunE: run})
 	control.Flags().IntVar(&port, "port", 0, "Loopback port (default: automatic)")
-	control.Flags().StringArrayVar(&refs, "ref", nil, "Local blueprint commit, reference first (repeatable)")
-	c := shared(&cobra.Command{Use: "capture", Short: "Record an issue's factory run from GitHub", Args: cobra.NoArgs, RunE: run})
+	control.Flags().StringArrayVar(&refs, "ref", nil, "Local factory commit, reference first (repeatable)")
+	c := shared(&cobra.Command{Use: "capture", Short: "Record factory sessions from an issue, pull request or task", Args: cobra.NoArgs, RunE: run})
 	c.PreRunE = func(cmd *cobra.Command, _ []string) error {
-		if issue <= 0 || cmd.Flags().Changed("pr") && (pr <= 0 || pr == issue) {
-			return errors.New("supply a positive --issue number and, optionally, a different positive --pr number")
+		if cmd.Flags().Changed("issue") && issue <= 0 || cmd.Flags().Changed("pr") && (pr <= 0 || pr == issue) || issue == 0 && pr == 0 && len(tasks) == 0 {
+			return errors.New("supply --issue, --pr or --task; use different positive numbers for issue and PR")
+		}
+		valid := regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+		for _, id := range tasks {
+			if !valid.MatchString(id) {
+				return errors.New("supply a task ID, not a URL, for --task")
+			}
 		}
 		return nil
 	}
 	c.Flags().IntVar(&issue, "issue", 0, "Issue number")
-	c.Flags().IntVar(&pr, "pr", 0, "Associated pull request number")
+	c.Flags().IntVar(&pr, "pr", 0, "Pull request number")
+	c.Flags().StringArrayVar(&tasks, "task", nil, "Include a GitHub task by ID (repeatable)")
 	c.Flags().BoolVar(&logs, "logs", false, "Also save private rendered session logs")
 	sets := shared(&cobra.Command{Use: "evals", Short: "List frozen eval sets", Args: cobra.NoArgs, RunE: run})
 	sets.Flags().BoolVar(&asJSON, "json", false, "Print the set manifests as JSON")
@@ -141,6 +158,9 @@ func Commands(target func(string) (githubapi.Repo, error)) []*cobra.Command {
 		return nil
 	}}
 	grade.Flags().StringVar(&outputs, "outputs", "", "Grade recorded revision outputs from a JSON file instead")
+	for _, cmd := range []*cobra.Command{control, grade} {
+		cmd.Flags().StringVar(&factoryDir, "factory-dir", "", "Factory directory relative to the Git root")
+	}
 	sets.AddCommand(grade)
 	return []*cobra.Command{control, c, sets}
 }
@@ -176,17 +196,24 @@ func decode(r io.Reader, v any) error {
 //go:embed index.html icon.svg *.js fonts
 var uiFiles embed.FS
 
-func serve(ctx context.Context, out io.Writer, db *sql.DB, repo githubapi.Repo, dir string, port int, refs []string) error {
+func serve(ctx context.Context, out io.Writer, db *sql.DB, repo githubapi.Repo, dir, factoryDir string, port int, refs []string) error {
 	auto := len(refs) == 0
 	if auto {
 		refs = []string{"HEAD"}
-		history, _ := exec.CommandContext(ctx, "git", "log", "-4", "--format=%H", "--", ":/"+installedDir, ":/"+referenceDir).Output()
+		paths := []string{":/" + installedDir, ":/" + referenceDir, ":/factory.yaml", ":/automations", ":/workers", ":/stages", ":/skills"}
+		if factoryDir != "" {
+			paths = []string{":(top,literal)" + path.Clean(factoryDir)}
+			if path.Clean(factoryDir) == "." {
+				paths = []string{":/"}
+			}
+		}
+		history, _ := exec.CommandContext(ctx, "git", append([]string{"log", "-4", "--format=%H", "--"}, paths...)...).Output()
 		refs = append(refs, strings.Fields(string(history))...)
 	}
 	var revisions []Revision
 	seen := map[string]bool{}
 	for _, ref := range refs {
-		r, err := revision(ctx, ref)
+		r, err := revision(ctx, ref, factoryDir)
 		if err != nil {
 			if auto && len(revisions) > 0 {
 				continue
@@ -204,7 +231,7 @@ func serve(ctx context.Context, out io.Writer, db *sql.DB, repo githubapi.Repo, 
 	}
 	defer ln.Close()
 	addr := ln.Addr().String()
-	srv := http.Server{Handler: handler(db, repo, dir, addr, revisions), ReadHeaderTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
+	srv := http.Server{Handler: handler(db, repo, dir, factoryDir, addr, revisions), ReadHeaderTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
 	stop := context.AfterFunc(ctx, func() { srv.Close() })
 	defer stop()
 	fmt.Fprintf(out, "Mission Control: http://%s/\n", addr)
@@ -214,7 +241,7 @@ func serve(ctx context.Context, out io.Writer, db *sql.DB, repo githubapi.Repo, 
 	return err
 }
 
-func handler(db *sql.DB, repo githubapi.Repo, dir, addr string, revs []Revision) http.Handler {
+func handler(db *sql.DB, repo githubapi.Repo, dir, factoryDir, addr string, revs []Revision) http.Handler {
 	files := http.FileServerFS(uiFiles)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -283,7 +310,8 @@ func handler(db *sql.DB, repo githubapi.Repo, dir, addr string, revs []Revision)
 			QualifiedRepo string
 			Revisions     []Revision
 			DataDir       string
+			FactoryDir    string
 			ID            string
-		}{l, repo.Qualified(), revs, dir, id})
+		}{l, repo.Qualified(), revs, dir, factoryDir, id})
 	})
 }

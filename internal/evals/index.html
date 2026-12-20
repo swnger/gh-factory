@@ -135,24 +135,23 @@ details[open]>summary:before{transform:rotate(45deg)}
 
 /* Overview */
 .mapwrap{background:var(--wash)}
-.map{position:relative;isolation:isolate}
-.map svg.circuit{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.map [data-wire]{pointer-events:stroke;cursor:pointer}
-.wire{color:var(--half)}.used{color:var(--accent)}
-.node,.edge{position:absolute;transform:translate(-50%,-50%);user-select:none}
-button.node{display:grid;align-content:center;gap:1px;padding:0 14px;background:var(--paper);border:1px solid var(--half);border-radius:10px;box-shadow:0 1px 2px rgb(0 0 0/.05)}
+.map{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(176px,100%),1fr));gap:20px;padding:20px 24px;background:radial-gradient(var(--net) .85px,transparent 1px) 0 0/16px 16px}
+.branch{display:grid;align-content:start;gap:6px;overflow-wrap:anywhere}
+.entry{font-size:12px;color:var(--sub);min-height:18px;padding-left:4px}
+.standalone{background:var(--paper);border-top:1px solid var(--line)}.standalone>summary{padding:8px 20px}.standalone>.dbody{padding:0;background:var(--wash)}
+button.node{display:grid;align-content:center;gap:1px;padding:10px 14px;background:var(--paper);border:1px solid var(--half);border-radius:10px;box-shadow:0 1px 2px rgb(0 0 0/.05)}
 .node.skipped{border-style:dashed;color:var(--sub)}.node.live{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
 .node .stageName{display:flex;gap:6px;align-items:center;justify-content:space-between;font-size:14px;line-height:18px;letter-spacing:-.2px}
 .node small{font-size:11.5px;color:var(--sub);white-space:nowrap}
 .node .ticks{display:flex;gap:3px;height:4px;margin-top:3px}.ticks i{width:10px;border-radius:2px;background:var(--half)}.ticks i.good{background:var(--good)}.ticks i.bad{background:var(--bad)}.ticks i.wait{background:var(--wait)}
 .flag{font-size:11px;color:var(--paper);background:var(--bad);border-radius:999px;min-width:18px;height:18px;padding:0 5px;display:inline-flex;align-items:center;justify-content:center;letter-spacing:0}
-.edge{padding:0 3px;display:flex;align-items:center;min-height:26px;justify-content:center;color:var(--sub);font-size:11.5px;white-space:nowrap}
-.edge span{display:flex;align-items:center;gap:5px;background:var(--wash);padding:1px 5px;border-radius:4px}.edge.used{color:var(--wire)}
-.gateMark{width:7px;height:7px;display:inline-block;border:1.5px solid currentColor;transform:rotate(45deg);border-radius:1px;flex:none}
-button.node:active,button.edge:active{transform:translate(-50%,-50%)}
-@media(hover:hover){.node:hover{border-color:var(--wire);box-shadow:0 0 0 1px var(--wire)}.edge:hover span{color:var(--ink);text-decoration:underline;text-underline-offset:2px}}
+.flag.warning{background:var(--wait)}
+.paths{display:flex;flex-wrap:wrap;gap:0 8px}
+.edge{padding:2px 4px;color:var(--sub);font-size:12px;background:var(--wash);border-radius:4px}.edge.used{color:var(--linkInk)}
+.kvs,.chip,.who,h2,h3,.rules{overflow-wrap:anywhere}
+@media(hover:hover){.node:hover{border-color:var(--wire);box-shadow:0 0 0 1px var(--wire)}button.edge:hover{color:var(--ink);text-decoration:underline;text-underline-offset:2px}}
 .maphint{display:flex;justify-content:flex-end;font-size:13px}
-.stage-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.stage-list .btn{display:grid;height:auto;padding:10px 14px;justify-content:start;gap:2px}.stage-list small{color:var(--sub)}
+@media(max-width:600px){.map{grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:14px 10px;padding:14px 10px}.entry{font-size:11px}.paths{gap:2px}.node .stageName{font-size:13px}button.node{padding:9px 10px}}
 .run .strip{position:relative;width:clamp(120px,22%,260px);height:8px;border-radius:4px;background:var(--hover);flex:none}
 .strip i{position:absolute;top:0;bottom:0;border-radius:3px;background:var(--half);box-shadow:0 0 0 1px var(--paper)}
 .strip i.good{background:var(--good)}.strip i.bad{background:var(--bad)}.strip i.wait{background:var(--wait)}
@@ -207,7 +206,6 @@ pre.doc{font:13px/1.6 var(--mono);max-height:560px}
 /* Define checks */
 .casecard{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;padding:20px 22px}
 .recorded pre{max-height:330px;font-size:12px}
-.fill-from{display:grid;gap:6px}.fill-from select{width:auto;max-width:200px;height:30px;padding:0 8px;font-size:12.5px}
 
 /* Sets and results */
 .score{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--sub);white-space:nowrap}
@@ -293,6 +291,7 @@ button.item.run,.att .open{display:grid;grid-template-columns:1fr 15px;gap:6px 1
 </style>
 <main id="app">Opening local history…</main>
 <script src="app.js"></script>
+<script src="health.js"></script>
 <script src="views.js"></script>
 <script src="library.js"></script>
 <script src="compare.js"></script>

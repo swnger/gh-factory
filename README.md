@@ -70,9 +70,11 @@ automations or agent tasks. Check `gh factory validate --live` before deployment
 ## Evaluate recorded runs
 
 Run `gh factory control` in a checkout with a committed factory to start
-Mission Control, the local UI. Open the URL it prints to see what the factory did and where it
-struggled, freeze cases, grade reports offline with Vally and compare revisions. To add GitHub history, run
-`gh factory capture --issue NUMBER --pr NUMBER` and reload the UI. Use
+Mission Control, the local UI. Use `--factory-dir examples/repo-triage` to
+inspect the smaller example, which has automations and no blueprint. Open the
+printed URL to inspect sessions, freeze cases, grade reports offline with Vally
+and compare revisions. Run `gh factory capture` with `--issue NUMBER`,
+`--pr NUMBER`, `--task ID` or a combination, then reload the UI. Use
 `-R [HOST/]OWNER/REPO` on both commands to read history from a different repository.
 The [eval guide](docs/evals.md) walks through the review pair, local SQLite
 storage and the comparison contract. Eval commands never enable automations.

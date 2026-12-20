@@ -24,6 +24,7 @@ type Output struct {
 }
 type Batch struct {
 	Name, Set, Revision, Model, Harness, Events string
+	FactoryDir                                  string `json:",omitempty"`
 	Repeats                                     int
 	Outputs                                     []Output
 }
@@ -46,7 +47,7 @@ func (l Library) recording(c Case) Output {
 		if c.Session != "" && a.ID != c.Session {
 			continue
 		}
-		if a.Report == nil {
+		if a.Report == nil || strings.TrimSpace(a.Report.Body) == "" {
 			out.Error = "No matching GitHub result comment for " + a.Automation
 			return out
 		}
@@ -77,11 +78,6 @@ func (l Library) grade(ctx context.Context, b Batch, study string) (string, erro
 		if b.Name == "" || b.Harness == "" || b.Events == "" || b.Model == "" || b.Repeats < 1 || b.Repeats > 100 || len(b.Outputs) == 0 {
 			return "", errors.New("supply name, model settings, harness, events, 1–100 repeats and outputs")
 		}
-		rev, err := revision(ctx, b.Revision)
-		if err != nil {
-			return "", err
-		}
-		b.Revision = rev.SHA
 	}
 	cases := map[string]Case{}
 	for _, c := range s.Cases {

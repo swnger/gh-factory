@@ -1,11 +1,12 @@
 package evals
 
 import (
-	"fmt"
+	"encoding/json"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -39,8 +40,9 @@ func TestBrowser(t *testing.T) {
 		return a
 	}
 	// Issue 19 recovers through an autofix; issue 18 never leaves a report.
-	l.capture(Run{ID: "19", Issue: 19, PR: 20, Source: Document{Title: "Format elapsed time", Created: start}, Attempts: []Attempt{
-		session("r1", "Factory / Review", "for new pull request #20", 1, "Review: CHANGES REQUESTED"),
+	const sha = "abc1234567890123456789012345678901234567"
+	l.capture(Run{ID: "19", Issue: 19, PR: 20, Source: Document{Title: "Format elapsed time", Created: start}, Commits: []json.RawMessage{json.RawMessage(`{"sha":"` + sha + `"}`)}, Attempts: []Attempt{
+		session("r1", "Factory / Review", "for new pull request #20", 1, "Head SHA: `"+sha+"`\nReview: CHANGES REQUESTED"),
 		session("f1", "Factory / Autofix", "for pull request #20", 4, "Fixed the scope"),
 		session("r2", "Factory / Review", "for updated pull request #20", 7, "Review: NO BLOCKERS"),
 	}})
@@ -48,25 +50,42 @@ func TestBrowser(t *testing.T) {
 		session("i1", "Factory / Implementation", "for issue #18", 1, ""),
 		session("i2", "Factory / Implementation", "for issue #18", 4, ""),
 	}})
+	l.capture(Run{ID: "17", Issue: 17, Source: Document{Title: "Update the getting started guide", Created: start}, Attempts: []Attempt{
+		session("classify", "Issue Triage", "for new issue #17", 1, "docs: add setup instructions"),
+		session("follow", "PR Follow-up", "automation_completed", 4, ""),
+	}})
 	if err := l.save(db); err != nil {
 		t.Fatal(err)
 	}
-	var rev Revision
-	rev.SHA, rev.Name, rev.Summary = "1234567890abcdef1234567890abcdef12345678", "Example", "fixture"
-	rev.Files = map[string]string{}
-	rev.Blueprint.Start = map[string]any{"to": "implement"}
-	rev.Blueprint.Stages = map[string]map[string]any{"implement": {"worker": "implementer"}, "review": {"worker": "reviewer"}, "remediate": {"worker": "fixer"}}
-	rev.Automations = []Automation{{Name: "Factory / Implementation", Stage: "implement"}, {Name: "Factory / Review", Stage: "review"}, {Name: "Factory / Autofix", Stage: "remediate"}}
+	here, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	git := gitCheckout(t)
+	var revs []Revision
+	for _, example := range []string{"reference-factory", "repo-triage"} {
+		if err := os.CopyFS(example, os.DirFS(filepath.Join(here, "../../examples", example))); err != nil {
+			t.Fatal(err)
+		}
+		git("add", example)
+		git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--no-gpg-sign", "-qm", example)
+		rev, err := revision(t.Context(), "HEAD", example)
+		if err != nil {
+			t.Fatal(err)
+		}
+		revs = append(revs, rev)
+	}
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	addr := ln.Addr().String()
-	srv := http.Server{Handler: handler(db, githubapi.Repo{Owner: "a", Name: "b"}, dir, addr, []Revision{rev})}
+	srv := http.Server{Handler: handler(db, githubapi.Repo{Owner: "a", Name: "b"}, dir, "", addr, revs)}
 	go srv.Serve(ln)
 	defer srv.Close()
 	cmd := exec.Command("node", "--test", "testdata/browser/ui.test.cjs")
-	cmd.Env = append(os.Environ(), fmt.Sprintf("EVALS_URL=http://%s/", addr))
+	cmd.Dir = here
+	cmd.Env = append(os.Environ(), "EVALS_URL=http://"+addr+"/")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("browser suite: %v\n%s", err, out)
 	}

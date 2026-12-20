@@ -77,19 +77,8 @@ function saveSet() {
       const a = cases[id],
         r = runs[a.n],
         old = parent?.Cases.find((c) => sourceID(c) === id);
-      const commits = (r.Commits || []).map((c) => [
-        c.sha,
-        [c.sha.slice(0, 7), c.sha === a.head ? "reported head" : "", c.commit?.message?.split("\n")[0]]
-          .filter(Boolean)
-          .join(" · "),
-      ]);
-      const disabled = commits.some(([sha]) => sha === a.head) ? "" : "disabled";
-      const review =
-        a.stage === "review" && commits.length
-          ? `<div class="fill-from"><div class="row wrap"><span class="muted sm">Start from a verdict at</span>${select("head" + i, "Expected PR head", [["", "Choose head commit"], ...commits.map(([sha, t]) => [sha, t.split(" · ")[0] + (sha === a.head ? " (reported)" : "")])], a.head)}</div><div class="row wrap">${btn("reject:" + i, a.legacyHead ? "Changes requested" : "Changes requested + autofix", "btn sm", disabled)}${btn("accept:" + i, "No blockers", "btn sm", disabled)}${a.legacyHead ? `<span class="muted sm">Checks commit and verdict only</span>` : ""}</div></div>`
-          : "";
       return card(
-        `<div class="casecard"><div class="stack"><div class="stack tight"><h3>${caseName(id)}</h3><span class="muted sm">${esc(r.Source.Title)}</span></div>${review}<label class="field"><span>Checks</span><textarea rows="5" id="checks${i}" placeholder="Review: NO BLOCKERS&#10;!Request: factory:autofix">${esc(old?.Checks?.join("\n") || "")}</textarea></label>${needsImport(id) ? signal("wait", "Import outputs to grade this case") : ""}<p class="sm" id="preview${i}" role="status"></p></div><div class="stack tight recorded"><span class="muted sm">${a.ID ? "GitHub result comment" : "GitHub result comments"}</span><pre>${esc(recordedText(id))}</pre></div></div>`,
+        `<div class="casecard"><div class="stack"><div class="stack tight"><h3>${caseName(id)}</h3><span class="muted sm">${esc(r.Source.Title)}</span></div><label class="field"><span>Checks</span><textarea rows="5" id="checks${i}" placeholder="Expected text&#10;!Unwanted text">${esc(old?.Checks?.join("\n") || "")}</textarea></label>${needsImport(id) ? signal("muted", "Import outputs to grade this case") : ""}<p class="sm" id="preview${i}" role="status"></p></div><div class="stack tight recorded"><span class="muted sm">Recorded output</span><pre>${esc(recordedText(id))}</pre></div></div>`,
       );
     })
     .join("");
@@ -104,7 +93,7 @@ function saveSet() {
       sub: `<span>${plural(s.picks.length, "case")}</span><span>One check per line. Each line must appear in the output; start it with <code>!</code> if it must not.</span>`,
     }) +
     card(
-      `<div class="form">${field("name", "Set name", parent ? parent.Name + " · copy" : "", "e.g. Review verdicts")}${studySelect("")}</div>`,
+      `<div class="form">${field("name", "Set name", parent ? parent.Name + " · copy" : "", "e.g. Output accuracy")}${studySelect("")}</div>`,
       "pad",
     ) +
     fields +
@@ -184,18 +173,20 @@ function setView() {
 // The stage with the most reports not graded yet, where selection is most useful.
 function startStage() {
   const open = (k) => matches(k).filter((id) => !pickBlock(id) && coverage(id) === "gap").length;
-  return stageKeys().reduce((best, k) => (open(k) > open(best) ? k : best), stageKeys()[0]);
+  return stageKeys()
+    .filter((k) => matches(k).length)
+    .reduce((best, k) => (open(k) > open(best) ? k : best));
 }
 function evalsView() {
   const sets = vals(db.Sets),
     studies = vals(db.Studies);
   return (
     head("Evals", {
-      sub: "Grade the factory’s GitHub result comments against checks you write.",
+      sub: "Grade linked comments or imported outputs against checks you write.",
       actions: s.picks.length
         ? btn("save", `Create set from ${plural(s.picks.length, "case")}`, "btn primary")
         : runOrder.length
-          ? btn("stage:" + startStage(), "Select sessions", "btn primary")
+          ? btn("stage:" + encodeURIComponent(startStage()), "Select sessions", "btn primary")
           : btn("go:home", "Capture a run", "btn primary"),
     }) +
     sec(
@@ -203,7 +194,7 @@ function evalsView() {
       card(
         sets.length
           ? rowsOf("set", sets)
-          : empty("No sets yet. Select sessions on a stage or run, then create a set from them."),
+          : empty("No sets yet. Select sessions in the overview, then create a set from them."),
       ),
       "",
       sets.length,
@@ -361,9 +352,7 @@ function updateReady() {
       if (matchesCheck(report, line)) return [];
       const expected = `<code>${esc(text)}</code>`;
       if (negative) return `Found ${expected}, which should be absent.`;
-      const verdict = text.match(/^(Review: |## )(NO BLOCKERS|CHANGES REQUESTED)$/);
-      const actual = verdict && report.match(/^(?:Review: |## )(NO BLOCKERS|CHANGES REQUESTED)\s*$/m);
-      return `Missing ${expected}.${actual ? ` The recorded verdict is <code>${esc(actual[0].trim())}</code>.` : ""}`;
+      return `Missing ${expected}.`;
     });
     preview.innerHTML = misses.length
       ? signal("wait", `${plural(misses.length, "check")} would fail on this recording`) +

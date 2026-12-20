@@ -60,7 +60,7 @@ const secs = (t) => Date.parse(t) / 1000;
 const day = (iso) =>
   new Date(iso).toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" });
 const caseName = (id) =>
-  `#${runs[cases[id].n].n} ${cases[id].name}${cases[id].start ? " · " + cases[id].start.slice(0, 5) : ""}`;
+  `${runs[cases[id].n].tag} ${cases[id].name}${cases[id].start ? " · " + cases[id].start.slice(0, 5) : ""}`;
 const sourceID = (c) =>
   c.Source + "." + (c.Session ? runs[c.Source].Attempts.findIndex((a) => a.ID === c.Session) : "all");
 const stageName = (k) => esc(k[0].toUpperCase() + k.slice(1));
@@ -74,13 +74,7 @@ const sessions = (id) => (cases[id].ID ? [cases[id]] : runs[cases[id].n].spans);
 const needsImport = (id) => sessions(id).some((a) => !a.Report);
 // A session can't join a set that already holds its whole run.
 const overlaps = (id) => !!cases[id].ID && selected(cases[id].n + ".all");
-// Why a checkbox can't select this session for grading, or "".
-const pickBlock = (id) =>
-  overlaps(id)
-    ? "Its whole run is already selected"
-    : needsImport(id)
-      ? "No matching result comment. Open the session to select it for import."
-      : "";
+const pickBlock = (id) => (overlaps(id) ? "Its whole run is already selected" : "");
 function pick(ids) {
   ids = ids.filter((id) => selected(id) || !overlaps(id));
   const remove = ids.every(selected);
@@ -104,17 +98,76 @@ function reconcile() {
     s.notice ||= "That session is no longer in the history.";
   }
 }
-const flow = ["triage", "spec", "implement", "review", "remediate"];
-const stageKeys = () => [...flow.filter((k) => stages[k]), ...keys(stages).filter((k) => !flow.includes(k))];
-// Plain reports need no label; verdicts and missing reports do.
-const outcomeLabel = (a) => (a.tone === "muted" ? "" : signal(a.tone, a.label));
+// OFS stage IDs cannot contain slashes. Keep other selections in separate namespaces.
+const outside = "/other";
+const nodeID = (a) => a.Stage || "/automation/" + a.Slug;
+const stageKeys = () => [...order, ...(matches(outside).length ? [outside] : [])];
+const outcomeLabel = (a) => (a.tone === "muted" && a.State === "completed" ? "" : signal(a.tone, a.label));
 const vals = Object.values,
   keys = Object.keys;
 
-let db, ref, stages, edges, runOrder, runs, cases;
+function transitions(to) {
+  return typeof to === "string" ? [{ stage: to }] : to || [];
+}
+function workflow(rev) {
+  const stages = Object.create(null),
+    edges = Object.create(null);
+  const blueprint = rev.Blueprint,
+    automations = rev.Automations || [];
+  const order = [...(blueprint.Order || keys(blueprint.Stages || {}))];
+  for (const k of order) {
+    const definition = blueprint.Stages[k];
+    const parent = blueprint.Parent?.[k];
+    const start = parent ? blueprint.Stages[parent].start : blueprint.Start;
+    stages[k] = {
+      name: definition.displayName ? esc(definition.displayName) : stageName(k),
+      definition,
+      parent,
+      gates: definition.gates ? blueprint.GateOrder?.[k] || keys(definition.gates) : [],
+      entries: transitions(start?.to).filter((x) => x.stage === k),
+      automations: [],
+    };
+  }
+  for (const a of automations) {
+    const k = nodeID(a);
+    if (!a.Stage) {
+      order.push(k);
+      stages[k] = { name: esc(a.Name), automations: [] };
+    }
+    stages[k]?.automations.push(a);
+  }
+  function connect(from, to, rule, source, target) {
+    if (!stages[from] || !stages[to]) return;
+    const id = `/route/${from}/${to}/${source?.Slug || ""}/${target?.Slug || ""}`;
+    edges[id] ??= { from, to, source, target, name: `${stages[from].name} → ${stages[to].name}`, rules: [] };
+    edges[id].rules.push(rule);
+  }
+  for (const k of order) {
+    for (const rule of transitions(stages[k].definition?.to)) connect(k, rule.stage, rule);
+  }
+  const slugs = new Map(automations.map((a) => [a.Slug, a]));
+  for (const a of automations) {
+    for (const trigger of a.Triggers || []) {
+      for (const slug of trigger.filter?.automation_ids || []) {
+        const upstream = slugs.get(slug);
+        if (upstream) connect(nodeID(upstream), nodeID(a), trigger, upstream, a);
+      }
+      // A publication can start a new path, but it isn't a required step.
+      if (a.Enabled && a.Stage && trigger["x-copilot"]?.allow_copilot_triggers) {
+        for (const publisher of automations) {
+          if (publisher.Enabled && publisher.Stage && publisher.Publishes === trigger.event)
+            connect(publisher.Stage, a.Stage, trigger, publisher, a);
+        }
+      }
+    }
+  }
+  return { stages, edges, order };
+}
+
+let db, ref, stages, edges, order, runOrder, runs, cases;
 const s = {
   page: "home",
-  stage: "review",
+  stage: null,
   picks: [],
   detail: "Result",
   base: null,
@@ -125,51 +178,31 @@ const covered = new Map();
 function prepare() {
   ref = db.Revisions[0];
   s.base ??= defaultBase();
-  stages = Object.create(null);
-  edges = Object.create(null);
-  for (const [key, stage] of Object.entries(ref.Blueprint.Stages))
-    stages[key] = { ...stage, name: stageName(key) };
-  const routes = [
-    ["plan", "triage", "spec", "Plan"],
-    ["bounded", "triage", "implement", "Bounded", "bounded_approval"],
-    ["approval", "spec", "implement", "Approved", "plan_approval"],
-    ["opened", "implement", "review", "PR opened", null, "pull_request_opened"],
-    ["fix", "review", "remediate", "Autofix"],
-    ["push", "remediate", "review", "New push", null, "pull_request_synchronize"],
-  ];
-  for (const [key, from, to, label, gate, event] of routes) {
-    const src = stages[from],
-      rule = Array.isArray(src?.to) && src.to.find((x) => x.stage === to);
-    const trigger =
-      event && ref.Automations?.some((a) => a.Stage === to && a.Triggers?.some((t) => t.event === event));
-    if (stages[to] && src && (rule || trigger))
-      edges[key] = {
-        from,
-        to,
-        label,
-        name: `${stages[from].name} → ${stages[to].name}`,
-        gate: src.gates?.[gate],
-        event,
-        rule: rule?.when || event,
-      };
-  }
+  ({ stages, edges, order } = workflow(ref));
   // Prefer the reference. A name absent there can identify a stage only
   // when the other revisions agree, never a route in this reference.
   const workers = new Map();
   for (const rev of db.Revisions) {
-    for (const { Name, Stage } of rev.Automations || []) {
+    for (const automation of rev.Automations || []) {
+      const { Name } = automation,
+        stage = nodeID(automation);
       const prior = workers.get(Name);
       if (prior?.rev === ref && rev !== ref) continue;
-      if (!prior) workers.set(Name, { stage: Stage, rev });
-      else if (prior.stage !== Stage) prior.stage = null;
+      if (!prior) workers.set(Name, { stage, rev, automation });
+      else {
+        if (prior.stage !== stage) prior.stage = null;
+        prior.automation = null;
+      }
     }
   }
   runs = db.Sources;
   cases = {};
-  runOrder = vals(db.Current).sort((a, b) => runs[b].Issue - runs[a].Issue);
+  runOrder = vals(db.Current).sort(
+    (a, b) => secs(runs[b].Source.created_at) - secs(runs[a].Source.created_at),
+  );
   for (const [n, r] of Object.entries(runs)) {
-    r.n = r.Issue;
-    r.start = secs(r.Source.created_at);
+    r.tag = r.Issue ? `#${r.Issue}` : r.PR ? `PR #${r.PR}` : `Task ${esc(r.ID.slice(5, 13))}`;
+    r.start = Math.min(secs(r.Source.created_at), ...r.Attempts.map((a) => secs(a.created_at)));
     r.duration = Math.max(
       1,
       ...r.Attempts.map((a) => Math.max(secs(a.completed_at), secs(a.created_at)) - r.start),
@@ -177,32 +210,21 @@ function prepare() {
     cases[n + ".all"] = { n, name: "Full run" };
     r.spans = r.Attempts.map((a, i) => {
       const worker = workers.get(a.Automation);
-      const stage = worker?.stage && stages[worker.stage] ? worker.stage : "other";
+      const stage = worker?.stage && stages[worker.stage] ? worker.stage : outside;
       const from = secs(a.created_at),
         to = secs(a.completed_at),
         id = n + "." + i;
       const report = a.Report?.Body?.trim() ? a.Report : null;
-      const legacyHead = report?.Body.match(/^Factory review ([\da-f]{40})\s*$/m)?.[1];
-      const sha =
-        legacyHead || report?.Body.match(/(?:^|\n)(?:New )?[Hh]ead SHA: `?([\da-f]{40})/)?.[1] || "";
-      const verdict =
-        stage === "review" &&
-        report?.Body.match(/^(?:Review: |## )(CHANGES REQUESTED|NO BLOCKERS)\s*$/m)?.[1];
-      const name =
-        stage === "review" && a.Trigger?.includes("for updated pull request")
-          ? "Re-review"
-          : esc(a.Automation.replace(/^Factory \/ /, ""));
+      const automation = worker?.rev === ref ? worker.automation : null;
       return (cases[id] = {
         ...a,
         Report: report,
         id,
         n,
         stage,
-        mappedBy: stage !== "other" && worker.rev !== ref ? worker.rev.SHA : "",
-        name,
-        legacyHead,
-        head: sha,
-        verdict,
+        mappedBy: stage !== outside && worker.rev !== ref ? worker.rev.SHA : "",
+        automation,
+        name: esc(a.Automation),
         from,
         to,
         start: a.created_at.slice(11, 19),
@@ -210,24 +232,17 @@ function prepare() {
         posted: report?.created_at,
         left: (100 * (from - r.start)) / r.duration,
         width: Math.max(0, (100 * (to - from)) / r.duration),
-        tone: !report ? "bad" : verdict === "CHANGES REQUESTED" ? "wait" : verdict ? "good" : "muted",
-        label: !report
-          ? "No linked result"
-          : verdict === "CHANGES REQUESTED"
-            ? "Changes requested"
-            : verdict
-              ? "No blockers"
-              : "Result comment linked",
       });
     });
+    for (const [i, a] of r.spans.entries()) Object.assign(a, sessionHealth(r, i));
     for (const group of vals(Object.groupBy(r.spans, (a) => a.name))) {
       if (group.length > 1) group.forEach((a, i) => (a.name += ` ${i + 1}`));
     }
     r.reportIDs = r.spans.filter((a) => a.Report).map((a) => a.id);
   }
   covered.clear();
-  if (!stages[s.stage] && !edges[s.stage] && s.stage !== "other")
-    s.stage = keys(stages).find((k) => matches(k).length) || keys(stages)[0];
+  if (!stages[s.stage] && !edges[s.stage] && s.stage !== outside)
+    s.stage = order.find((k) => matches(k).length) || order[0] || outside;
   for (const e of vals(db.Experiments)) {
     if (e.Revision) continue;
     for (const t of e.Trials) {
@@ -244,84 +259,64 @@ function prepare() {
   reconcile();
 }
 const coverage = (id) => covered.get(cases[id].ID)?.kind || "gap";
-const routeStage = (a) => (a?.mappedBy ? undefined : a?.stage);
+function endpoint(a, stage, automation) {
+  return a?.stage === stage && !a.mappedBy && (!automation || a.automation === automation);
+}
 function matches(k) {
-  const edge = edges[k],
-    include = edge ? [edge.from, edge.to] : [k];
+  const edge = edges[k];
   const attempts = new Map();
   for (const n of runOrder)
     for (const a of runs[n].spans) {
-      const stage = edge ? routeStage(a) : a.stage;
-      if (include.includes(stage) && !attempts.has(a.ID)) attempts.set(a.ID, a.id);
+      const include = edge
+        ? endpoint(a, edge.from, edge.source) || endpoint(a, edge.to, edge.target)
+        : a.stage === k;
+      if (include && !attempts.has(a.ID)) attempts.set(a.ID, a.id);
     }
   return [...attempts.values()];
 }
 function linked(k) {
-  const { from, to } = edges[k];
+  const { from, to, source, target } = edges[k];
   return runOrder.some((n) =>
-    runs[n].spans.some((a, i, x) => routeStage(a) === to && routeStage(x[i - 1]) === from),
+    runs[n].spans.some((a, i, x) => endpoint(a, to, target) && endpoint(x[i - 1], from, source)),
   );
 }
 const available = () => matches(s.stage).filter((id) => !pickBlock(id));
 // The latest grade of a session in a recording, shown wherever sessions are listed.
 function grade(id) {
   const c = covered.get(cases[id].ID);
-  if (!c) return `<span class="tag">Not graded</span>`;
+  if (!c) return `<span class="tag">${needsImport(id) ? "Import only" : "Not graded"}</span>`;
   const set = db.Sets[c.experiment.Set].Name;
   return `<span class="tag ${c.trial.Passed ? "good" : "bad"}" title="${c.kind === "direct" ? "Graded alone" : "Graded as part of a full run"} in ${esc(set)}">${c.trial.Passed ? "Pass" : "Fail"} · ${esc(set)}</span>`;
 }
-// How a run ended, read from its last review verdict and any missing reports.
-function runStatus(r) {
-  const last = r.spans.findLast((a) => a.verdict);
-  if (r.spans.some((a) => a.State && a.State !== "completed")) return ["bad", "Unfinished session"];
-  if (last) return [last.tone, last.label];
-  if (r.spans.some((a) => !a.Report)) return ["bad", "Stalled"];
-  return ["muted", "Not reviewed"];
+// Retain the timeline, but only surface each automation's latest attempt.
+function latestSessions(r) {
+  return r.spans.filter((a, i) => !r.spans.slice(i + 1).some((b) => b.Automation === a.Automation));
 }
-// Where the factory is still stuck: unfinished sessions, workers whose last
-// attempt has no matching comment, reviews that still block, and failing checks in the
-// latest recording of each set. Problems a later session resolved stay visible
-// on the timelines only.
+function runStatus(r) {
+  const latest = latestSessions(r);
+  const signal =
+    latest.find((a) => a.tone === "bad") ||
+    latest.find((a) => a.tone === "wait") ||
+    latest.findLast((a) => a.State && a.State !== "completed");
+  if (signal) return [signal.tone, signal.label];
+  return [
+    "muted",
+    latest.length && latest.every((a) => a.State === "completed") ? "Sessions complete" : "Unknown",
+  ];
+}
 function problems() {
   const out = [];
   for (const n of runOrder) {
-    const r = runs[n],
-      tag = `#${r.n}`;
-    for (const a of r.spans)
-      if (a.State && a.State !== "completed")
-        out.push({ tone: "bad", run: tag, id: a.id, stage: a.stage, text: `${a.name} ${esc(a.State)}` });
-    for (const group of vals(
-      Object.groupBy(
-        r.spans.filter(
-          (a, i) => !a.Report && !r.spans.slice(i + 1).some((b) => b.Automation === a.Automation && b.Report),
-        ),
-        (a) => a.Automation,
-      ),
-    )) {
-      const name = esc(group[0].Automation.replace(/^Factory \/ /, ""));
-      out.push({
-        tone: "bad",
-        run: tag,
-        id: group[0].id,
-        stage: group[0].stage,
-        text:
-          group.length > 1
-            ? `${name}: no matching result comment for ${group.length} sessions`
-            : `${group[0].name}: no matching result comment`,
-      });
-    }
-    const reviews = r.spans.filter((a) => a.verdict);
-    if (reviews.at(-1)?.verdict === "CHANGES REQUESTED")
-      out.push({
-        tone: "wait",
-        run: tag,
-        id: reviews.at(-1).id,
-        stage: reviews.at(-1).stage,
-        text:
-          reviews.length > 1
-            ? `Review still requests changes after ${reviews.length} rounds`
-            : "Review requested changes with no later review",
-      });
+    const r = runs[n];
+    for (const a of latestSessions(r))
+      if (a.tone === "bad" || a.tone === "wait")
+        out.push({
+          tone: a.tone,
+          run: r.tag,
+          id: a.id,
+          stage: a.stage,
+          text: `${a.name}: ${a.findings[0].summary}`,
+        });
   }
   const latest = {};
   for (const e of vals(db.Experiments))
@@ -339,92 +334,67 @@ function problems() {
     });
   return out;
 }
-function layout(w) {
-  // Below this width the connector labels no longer fit between stages.
-  const phone = w < 800,
-    h = phone ? 50 : 62,
-    b = Math.round(phone ? Math.min(150, w * 0.4) : Math.min(184, w * 0.165)),
-    d = b / 2,
-    t = h / 2;
-  const l = d + (phone ? Math.min(14, 0.03 * w) : 0.03 * w),
-    r = w - l,
-    m = w / 2,
-    x = l + (r - l) / 3,
-    y = w - x;
-  const points = phone
-    ? { triage: [l, 40], spec: [r, 40], implement: [l, 128], review: [l, 216], remediate: [r, 216] }
-    : {
-        triage: [l, 134],
-        spec: [(l + x) / 2, 48],
-        implement: [x, 134],
-        review: [y, 134],
-        remediate: [r, 134],
-      };
-  const across = (a, z, row) => [`M${a + d} ${row} H${z - d - 2}`, (a + z) / 2, row - 13];
-  const wires = phone
-    ? {
-        plan: across(l, r, 40),
-        bounded: [`M${l} ${40 + t}V${128 - t - 2}`, l, 84],
-        approval: [`M${r} ${40 + t} V120 Q${r} 128 ${r - 8} 128 H${l + d + 2}`, r, 92],
-        opened: [`M${l} ${128 + t} V${216 - t - 2}`, l, 172],
-        fix: across(l, r, 216),
-        push: [
-          `M${r} ${216 + t} V256 Q${r} 264 ${r - 8} 264 H${l + 8} Q${l} 264 ${l} 256 V${216 + t + 2}`,
-          m,
-          264,
-        ],
-      }
-    : {
-        plan: [`M${l} ${134 - t} V56 Q${l} 48 ${l + 8} 48 H${(l + x) / 2 - d - 2}`, l - 12, 76],
-        approval: [`M${(l + x) / 2 + d} 48 H${x - 8} Q${x} 48 ${x} 56 V${134 - t - 2}`, x + 28, 76],
-        bounded: across(l, x, 134),
-        opened: across(x, y, 134),
-        fix: across(y, r, 134),
-        push: [
-          `M${r} ${134 - t} V56 Q${r} 48 ${r - 8} 48 H${y + 8} Q${y} 48 ${y} 56 V${134 - t - 2}`,
-          (y + r) / 2,
-          48,
-        ],
-      };
-  const pos = (a, z) => `left:${a}px;top:${z}px;`;
-  let paths = "",
-    controls = "";
-  for (const [k, e] of Object.entries(edges)) {
-    const [path, a, z] = wires[k],
-      used = linked(k);
-    paths += `<path d="${path}" class="${used ? "used" : "wire"}" stroke="currentColor" stroke-width="${used ? 2 : 1.3}" ${e.event ? 'stroke-dasharray="5 4"' : ""} fill="none" marker-end="url(#arrow${used ? 1 : 0})"/><path data-wire="${k}" d="${path}" stroke="transparent" stroke-width="20" fill="none"/>`;
-    const word = phone && k === "plan" ? "Plan" : !phone && k === "plan" ? "Needs plan" : e.label;
-    controls += btn(
-      "stage:" + k,
-      `<span>${e.gate ? '<i class="gateMark"></i>' : ""}${word}</span>`,
-      "edge" + (used ? " used" : ""),
-      `style="${pos(a, z)}" aria-label="${e.name}, ${plural(matches(k).length, "session")}"`,
-    );
-  }
+function layout() {
   const open = problems();
-  const nodes = keys(stages)
-    .map((k) => {
-      const ids = matches(k),
-        tones = ids.map((id) => cases[id].tone);
-      const flags = open.filter((p) => p.stage === k).length;
-      return btn(
-        "stage:" + k,
-        `<span class="stageName">${stages[k].name}${flags ? `<span class="flag" title="${flags} still ${flags === 1 ? "needs" : "need"} attention">${flags}</span>` : ""}</span><small>${ids.length ? plural(ids.length, "session") : "No sessions"}</small><span class="ticks">${tones
-          .slice(0, 12)
-          .map((t) => `<i class="${t}"></i>`)
-          .join("")}</span>`,
-        "node " + (ids.length ? "live" : "skipped"),
-        `style="${pos(...points[k])}width:${b}px;height:${h}px" aria-label="${stages[k].name}, ${plural(ids.length, "session")}${flags ? `, ${flags} still ${flags === 1 ? "needs" : "need"} attention` : ""}"`,
-      );
-    })
-    .join("");
-  const markers = ["wire", "used"]
-    .map(
-      (cls, i) =>
-        `<marker id="arrow${i}" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path class="${cls}" fill="currentColor" d="M0 0 8 4 0 8Z"/></marker>`,
-    )
-    .join("");
-  return `<div class="map" role="group" aria-label="Blueprint, starting at Triage. Choose a stage to see its sessions." style="height:${phone ? 296 : 186}px"><svg class="circuit" aria-hidden="true"><defs>${markers}<pattern id="mesh" patternUnits="userSpaceOnUse" width="16" height="16"><circle cx="8" cy="8" r=".9" fill="var(--net)"/></pattern></defs><rect width="100%" height="100%" fill="url(#mesh)"/>${paths}</svg>${nodes}${controls}</div>`;
+  function node(k) {
+    const { name, entries, definition, automations, parent } = stages[k];
+    const ids = matches(k),
+      tones = ids.map((id) => cases[id].tone);
+    const flags = open.filter((p) => p.stage === k);
+    const flag = flags.length
+      ? `<span class="flag${flags.some((p) => p.tone === "bad") ? "" : " warning"}" title="Needs attention">${flags.length}</span>`
+      : "";
+    const triggers = [...new Set(automations.flatMap((a) => (a.Triggers || []).map((t) => t.event)))];
+    const disabled = automations.length && automations.every((a) => a.Enabled === false);
+    const caption = disabled
+      ? "Disabled"
+      : entries?.length
+        ? "Start"
+        : triggers.length
+          ? stageName(triggers[0].replaceAll("_", " ")) +
+            (triggers.length > 1 ? ` +${triggers.length - 1}` : "")
+          : "";
+    const button = btn(
+      "stage:" + encodeURIComponent(k),
+      `<span class="stageName">${name}${flag}</span><small>${ids.length ? plural(ids.length, "session") : "No sessions"}</small><span class="ticks">${tones
+        .slice(0, 12)
+        .map((t) => `<i class="${t}"></i>`)
+        .join("")}</span>`,
+      "node " + (ids.length ? "live" : "skipped"),
+      `aria-label="${name}, ${plural(ids.length, "session")}${flags.length ? `, ${flags.length} ${flags.length === 1 ? "needs" : "need"} attention` : ""}"`,
+    );
+    const routes = Object.entries(edges)
+      .filter(([, e]) => (e.target ? e.to === k : e.from === k))
+      .map(([id, e]) => {
+        const label = e.target ? `From ${stages[e.from].name}` : `→ ${stages[e.to].name}`;
+        const seen = linked(id);
+        return btn(
+          "stage:" + encodeURIComponent(id),
+          label,
+          "edge" + (seen ? " used" : ""),
+          `aria-label="${e.name}" title="${seen ? "Consecutive sessions in a recording" : "Declared route"}"`,
+        );
+      });
+    if (transitions(definition?.to).some((x) => x.stage === "end"))
+      routes.push('<span class="edge">End</span>');
+    const entry = [parent && stages[parent].name, caption].filter(Boolean).join(" · ");
+    return `<div class="branch"><span class="entry" title="${esc(triggers.join(", "))}">${entry}</span>${button}<div class="paths">${routes.join("")}</div></div>`;
+  }
+  const grid = (list) => `<div class="map">${list.map(node).join("")}</div>`;
+  const primary = order.filter((k) => stages[k].definition);
+  const standalone = order.filter((k) => !stages[k].definition);
+  if (!order.length) return empty("No stages or automations declared at this revision.");
+  return card(
+    grid(primary.length ? primary : standalone) +
+      (primary.length && standalone.length
+        ? disclosure(
+            `Standalone automations <span class="n">${standalone.length}</span>`,
+            grid(standalone),
+            "standalone",
+          )
+        : ""),
+    "mapwrap",
+  );
 }
 function nav() {
   const area =
@@ -445,5 +415,6 @@ function tray() {
 }
 function cli(action) {
   const quote = (x) => (/^[\w./-]+$/.test(x) ? x : "'" + x.replaceAll("'", "'\\''") + "'");
-  return `gh factory ${action} -R ${quote(db.QualifiedRepo)} --data-dir ${quote(db.DataDir)}`;
+  const dir = db.FactoryDir && action !== "capture" ? " --factory-dir " + quote(db.FactoryDir) : "";
+  return `gh factory ${action} -R ${quote(db.QualifiedRepo)} --data-dir ${quote(db.DataDir)}${dir}`;
 }

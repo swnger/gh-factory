@@ -51,14 +51,14 @@ function revisions() {
       `${r.SHA.slice(0, 7)}${!i ? " (reference)" : changedFiles(refs[0], r).length ? "" : " (same factory)"} · ${r.Summary}`,
     ]);
   const title = head("Revisions", {
-    sub: "How blueprint changes alter the factory’s rules and its eval scores.",
+    sub: "Compare factory definitions and eval scores.",
     actions: `<div class="seg" role="group" aria-label="View">${["Rules", "Performance"].map((m) => tab("mode", m, m, s.mode)).join("")}</div>`,
   });
   if (refs.length < 2)
     return (
       title +
       note(
-        `Restart with two local commits. Replace BASE with the other commit: <code>${esc(cli("") + " --ref " + refs[0].SHA.slice(0, 10) + " --ref BASE")}</code>`,
+        `Restart with two local commits. Replace BASE with the other commit: <code>${esc(cli("control") + " --ref " + refs[0].SHA.slice(0, 10) + " --ref BASE")}</code>`,
       )
     );
   const l = refs[s.base],
@@ -116,36 +116,20 @@ function diffView(a, b) {
 }
 function rules(l, r) {
   const changed = changedFiles(l, r);
-  const topics = [
-    ["review", "Review and verification"],
-    ["loop", "Automatic fixes"],
-    ["triage", "Approval gates"],
-    ...changed.map((k) => [k, k]),
-  ];
-  function describe(rev, rule) {
-    if (changed.includes(rule)) return [pre(rev.Files[rule] ?? "Absent at this revision")];
-    const stages = rev.Blueprint.Stages;
-    const names = { review: ["review", "verify"], loop: ["remediate", "review"], triage: ["triage", "spec"] }[
-      rule
-    ];
-    return names.map((k) => {
-      const stage = stages[k];
-      if (!stage) return `<div class="rules"><h3>${stageName(k)}</h3><p class="muted">Not declared</p></div>`;
-      const conditions =
-        rule === "triage"
-          ? vals(stage.gates || {}).map(
-              (g) => `<p>${esc(g.when)}<br>${esc(g.prompt)}<br>${esc(g.outputs)}</p>`,
-            )
-          : Array.isArray(stage.to)
-            ? stage.to.map((t) => `<p>${esc(t.when)} → <code>${esc(t.stage)}</code></p>`)
-            : [`<p>Next: ${esc(stage.to || "No route")}</p>`];
-      return `<div class="rules"><h3>${stageName(k)}</h3><p class="muted">${esc(stage.outputs)}</p>${conditions.join("")}${details("Triggers", rev.Automations?.filter((a) => a.Stage === k) || [])}</div>`;
-    });
-  }
-  const differs = (k) => changed.includes(k) || describe(l, k).join("") !== describe(r, k).join("");
+  const base = workflow(l),
+    target = workflow(r);
+  const topics = [...new Set([...target.order, ...base.order])].map((k) => {
+    const node = target.stages[k] || base.stages[k];
+    return [k, node.definition ? node.definition.displayName || k : node.automations[0].Name];
+  });
+  const count = topics.length;
+  for (const file of changed) topics.push(["/file/" + file, file]);
+  if (!topics.length) return note("No stages, automations or changed files at these revisions.");
+  const differs = (k) =>
+    k.startsWith("/file/") || JSON.stringify(base.stages[k]) !== JSON.stringify(target.stages[k]);
   const rule = topics.some(([k]) => k === s.rule)
     ? s.rule
-    : topics.find(([k]) => differs(k))?.[0] || "review";
+    : (topics.find(([k]) => differs(k)) || topics[0])[0];
   s.rule = rule;
   const item = ([k, name]) =>
     btn(
@@ -154,23 +138,26 @@ function rules(l, r) {
       "item side",
       k === rule ? 'aria-current="true"' : "",
     );
-  const side = `<nav class="card sidelist" aria-label="Rules and files"><div class="sidehead">Rules</div>${topics.slice(0, 3).map(item).join("")}<div class="sidehead">Changed files <span class="n">${changed.length}</span></div>${changed.length ? topics.slice(3).map(item).join("") : `<p class="muted sm pad">No factory files changed.</p>`}</nav>`;
+  const side = `<nav class="card sidelist" aria-label="Rules and files"><div class="sidehead">Rules</div>${topics.slice(0, count).map(item).join("")}<div class="sidehead">Changed files <span class="n">${changed.length}</span></div>${changed.length ? topics.slice(count).map(item).join("") : `<p class="muted sm pad">No factory files changed.</p>`}</nav>`;
   let main;
-  if (changed.includes(rule)) {
-    const before = l.Files[rule],
-      after = r.Files[rule],
+  if (rule.startsWith("/file/")) {
+    const file = rule.slice(6);
+    const before = l.Files[file],
+      after = r.Files[file],
       d = diffView(before ?? "", after ?? "");
     main =
-      `<div class="sech"><h2 class="mono">${esc(rule)}</h2><span class="sm">${before == null ? "Added in target" : after == null ? "Removed in target" : d ? `<span class="good">+${d.added}</span> <span class="bad">−${d.removed}</span>` : ""}</span></div>` +
-      (d ? d.html : `<div class="columns">${describe(l, rule).join("")}${describe(r, rule).join("")}</div>`);
+      `<div class="sech"><h2 class="mono">${esc(file)}</h2><span class="sm">${before == null ? "Added in target" : after == null ? "Removed in target" : d ? `<span class="good">+${d.added}</span> <span class="bad">−${d.removed}</span>` : ""}</span></div>` +
+      (d ? d.html : `<div class="columns">${pre(before)}${pre(after)}</div>`);
   } else {
-    const sides = [describe(l, rule), describe(r, rule)];
-    const changedBlocks = sides[0].map((block, i) => block !== sides[1][i]);
-    const shortcut = { review: "review", loop: edges.fix ? "fix" : "remediate", triage: "triage" }[rule];
+    const sides = [base.stages[rule], target.stages[rule]];
+    const shortcut =
+      stages[rule] && matches(rule).length
+        ? btn("stage:" + encodeURIComponent(rule), "View sessions" + ic("right"), "link")
+        : "";
     main =
-      `<div class="sech"><h2>${esc(topics.find(([k]) => k === rule)[1])}</h2>${runOrder.length ? btn("showAttempts:" + shortcut, "View sessions" + ic("right"), "link") : ""}</div>` +
-      (changedBlocks.some(Boolean) ? "" : note("These rules are the same in both revisions.")) +
-      `<div class="columns">${sides.map((blocks, i) => `<div class="stack"><span class="colhead">${i ? "Target" : "Base"}</span>${blocks.map((block, j) => (i && changedBlocks[j] ? `<div class="changed">${block}</div>` : block)).join("")}</div>`).join("")}</div>`;
+      `<div class="sech"><h2>${(sides[1] || sides[0]).name}</h2>${shortcut}</div>` +
+      (differs(rule) ? "" : note("These rules are the same in both revisions.")) +
+      `<div class="columns">${sides.map((node, i) => `<div class="stack"><span class="colhead">${i ? "Target" : "Base"}</span><div class="rules ${i && differs(rule) ? "changed" : ""}">${node ? `<h3>${node.name}</h3>${wiring(node)}` : "Not declared"}</div></div>`).join("")}</div>`;
   }
   // Narrow screens pick from a menu so the comparison starts in view.
   const menu = `<label class="field rulepick">Rule or file${select(
@@ -222,6 +209,10 @@ function paired(set, l, r) {
   return { pairs, summary };
 }
 
+// A single commit can contain multiple factories. Older imports used default discovery.
+function importedFor(e, rev) {
+  return e.Revision === rev.SHA && (e.FactoryDir ? e.FactoryDir === rev.Directory : !db.FactoryDir);
+}
 function importGuide(set, refs, sides) {
   const templates = [];
   const checklist = refs.map((rev, i) => {
@@ -229,7 +220,7 @@ function importGuide(set, refs, sides) {
     if (sides[i].length) return signal("good", side + " · " + plural(sides[i].length, "import"));
     const alternatives = db.Revisions.flatMap((other, index) => {
       if (refs.includes(other) || changedFiles(rev, other).length) return [];
-      const count = vals(db.Experiments).filter((e) => e.Set === set.ID && e.Revision === other.SHA).length;
+      const count = vals(db.Experiments).filter((e) => e.Set === set.ID && importedFor(e, other)).length;
       if (!count) return [];
       const sha = other.SHA.slice(0, 7);
       return `<p>${sha} has the same factory and ${plural(count, "import")} for this set. ${btn(`useRevision:${index}:${i}`, "Use " + sha, "link")}</p>`;
@@ -238,6 +229,7 @@ function importGuide(set, refs, sides) {
       Name: side,
       Set: set.ID,
       Revision: rev.SHA,
+      FactoryDir: rev.Directory,
       Model: "",
       Harness: "",
       Events: "",
@@ -257,7 +249,7 @@ function importGuide(set, refs, sides) {
 function latestComparison() {
   const refs = new Map(db.Revisions.map((rev, i) => [rev.SHA, i]));
   const imported = vals(db.Experiments)
-    .filter((e) => refs.has(e.Revision))
+    .filter((e) => refs.has(e.Revision) && importedFor(e, db.Revisions[refs.get(e.Revision)]))
     .sort((a, b) => b.Created.localeCompare(a.Created));
   for (const group of vals(Object.groupBy(imported, (e) => e.Set))) {
     const first = refs.get(group[0].Revision);
@@ -271,7 +263,7 @@ function performanceView(l, r) {
   const sets = vals(db.Sets);
   const imports = [l, r].map((rev) =>
     Object.groupBy(
-      vals(db.Experiments).filter((e) => e.Revision === rev.SHA),
+      vals(db.Experiments).filter((e) => importedFor(e, rev)),
       (e) => e.Set,
     ),
   );

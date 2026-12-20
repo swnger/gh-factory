@@ -19,7 +19,7 @@ before starting the UI. Browsing needs neither Node nor Vally.
 npm install -g @microsoft/vally-cli@0.23.0
 repo=OWNER/REPO
 gh factory capture -R "$repo" --issue 19 --pr 20 --logs
-gh factory control -R "$repo" --ref 3f45a28 --ref 35cffd4 --ref 310a35d
+gh factory control -R "$repo"
 ```
 
 For Enterprise Cloud, set `repo=octocorp.ghe.com/acme/payments` and use it
@@ -32,18 +32,26 @@ in copied commands, even for GitHub.com.
 
 Open the loopback URL printed by the CLI. Stop it with Ctrl+C. `-R` identifies
 the **history** repository. The **reference** comes from local Git commits in
-the current checkout, never uncommitted edits. For each commit, evals reads
-`.copilot-factory/` first and falls back to `examples/reference-factory/`
-if that directory is absent. The first `--ref` supplies the map.
-Without flags the UI uses HEAD and recent factory changes. Fetch the
-commits first if you have a shallow clone. A different stage topology gets a
-stage list instead of the reference diagram.
+the current checkout, never uncommitted edits. Use `--factory-dir` with a
+path relative to the Git root, for example `gh factory control --factory-dir examples/repo-triage`.
+Without that flag, Factory looks for `factory.yaml` in `.copilot-factory/`,
+the Git root, then `examples/reference-factory/` for older checkouts of this project.
+The first `--ref` supplies the map. Repeat `--ref` to choose comparison commits.
+Otherwise the UI uses HEAD and recent factory changes.
+
+The map shows stages in definition order, including nested scopes, and
+automations that run independently of a blueprint. Select a stage to see its
+gates, routes and triggers. Route links show blueprint transitions, explicit
+`automation_ids` dependencies and possible PR events when a stage can publish
+and another accepts the event from Copilot. Highlighting means the sessions
+ran consecutively in a recording. It does not prove a handoff.
+
+The following example uses the review automation in this project's factory:
 
 1. Substitute your repository, issue and PR numbers above. **Overview** shows
-   the blueprint, the captured runs and **Needs attention**, which lists
-   unfinished sessions, workers whose last session has no matching result comment, reviews that
-   still request changes and failing checks in each set's latest grade. Problems
-   a later session resolved stay visible on the run timelines only. Open a run for its
+   the map and the captured runs. **Needs attention** links to execution
+   signals and to checks that failed in each set's latest recording grade.
+   Open a run for its
    timeline, trigger, result comment, optional rendered log and GitHub history. The
    session state says whether the worker completed, not whether its grade passed.
    Browser Back returns to the previous view. Copy the address to reopen the
@@ -52,12 +60,10 @@ stage list instead of the reference diagram.
    choose **Create eval set**. You can also choose **Add to eval set** on a
    session in its run. Name the set. Optionally link it to a study created
    under **Evals**.
-3. If the initial commit introduced a defect, confirm its head under
-   **Start from a verdict at** and choose **Changes requested + autofix**. For
-   the corrected head choose **No blockers**. These controls fill editable text
-   checks. Confirm the expected outcomes independently. Use the full `Head SHA:`
-   line, since a later review comment can mention the previous commit. Remove the
-   autofix check when comparing verdicts across different routing policies.
+3. Enter checks for each session. For example, if you independently verified a
+   defect and its fix, require `Review: CHANGES REQUESTED` on the first review
+   and `Review: NO BLOCKERS` on the second. Include the full `Head SHA:` line
+   when checking the commit, since a later review may mention earlier commits.
 4. Choose **Save set**, then **Grade 2 cases**. Inspect each trial's
    output, check evidence, grading inputs and Vally trajectory. **Open session**
    opens the pinned session. Choose **Edit in a copy** to change
@@ -85,19 +91,18 @@ comparisons, but never fill gaps in the original recording.
 
 ## What the recording proves
 
-`capture` pages through repository tasks and reads sessions for exact numbered
-automation titles. Give the associated PR explicitly, or omit `--pr` for an
-issue-only run. The association is your assertion. Unnumbered tasks and
-unavailable workspaces are not reconstructed.
+`capture` matches numbered automation task titles to `--issue`, `--pr` or both.
+Use `--task ID` for a manual, scheduled or completion-triggered task. Repeat it
+to group tasks, or combine it with a number, for example
+`gh factory capture --issue 17 --task FOLLOW_UP_ID`. You supply the association.
+Factory never groups unnumbered tasks by timing alone.
 
-The **Result** tab shows the GitHub comment that Copilot posted to give the
-stage's result. For example, an implementation comment starts with
-`Factory implementation` and identifies the pull request and commit.
-Factory links a comment only when exactly one unedited Copilot comment on
-the triggering issue or PR matches the expected heading and session time,
-and that comment matches only one session. **No matching result comment**
-can still mean Copilot posted an explanation of a blocker. Look under
-**History → Comments** for the full conversation captured in the recording.
+The **Result** tab links a comment when exactly one nonblank, unedited Copilot
+comment on the triggering issue or PR falls inside the session and matches
+only that session. No heading is required. Look under **History → Comments**
+for the full captured conversation. Previously saved recordings keep their
+original links. A completed session without a linked comment still counts as
+complete. For example, repo-triage's PR Follow-up writes only a task summary.
 
 The blueprint matches automation display names in the first reference. For
 names missing there, the other loaded revisions must agree on a stage that
@@ -108,6 +113,29 @@ reference blueprint, including Autofix. Removed stages such as separate
 verification, conflicting fallback mappings and unknown workers stay outside
 the map. The current PR description and events may include later changes.
 A reference commit does not establish the deployed automation revision.
+
+## What needs attention
+
+Mission Control checks the latest session of each automation in a run.
+Earlier attempts stay on the timeline. Open a flag to inspect its evidence:
+
+- GitHub reported a failed, stopped, cancelled or timed-out session.
+- A captured log shows a nonzero shell exit or a tool result with `isError: true`.
+  A successful retry of the same shell command clears that signal. Some commands
+  use nonzero exits for expected results. Without `--logs`, this check is unavailable.
+- A completed session has no recorded follow-up for an enabled completion trigger
+  or an unconditional, ungated route to another automated stage. Work may have
+  happened inline or outside the capture. Check the route and any missing task IDs.
+- A completed task resumed in another session. This doesn't identify who
+  requested it. Agents can use personal accounts, so comment authors and text
+  don't establish human intervention.
+
+These signals point to sessions worth inspecting. They don't grade the work.
+**Sessions complete** means the latest sessions finished without these signals.
+No factory settings, result comments or verdicts are required. Eval checks live
+in saved sets and apply only to recorded or imported outputs.
+
+## Keep recordings private
 
 `--logs` is optional. Logs, prompts, comments, grades and imported traces can
 contain private information. The CLI creates `history.sqlite` under
@@ -120,8 +148,9 @@ Keep it outside Git. The browser runs on IPv4 loopback only; do not forward
 its port. The local app loads the selected repository's whole history into
 memory. Use a trusted machine and close the UI before copying the directory.
 
-Repeat `capture` with the same issue to refresh the current view, then reload
-the browser. Include the PR and log flags again if needed. Frozen snapshots
+Repeat `capture` with the same issue, standalone PR or first standalone task ID
+to refresh the current view, then reload the browser. Include the associated
+tasks, PR and log flags again if needed. Frozen snapshots
 survive refreshes. A stale tab must reload before writing. Each grade makes
 a new experiment. The SQLite library keeps Factory's manifests and Vally's
 JSON results directly, independent of a running Vally server. To regrade
@@ -137,16 +166,19 @@ gh factory evals grade -R "$repo" SET-ID
 Copy the browser address to reopen a comparison on the same local server.
 Reloading keeps the tab, revisions, rule or file, frozen set, experiments and
 open case. If a linked revision or set is unavailable, Factory shows a notice
-and opens the default comparison. The bare server address opens Blueprint.
+and opens the default comparison. The bare server address opens Overview.
 
-**Compare revisions → Rules** reads stage outputs, routes, gates, triggers
+**Revisions → Rules** reads stage outputs, routes, gates, triggers
 and changed definitions side by side. **Performance** requires separately
 recorded outputs with known revisions. Historical grades alone don't qualify.
-There is no live replay executor. Select a frozen set in **Performance** and open **How to import** to copy
-the JSON templates with its case hashes and the two commits already filled in.
+There is no live replay executor. Select a frozen set in **Performance** to copy
+the JSON templates for missing imports, with case hashes and commits already filled in.
 To import an offline recorder's output, use
 one JSON file per side, replacing the placeholders with values from `gh factory evals --json`
-and your recorder. This example shows one case and one repeat.
+and your recorder. Each template includes `FactoryDir` so imports at the same
+commit stay separate by factory. If you supply `--factory-dir` to `evals grade`,
+it must agree with the template. Older imports without a directory appear only
+when using default discovery. This example shows one case and one repeat.
 
 ```json
 {

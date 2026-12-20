@@ -161,11 +161,8 @@ func (f *Factory) factoryMap() string {
 			}
 			fmt.Fprintf(&graph, "  a_%s -->|\"%s\"| a_%s\n", r.slug, escape.Replace(label), rt.slug)
 		}
-		// Publishing ends the OFS path. A new event may start another.
-		event := "pull_request_synchronize"
-		if slices.Contains(r.spec.Tools, "create_pull_request") {
-			event = "pull_request_opened"
-		} else if !slices.Contains(r.spec.Tools, "report_progress") {
+		event := PublicationEvent(r.spec.Tools)
+		if event == "" {
 			continue
 		}
 		for _, dest := range active {
@@ -175,4 +172,16 @@ func (f *Factory) factoryMap() string {
 		}
 	}
 	return b.String() + "\nSolid arrows show label handoffs. Dotted arrows show possible PR events.\n\n```mermaid\nflowchart TD\n" + graph.String() + "```\n"
+}
+
+// PublicationEvent identifies a possible new entry point after a stage ends.
+// Permission to publish doesn't mean the worker actually did so.
+func PublicationEvent(tools []string) string {
+	if slices.Contains(tools, "create_pull_request") {
+		return "pull_request_opened"
+	}
+	if slices.Contains(tools, "report_progress") {
+		return "pull_request_synchronize"
+	}
+	return ""
 }

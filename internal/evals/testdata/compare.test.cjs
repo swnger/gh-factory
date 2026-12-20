@@ -7,7 +7,7 @@ const context = vm.createContext({
   document: { getElementById: () => ({}) },
   window: { addEventListener() {} },
 });
-for (const file of ["app.js", "compare.js", "views.js", "library.js", "navigation.js"])
+for (const file of ["app.js", "health.js", "compare.js", "views.js", "library.js", "navigation.js"])
   vm.runInContext(fs.readFileSync(`${__dirname}/../${file}`, "utf8"), context);
 const set = { ID: "s", Cases: [{ Hash: "a" }, { Hash: "b" }] };
 const base = {
@@ -116,6 +116,21 @@ test("trace links and copied commands stay on the selected host", () => {
   }
 });
 
+test("standalone PRs and scheduled tasks never link to a fictitious issue", () => {
+  const db = history(["Daily"]);
+  const run = db.Sources.source;
+  Object.assign(run, { Issue: 0, PR: 8, ID: "pr:8" });
+  context.prepare();
+  context.restorePage("#trace?id=source.0&tab=History");
+  assert.match(context.trace(), /pull\/8/);
+  assert.doesNotMatch(context.trace(), /issues\/0|>Issue</);
+  Object.assign(run, { PR: 0, ID: "task:daily" });
+  context.prepare();
+  assert.match(context.overview(), /Task daily/);
+  assert.doesNotMatch(context.trace(), /issues\/|pull\/|>Comments</);
+  context.restorePage("");
+});
+
 test("only grades of the recording count; direct supersedes trace even on failure", () => {
   const db = history(["Review", "Review", "Review"]);
   db.Sets.s = {
@@ -151,10 +166,10 @@ test("the first reference wins when an older revision used the same name for ano
   });
   context.prepare();
   assert.deepEqual([...context.matches("remediate")], ["source.1"]);
-  assert.equal(context.linked("fix"), true);
+  assert.equal(context.linked(Object.keys(context.workflow(db.Revisions[0]).edges)[0]), true);
 });
 
-test("a completed review can request changes without having a grade", () => {
+test("result text and absent comments do not determine status or prevent selection", () => {
   const db = history(["Review", "Review", "Review"]);
   const [first, second, missing] = db.Sources.source.Attempts;
   first.State = second.State = missing.State = "completed";
@@ -163,13 +178,13 @@ test("a completed review can request changes without having a grade", () => {
   context.prepare();
   vm.runInContext("s.stage = 'review'", context);
   const page = context.stageView();
-  assert.match(page, /Changes requested.*Not graded/);
-  assert.doesNotMatch(page, /Session completed/);
-  assert.match(page, /No blockers/);
-  assert.match(page, /No linked result/);
+  assert.match(page, /Not graded/);
+  assert.doesNotMatch(page, /Changes requested|No blockers/);
+  assert.match(page, /Import only/);
+  assert.ok(db.Sources.source.spans.every((a) => a.tone === "muted"));
   assert.match(page, /Review 3/);
-  assert.match(page, /data-pick="source.2"[^>]*disabled/);
-  assert.deepEqual([...vm.runInContext("available()", context)], ["source.0", "source.1"]);
+  assert.doesNotMatch(page, /data-pick="source.2"[^>]*disabled/);
+  assert.deepEqual([...vm.runInContext("available()", context)], ["source.0", "source.1", "source.2"]);
   assert.doesNotMatch(page, /data-do="save"/);
 });
 
@@ -185,6 +200,21 @@ test("Blueprint defaults to the latest imported pair even when the reference has
     unavailable: { ...target, Created: "2026-03-02", Set: "single", Revision: "unloaded" },
   };
   assert.deepEqual({ ...context.latestComparison() }, { bench: "s", base: 2, target: 1 });
+});
+
+test("imports for another factory at the same commits cannot fill a comparison", () => {
+  const db = history([]);
+  db.FactoryDir = "examples/repo-triage";
+  db.Revisions = ["target", "base"].map((SHA) => ({ SHA, Directory: db.FactoryDir }));
+  db.Experiments = {
+    base: { ...base, FactoryDir: db.FactoryDir, Created: "2026-01-02" },
+    target: { ...target, Created: "2026-01-03" },
+  };
+  assert.equal(context.latestComparison(), undefined);
+  db.Experiments.target.FactoryDir = "another";
+  assert.equal(context.latestComparison(), undefined);
+  db.Experiments.target.FactoryDir = db.FactoryDir;
+  assert.equal(context.latestComparison().bench, set.ID);
 });
 
 test("trace and library links restore saved selections and reject missing records", () => {
@@ -309,18 +339,19 @@ test("a renamed worker maps to an unambiguous stage without implying the current
   db.Revisions.push(old, { ...old, SHA: "oldest" });
   context.prepare();
   assert.deepEqual([...context.matches("remediate")], ["source.1"]);
-  assert.deepEqual([...context.matches("other")], ["source.2", "source.3"]);
+  assert.deepEqual([...context.matches("/other")], ["source.2", "source.3"]);
   assert.equal(db.Sources.source.spans[1].name, "Revision");
   vm.runInContext("s.stage = 'remediate'", context);
   assert.match(context.stageView(), /Revision.*earlier/);
-  assert.equal(context.linked("fix"), false);
-  assert.ok(!context.matches("fix").includes("source.1"));
+  const route = Object.keys(context.workflow(db.Revisions[0]).edges)[0];
+  assert.equal(context.linked(route), false);
+  assert.ok(!context.matches(route).includes("source.1"));
   db.Revisions.push({ ...old, SHA: "conflict", Automations: [{ Name: "Revision", Stage: "review" }] });
   context.prepare();
-  assert.deepEqual([...context.matches("other")], ["source.1", "source.2", "source.3"]);
+  assert.deepEqual([...context.matches("/other")], ["source.1", "source.2", "source.3"]);
   db.Sources.source.Attempts[1].Automation = "Autofix";
   context.prepare();
-  assert.equal(context.linked("fix"), true);
+  assert.equal(context.linked(route), true);
 });
 
 test("overview flags where the factory struggled, not reviews it recovered from", () => {
@@ -337,17 +368,13 @@ test("overview flags where the factory struggled, not reviews it recovered from"
   };
   context.prepare();
   const text = () => [...context.problems().map((p) => p.text)];
-  assert.deepEqual(text(), ["Unknown failed", "Autofix: no matching result comment for 2 sessions"]);
-  assert.deepEqual([...context.runStatus(db.Sources.source)], ["bad", "Unfinished session"]);
+  assert.deepEqual(text(), ["Unknown: Failed"]);
+  assert.deepEqual([...context.runStatus(db.Sources.source)], ["bad", "Failed"]);
   other.State = "completed";
   cleared.Report = null;
   context.prepare();
-  assert.deepEqual(text(), [
-    "Review 2: no matching result comment",
-    "Autofix: no matching result comment for 2 sessions",
-    "Review requested changes with no later review",
-  ]);
-  assert.deepEqual([...context.runStatus(db.Sources.source)], ["wait", "Changes requested"]);
+  assert.deepEqual(text(), []);
+  assert.deepEqual([...context.runStatus(db.Sources.source)], ["muted", "Unknown"]);
   db.Experiments.new.Trials[0].Passed = false;
   context.prepare();
   assert.match(text().at(-1), /^#1 Review 1 failed its checks$/);
@@ -423,14 +450,166 @@ test("stage flags count only problems a later session did not resolve", () => {
   const db = history(["Review", "Autofix", "Autofix", "Review"]);
   const [first, failed, fixed, last] = db.Sources.source.Attempts;
   first.Report = { Body: "Review: CHANGES REQUESTED" };
+  failed.State = "failed";
+  fixed.State = "completed";
   fixed.Report = { Body: "fixed" };
   last.Report = { Body: "Review: NO BLOCKERS" };
   context.prepare();
   assert.deepEqual([...context.problems()], []);
   assert.doesNotMatch(context.layout(1000), /class="flag"/);
-  last.Report = { Body: "Review: CHANGES REQUESTED" };
-  fixed.Report = null;
+  last.State = "timed_out";
+  fixed.State = "cancelled";
   context.prepare();
   assert.deepEqual([...context.problems().map((p) => p.stage)], ["remediate", "review"]);
   assert.equal(context.layout(1000).match(/class="flag"/g).length, 2);
+});
+
+test("a custom branching workflow uses its own starts, gates and routes", () => {
+  const db = history(["Intake", "Approval", "Publish", "Unrelated"]);
+  const rev = db.Revisions[0];
+  rev.Blueprint = {
+    Start: {
+      to: [
+        { stage: "other", when: "New request" },
+        { stage: "review", when: "Existing request" },
+      ],
+    },
+    Stages: {
+      other: { displayName: "Inbox", to: "review" },
+      review: {
+        gates: { release: { prompt: "Ship now?" } },
+        to: [
+          { stage: "ship: A&B", when: "release granted" },
+          { stage: "other", when: "Retry" },
+          { stage: "end", when: "Cancel" },
+        ],
+      },
+      "ship: A&B": { to: "end" },
+    },
+  };
+  rev.Automations = [
+    { Name: "Intake", Stage: "other" },
+    { Name: "Approval", Stage: "review" },
+    { Name: "Publish", Stage: "ship: A&B" },
+  ];
+  const r = db.Sources.source;
+  r.Attempts.forEach((a) => (a.State = "completed"));
+  r.Attempts[1].Report = { Body: "Review: CHANGES REQUESTED" };
+  r.Commits = [{ sha: "abc" }];
+  context.prepare();
+  assert.deepEqual([...context.matches("other")], ["source.0"]);
+  assert.deepEqual([...context.matches("/other")], ["source.3"]);
+  assert.deepEqual([...context.runStatus(r)], ["muted", "Sessions complete"]);
+  assert.deepEqual([...context.problems()], []);
+  const { edges } = context.workflow(rev);
+  assert.deepEqual(
+    Object.values(edges).map((e) => [e.from, e.to]),
+    [
+      ["other", "review"],
+      ["review", "ship: A&B"],
+      ["review", "other"],
+    ],
+  );
+  const route = Object.keys(edges)[1];
+  context.restorePage("#stage?id=" + encodeURIComponent(route));
+  assert.match(context.stageView(), /release granted.*Ship now\?/s);
+  assert.match(context.layout(), /Inbox/);
+  r.Attempts.splice(1, 1);
+  context.prepare();
+  assert.deepEqual([...context.runStatus(r)], ["wait", "Recording gap"]);
+  assert.deepEqual([...context.problems().map((p) => p.stage)], ["other"]);
+  rev.Blueprint.Stages.other.gates = { approve: { prompt: "Approve?" } };
+  context.prepare();
+  assert.deepEqual([...context.problems()], []);
+  const old = { Files: {}, Blueprint: { Stages: { removed: { outputs: "Archive" } } }, Automations: [] };
+  state().rule = "removed";
+  const comparison = context.rules(old, rev);
+  assert.match(comparison, /Archive.*Not declared/s);
+  assert.doesNotMatch(comparison, /View sessions|Automatic fixes|Review and verification/);
+  state().rule = "ship: A&B";
+  assert.match(context.rules(old, rev), /data-do="stage:ship%3A%20A%26B"/);
+  state().rule = null;
+});
+
+test("only explicit tool results raise alerts, and successful retries clear the same command", () => {
+  const db = history(["Nightly"]);
+  const r = db.Sources.source;
+  const a = r.Attempts[0];
+  a.State = "completed";
+  a.Log =
+    'The test failed.\n<shellId: quoted completed with exit code 2>\nCall to read\nOutput:\n{"text":"error"}\n';
+  context.prepare();
+  assert.deepEqual([...context.problems()], []);
+  const shell = (command, code) =>
+    `Bash: Run checks\n$ ${command}\n  <shellId: 1 completed with exit code ${code}>\n`;
+  a.Log += shell("check", 2) + shell("other", 0);
+  context.prepare();
+  assert.deepEqual([...context.runStatus(r)], ["wait", "Tool error"]);
+  assert.match(r.spans[0].findings[0].detail, /Shell exit 2/);
+  a.Log += shell("check", 0);
+  context.prepare();
+  assert.deepEqual([...context.problems()], []);
+  a.Log += 'Call to <tool>\nInput:\n{}\nOutput:\n{"isError":true}';
+  context.prepare();
+  context.restorePage("#trace?id=source.0");
+  assert.match(context.trace(), /&lt;tool&gt; reported an error/);
+  assert.deepEqual([...context.runStatus(r)], ["wait", "Tool error"]);
+});
+
+test("account names, comments and repeat triggers do not establish intervention", () => {
+  const run = history(["Check", "Check"]).Sources.source;
+  run.Comments = [{ User: { Login: "maintainer" }, Body: "Please fix this now." }];
+  const [a, b] = run.Attempts;
+  Object.assign(a, { Task: "one", State: "completed" });
+  Object.assign(b, { Task: "two", State: "completed", created_at: "2025-01-03", completed_at: "2025-01-04" });
+  context.prepare();
+  assert.deepEqual([...context.problems()], []);
+  b.Task = a.Task;
+  context.prepare();
+  assert.deepEqual([...context.runStatus(run)], ["wait", "Task resumed"]);
+  assert.doesNotMatch(context.problems()[0].text, /human|maintainer|intervention/i);
+  a.State = "failed";
+  context.prepare();
+  assert.deepEqual([...context.problems()], []);
+});
+
+test("recording gaps require a matching, enabled completion dependency", () => {
+  const db = history(["Publish"]);
+  const run = db.Sources.source;
+  const rev = db.Revisions[0];
+  const rule = { event: "automation_completed", filter: { automation_ids: ["release"] } };
+  const notify = { Name: "Notify", Slug: "mail", Triggers: [rule] };
+  rev.Blueprint = {};
+  rev.Automations = [{ Name: "Publish", Slug: "release" }, notify];
+  run.Attempts[0].State = "running";
+  context.prepare();
+  assert.deepEqual([...context.problems()], []);
+  run.Attempts[0].State = "completed";
+  context.prepare();
+  assert.match(context.problems()[0].text, /No subsequent Notify session recorded/);
+  notify.Enabled = false;
+  context.prepare();
+  assert.deepEqual([...context.problems()], []);
+  notify.Enabled = true;
+  rule.event = "automation_failed";
+  context.prepare();
+  assert.deepEqual([...context.problems()], []);
+});
+
+test("a possible PR event is never a required next step", () => {
+  const db = history(["Package"]);
+  const rev = db.Revisions[0];
+  rev.Blueprint = { Stages: { build: { to: "end" }, sign: { to: "end" } } };
+  const trigger = { event: "pull_request_opened", "x-copilot": { allow_copilot_triggers: true } };
+  rev.Automations = [
+    { Name: "Package", Stage: "build", Slug: "a", Enabled: true, Publishes: "pull_request_opened" },
+    { Name: "Sign", Stage: "sign", Slug: "b", Enabled: true, Triggers: [trigger] },
+  ];
+  db.Sources.source.Attempts[0].State = "completed";
+  context.prepare();
+  assert.match(context.layout(), /Build → Sign/);
+  assert.deepEqual([...context.problems()], []);
+  trigger["x-copilot"].allow_copilot_triggers = false;
+  context.prepare();
+  assert.doesNotMatch(context.layout(), /Build → Sign/);
 });
