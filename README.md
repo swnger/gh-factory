@@ -156,9 +156,8 @@ gh factory generate skills ./factory
 Open one issue or ask the Foreman to find existing work first.
 The generated `AGENTS.md` calls for simplified technical English in all
 communication, including issue and PR comments and generated documents.
-On a request, 👀 means the worker started, 🎉 means it finished its part
-and 😕 means it needs help. Read the comment for details. Reactions never
-approve work.
+Workers use 👀 only while working on a request. Read the latest comment
+for results or questions. Reactions never approve work.
 
 Triage can answer a question, propose a small change directly or ask Spec
 to help with a decision. Spec chooses which issue artifacts will help:

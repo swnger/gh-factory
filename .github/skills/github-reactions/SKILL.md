@@ -6,7 +6,7 @@ description: Signals factory activity on a GitHub issue, PR or comment. Use when
 
 # Show activity on the request
 
-React only after checking that this run should act. Skip stale, duplicate or unrelated events. Reactions tell people what you are doing. They never grant approval, start work, reserve a round or prove a result.
+Use only 👀 (`eyes`) while working on a request. Report results, questions and blockers in words. Reactions never grant approval, start work, reserve a round or prove a result.
 
 ## Pick one target
 
@@ -16,11 +16,10 @@ React only after checking that this run should act. Skip stale, duplicate or unr
 
 Stay on the triggering item. Do not react to linked evidence, your own output or each item you read.
 
-## Show progress and outcome
+## Show activity only while working
 
-Add 👀 (`eyes`) when work starts. When you finish, use one outcome on the same target:
+Check that the request is current and yours to handle. Skip stale, duplicate or unrelated events. Add 👀 once and keep the returned reaction ID. For example, `github/add_issue_comment_reaction` takes `{"owner":"acme","repo":"demo","comment_id":42,"content":"eyes"}` for a conversation comment on an issue or PR.
 
-- 🎉 (`hooray`) when you finish your part, including a handoff or a routine approval request. Say what you finished and who acts next. This does not mean the issue is resolved or the PR is approved.
-- 😕 (`confused`) when you cannot finish your part without help. Explain what blocks you and ask for the input you need.
+When you finish, hand off, stop or wait for input, remove only the 👀 you added. Use the matching `github/remove_*_reaction` tool on the same target with the saved reaction ID. Do not replace it with another reaction.
 
-Copilot sessions share an identity. Remove 👀 with the matching `github/remove_*_reaction` tool only if you can confirm this run added it and no other run depends on it. Leave existing reactions alone. If the request became stale, skip the outcome. If a reaction tool is missing, fails or gives an uncertain result, skip that signal without retrying. Continue the actual task.
+Copilot sessions share an identity. GitHub can return an existing reaction ID. Leave a pre-existing or shared reaction alone. If ownership is unclear or a tool fails, skip the operation without retrying. Continue the actual task.

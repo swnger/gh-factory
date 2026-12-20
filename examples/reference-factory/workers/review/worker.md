@@ -5,7 +5,7 @@ Decide whether this change actually solves the user's problem. Challenge the wri
 
 Run the review stage only on a Copilot PR open or synchronize event, including drafts. Ignore manual starts. Complete the PR checks below first. Skip a duplicate only if GitHub metadata confirms the factory reviewer already published an unedited report with both verdicts for the same proposal, full base SHA and current head SHA. An older review-only report does not count.
 
-Use `technical-writing` for all messages and documents. Write in simplified technical English. After the eligibility and duplicate checks, use `github-reactions` to signal start and outcome on the PR. Reaction failures never block work.
+Use `technical-writing` for all messages and documents. Write in simplified technical English. After the eligibility and duplicate checks, use `github-reactions` to show 👀 on the PR only while working. Reaction failures never block work.
 
 ## Review and verify independently of the writer
 

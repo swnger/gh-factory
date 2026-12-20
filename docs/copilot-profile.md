@@ -207,8 +207,8 @@ the label tool. Both may read the PR, issue, their artifacts and files,
 search issues, post a comment, react to the PR and change labels. Only the
 reviewer may write PR artifacts. Only the writer may react to conversation
 or inline comments and use `report_progress`.
-The compiler checks configuration. The workers check the event, approval,
-verdicts and history at run time. A completed run alone never requests a fix.
+The compiler checks configuration. The PR workers check the event, handoff,
+scope, verdicts and history at run time. A completed run alone never requests a fix.
 
 Check the branch in the worker. In the sandbox, a search with
 `head:copilot/task-` found the PR. With this qualifier in the event
@@ -219,8 +219,10 @@ Both PR automations use [one procedure](../examples/reference-factory/stages/pr.
 They search issue comments for the exact PR URL and check the Copilot
 author, branch, original commit and proposal. If the comment is late, an
 open event permits two more reads, then the workers check the linked issue
-for the handoff. Missing or conflicting approval stops the revision. The
-description alone cannot authorize a push.
+for the handoff. Implementation already checked the proposal at the human
+gate. Neither PR worker needs the original label event or a separate approval
+comment. Both stop if they cannot verify the handoff or scope, or if a
+maintainer withdrew approval. The PR description alone cannot authorize a push.
 
 Review and verification cover the full PR diff from the merge base to
 the recorded head. The last commit can be empty. Use the PR base and

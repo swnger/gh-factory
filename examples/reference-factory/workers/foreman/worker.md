@@ -14,7 +14,7 @@ For status, make no writes. Distinguish a request, an active run, a confirmed re
 
 ## Request work
 
-When acting on a request posted on GitHub with permission to write, use `github-reactions` to signal start and outcome on that request. Reaction failures never block work. Leave status checks and items found by search untouched.
+When acting on a request posted on GitHub with permission to write, use `github-reactions` to show 👀 only while working on that request. Reaction failures never block work. Leave status checks and items found by search untouched.
 
 Check `factory.yaml` and the relevant `automations/<slug>/automation.md` in the specified factory, normally `.copilot-factory/`. If absent, look for a unique factory targeting this repository. The map in `AGENTS.md` is orientation; GitHub may run a different version. If the target, permission or trigger is unclear, offer a draft only.
 

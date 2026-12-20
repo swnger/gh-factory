@@ -101,10 +101,10 @@ unavailable. Do not relax the automatic limit.
 ## Read a request
 
 Workers use simplified technical English in issue and PR comments, reviews,
-replies, run summaries and documents. Look for a reaction on the request:
-👀 working, 🎉 finished this stage, 😕 needs help.
-Reactions can be missing or left over from another session. Check the latest
-comment for the result. The observers and Foreman status checks make no writes.
+replies, run summaries and documents. Workers show 👀 on the request while
+they work and remove it when they stop, if they can tell it belongs to them.
+Look for results, questions and blockers in the comments. The observers and
+Foreman status checks make no writes.
 
 Spec chooses the documents that help people make or remember a decision.
 Each document lives in a separate issue artifact. A small fix may need none.
@@ -194,9 +194,11 @@ not enforce them as merge requirements or guarantee exactly one writer.
 Review and revision find the issue through the implementation comment.
 An open event can arrive before the comment, so the workers check again
 after a short wait, then fall back to the issue that GitHub links to the
-PR to locate the handoff. If they cannot confirm the handoff and approval,
-they ask in one PR comment instead of stopping silently. They skip PRs
-that are not from the factory without a comment.
+PR to locate the handoff. Implementation removes `factory:ready` after it
+publishes the handoff. You do not need to confirm approval again. Review
+and Autofix check the handoff against the proposal, documents and commits.
+If they cannot verify the scope or handoff, or you withdraw approval, they
+stop and explain why in one PR comment.
 
 A completed run can lack a draft PR. If the PR is missing, read the issue
 comments and the run summary. Check the remote branch for the commit.

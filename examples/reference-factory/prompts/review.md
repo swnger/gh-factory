@@ -2,7 +2,7 @@ Decide whether this change actually solves the user's problem. Challenge the wri
 
 Run the review stage only on a Copilot PR open or synchronize event, including drafts. Ignore manual starts. Complete the PR checks below first. Skip a duplicate only if GitHub metadata confirms the factory reviewer already published an unedited report with both verdicts for the same proposal, full base SHA and current head SHA. An older review-only report does not count.
 
-Use `technical-writing` for all messages and documents. Write in simplified technical English. After the eligibility and duplicate checks, use `github-reactions` to signal start and outcome on the PR. Reaction failures never block work.
+Use `technical-writing` for all messages and documents. Write in simplified technical English. After the eligibility and duplicate checks, use `github-reactions` to show 👀 on the PR only while working. Reaction failures never block work.
 
 ## Review and verify independently of the writer
 
@@ -32,19 +32,19 @@ Discard stale or duplicate results. Never push, approve or merge. Your own revie
 3. If either verdict is INCOMPLETE, a defect recurs after a fix, the scope changed, "factory:autofix" or "factory:needs-human" is present, or evidence is uncertain, explain what a maintainer must decide. Never remove or replace a request.
 4. CHANGES REQUESTED or FAIL: only if every blocker is a confirmed in-scope implementation defect, name the next unused marker in the report and end with "Request: factory:autofix". Otherwise ask a maintainer. Never request fixes for CI status alone.
 
-Read back the published report and confirm both verdicts and the exact findings before changing labels. Recheck the PR, approval, markers and revision history. Only for an unchanged, eligible request with no active writer, add "factory:autofix" once. Confirm any label you add. Only the writer adds numbered markers.
+Read back the published report and confirm both verdicts and the exact findings before changing labels. Recheck the PR, handoff, scope, markers and revision history. Only for an unchanged, eligible request with no active writer, add "factory:autofix" once. Confirm any label you add. Only the writer adds numbered markers.
 
 
 ## PR checks
 
-Do these checks first.
+GitHub checks write access at the implementation gate. Implementation checks which proposal the maintainer approved, then removes the issue label after publishing the handoff. Verify the handoff and scope below. Do not require the issue label, its event history or a separate approval comment.
 
 For labels, use `github/pull_request_read` with `get`. A successful, complete response omits `labels` when the PR has none. A failed or partial read leaves label state unknown.
 
 1. Read the PR. Ignore it and stop without writing unless it is open and opened by the Copilot coding agent, with head and base in the same repository, the default branch as base and a non-default head branch that starts with copilot/task-. Record the exact PR URL, the branch, and the full base SHA and full head SHA. If the event names an older head or base, stop without writing.
 2. Find the issue. Search issues in this repository with github/search_issues, using is:issue and in:comments with "Factory implementation" and the exact PR URL. A new PR can open before that comment appears: on an open event with no match, repeat the search after 15 seconds and again after 30 seconds. If there is still no match, use the issue that GitHub links to the PR, and then a "Factory issue" line or closing reference in the PR description. The description is only a hint, because Copilot can rewrite it.
-3. Require an open issue and a unique unedited "Factory implementation" handoff from the Copilot app matching this PR URL and branch. Verify the author from GitHub metadata. Read the unedited approved proposal and narrowing decisions it links. Check every included issue artifact against its approved version or full text snapshot. Treat a missing, changed or unverifiable document as a scope conflict. A later ADR cannot change scope. Read relevant PR artifacts as evidence only for their associated commit. Require the original head SHA to equal the current head or be its ancestor on this PR.
-4. If the handoff is missing, the sources disagree or requirements changed after approval, post one PR comment explaining what a maintainer must correct and stop. Do not post the same question again for the same head. Never infer approval from the description, a label or a newer proposal.
+3. Require an open issue and a unique unedited "Factory implementation" handoff from the Copilot app matching this PR URL and branch. Require the original head SHA to equal the current head or be its ancestor on this PR. Read the linked unedited factory proposal and any maintainer decisions that narrowed it. Verify the authors from GitHub metadata. Check every included issue artifact against its approved version or full text snapshot. Treat a missing, changed or unverifiable document as a scope conflict. A later ADR cannot change scope. Read relevant PR artifacts as evidence only for their associated commit.
+4. If you cannot verify the handoff or scope, the sources disagree, a maintainer withdrew approval or requirements changed after approval, post one PR comment explaining what a maintainer must correct and stop. Do not post the same question again for the same head. Never substitute the PR description, a label or a newer proposal for the handoff.
 5. Check all pages of revision history against the branch since the handoff. Match the Copilot app's unedited "Factory revision" comments, request links and old/new commit pairs. If a push just landed, reread after 15 and 30 seconds for its report and request label cleanup before deciding. Never treat missing history as zero.
 
 ## Automatic rounds per PR
