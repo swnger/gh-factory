@@ -42,11 +42,27 @@ func TestRepositoryFactory(t *testing.T) {
 			slices.Contains(a.Tools, "create_pull_request") != (slug == "implement") {
 			t.Errorf("%s: unexpected code publication tools", slug)
 		}
-		if slices.Contains(a.Tools, "github/issue_artifact_write") != (slug == "triage" || slug == "spec") ||
+		if slices.Contains(a.Tools, "github/issue_artifact_write") != (slug == "triage" || slug == "spec" || slug == "implement") ||
 			slices.Contains(a.Tools, "github/pull_request_artifact_write") != (slug == "review") ||
 			slices.Contains(a.Tools, "github/issue_artifact_read") != (slug != "pr-observer") ||
 			slices.Contains(a.Tools, "github/pull_request_artifact_read") != (slug == "review" || slug == "remediate") {
 			t.Errorf("%s: unexpected artifact permissions", slug)
+		}
+		active := slug != "observer" && slug != "pr-observer"
+		if strings.Contains(a.Prompt, "github-reactions") != active {
+			t.Errorf("%s: only workers handling requests should signal activity", slug)
+		}
+		for target, want := range map[string]bool{
+			"issue":                       active,
+			"issue_comment":               slug == "triage" || slug == "spec" || slug == "remediate",
+			"pull_request_review_comment": slug == "remediate",
+		} {
+			for _, action := range []string{"add", "remove"} {
+				tool := "github/" + action + "_" + target + "_reaction"
+				if slices.Contains(a.Tools, tool) != want {
+					t.Errorf("%s: expected %s enabled=%t", slug, tool, want)
+				}
+			}
 		}
 		reply := a.Triggers["issue_comment"]
 		if slug == "triage" || slug == "spec" {
@@ -122,23 +138,39 @@ func TestReferenceBehavior(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for name, worker := range f.source.workers {
+		if !strings.Contains(worker.Body, "technical-writing") || !strings.Contains(worker.Body, "simplified technical English") {
+			t.Errorf("%s: missing shared writing guidance", name)
+		}
+	}
+	for _, name := range []string{"triage", "spec"} {
+		gates := f.source.stages[name].Gates
+		if len(gates) != 1 || !strings.Contains(f.Automations["implement"].Prompt, gates[0].Value.Prompt) {
+			t.Errorf("implementation must recognize the %s approval question", name)
+		}
+	}
 	for slug, phrases := range map[string][]string{
 		"triage":    {"Factory triage", "BOUNDED", "SPEC", "NEEDS INPUT", "Never add this label yourself", "requester hasn't authorized planning"},
-		"spec":      {"Factory spec", "Implementation plan", "AWAITING APPROVAL", "Never add this label yourself", "exact version", "same factory artifact"},
-		"implement": {"Do you approve the linked bounded scope for implementation without a separate plan?", "Do you approve this exact plan for implementation?", "such as a manual run", "The label approves the latest proposal", "People need no fixed wording", "changed the requirements or asked for changes after the proposal", "If you stop", `remove "factory:ready"`, "Factory issue: #N", "Never start a second PR", "one draft PR", "This path ends here", "do not retry it", "never remove and re-add a label"},
+		"spec":      {"Factory spec", "PRD", "RFC", "ADR", "write no document", "separate issue artifact", "AWAITING APPROVAL", "Never add this label yourself", "exact version", "full text verbatim", "Snapshot:"},
+		"implement": {"such as a manual run", "The label approves the latest proposal", "People need no fixed wording", "changed the requirements or asked for changes after the proposal", "If you stop", `remove "factory:ready"`, "Factory issue: #N", "Never start a second PR", "one draft PR", "This path ends here", "do not retry it", "never remove and re-add a label"},
 		"remediate": {
 			"Do not look up who applied it", "such as a manual run", "use the first matching rule",
 			"1. Manual:", "explicit, unhandled request", "current head after the last confirmed revision",
 			"Verify from GitHub metadata that the request author is a human with write access",
 			"even when a report also qualifies", "People need no fixed wording", "one push after the automatic limit",
-			"Manual fixes do not reset the count", "Never use an unverified request to expand the report or bypass the limit",
+			"Manual fixes neither consume nor reset rounds", "Never use an unverified request to expand the report or bypass the limit",
 			"2. Automatic: without a verified human request", "Verify its author from GitHub metadata", "Request: factory:autofix",
 			"CHANGES REQUESTED + PASS", "CHANGES REQUESTED + FAIL", "NO BLOCKERS + FAIL",
-			"already handled", "Reproduce every blocker", "two automatic pushes",
+			"already handled", "Reproduce every blocker", "Stop if no round remains",
 			"3. Neither qualifies: stop without pushing", "repeat the decision", "route or request changed",
+			"Automatic only: add the exact unused marker", "Read it back before pushing", "reserved marker if automatic",
 			"Push once", "Verify the remote head SHA", `remove "factory:autofix"`,
 		},
-		"review":      {"Factory review", "current head SHA", "either verdict is INCOMPLETE", "NO BLOCKERS and PASS", "CHANGES REQUESTED or FAIL", "two automatic pushes", "Request: factory:autofix", "Read back the published report"},
+		"review": {
+			"Factory review", "current head SHA", "either verdict is INCOMPLETE", "NO BLOCKERS and PASS", "CHANGES REQUESTED or FAIL",
+			"If all markers are used", `add "factory:needs-human" if absent`, "Do not request another fix",
+			"name the next unused marker", "Request: factory:autofix", "Read back the published report",
+		},
 		"observer":    {"read tools only", "last confirmed write"},
 		"pr-observer": {"read tools only", "last confirmed write"},
 	} {
@@ -225,7 +257,9 @@ func TestReferencePRHandoff(t *testing.T) {
 			"the issue that GitHub links to the PR", "The description is only a hint",
 			"post one PR comment", "Do not post the same question again",
 			"Stop if the base SHA changed", "requirements changed after approval",
-			"Count distinct confirmed automatic pushes", "Never treat missing history as zero",
+			"every included issue artifact", "approved version or full text snapshot",
+			"Never treat missing history as zero", "one per confirmed automatic revision, with no gaps",
+			"Never remove, reuse or invent a marker", "neither request nor start an automatic fix",
 		} {
 			if !strings.Contains(prompt, required) {
 				t.Errorf("%s: missing %q", slug, required)
@@ -233,6 +267,9 @@ func TestReferencePRHandoff(t *testing.T) {
 		}
 	}
 	implementation := f.Automations["implement"].Prompt
+	if !strings.Contains(implementation, "every included issue artifact") || !strings.Contains(implementation, "compare the entire saved text") {
+		t.Error("implementation must check every approved document, including snapshots when GitHub omits history")
+	}
 	for _, line := range []string{"Factory issue: #N", "Closes #N"} {
 		if strings.Count(implementation, "\n"+line+"\n") != 1 {
 			t.Errorf("implementation must supply one %q line", line)
@@ -240,6 +277,27 @@ func TestReferencePRHandoff(t *testing.T) {
 	}
 	if !strings.Contains(f.Automations["observer"].Prompt, query+" head:copilot/task-") {
 		t.Error("observer must find PRs after description changes")
+	}
+}
+
+func TestReferenceAutofixRounds(t *testing.T) {
+	dir := referenceCopy(t)
+	const first = "Round markers in order: `factory:autofix-1`"
+	const both = first + ", `factory:autofix-2`."
+	for _, want := range []string{both, first + "."} {
+		if want != both {
+			replace(t, dir, "stages/pr.md", both, want)
+		}
+		f, err := Load(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, slug := range []string{"review", "remediate"} {
+			prompt := f.Automations[slug].Prompt
+			if !strings.Contains(prompt, want) || strings.Contains(strings.Replace(prompt, want, "", 1), "factory:autofix-") {
+				t.Errorf("%s must use only the shared round list %q", slug, want)
+			}
+		}
 	}
 }
 

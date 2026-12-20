@@ -2,13 +2,29 @@
 
 `gh factory` compiles an [Open Factory Spec (OFS) 0.2.0](https://github.com/warpdotdev/open-factory-spec/blob/131a6e04ef01c287967a0470a55a9cf48b05b907/SPEC.md)
 factory for GitHub Copilot. The reference factory produces cloud automation
-definitions and two skills: [Foreman](.github/skills/foreman/SKILL.md) and
-[GitHub issue and PR artifacts](.github/skills/github-artifacts/SKILL.md).
+definitions and four skills: [Foreman](.github/skills/foreman/SKILL.md),
+[GitHub artifacts](.github/skills/github-artifacts/SKILL.md),
+[GitHub reactions](.github/skills/github-reactions/SKILL.md) and
+[technical writing](.github/skills/technical-writing/SKILL.md).
 
 This project is a proof of concept. The GitHub Copilot execution profile
 uses GitHub events to start separate sessions. Issues and pull requests (PRs)
 hold the decisions and evidence. The profile does not implement the full
 OFS runtime. Read the [profile and limits](docs/copilot-profile.md) before use.
+
+## Design for the next generation of models
+
+**Standardize how agents collaborate. Give them freedom in how they think.**
+
+The factory defines who can act, what needs human approval and what evidence
+the next agent needs. Agents use the issue, the code and the conversation
+to decide how to solve the problem. For example, a small fix can go straight
+from triage to approval. A change with several viable designs may need a
+proposal that explains the tradeoffs.
+
+As models improve, they should be able to make better choices without a
+change to the workflow. Before adding a rule, ask whether a more capable
+model would still need it.
 
 ## Install the extension
 
@@ -74,7 +90,7 @@ gh factory generate skills --check
 ```
 
 `init` installs the editable [reference factory](examples/reference-factory)
-in `.copilot-factory` by default and both skills in `.github/skills/`.
+in `.copilot-factory` by default and the skills in `.github/skills/`.
 It refuses an existing factory directory or a conflicting skill and leaves
 unrelated skills alone. All three commands work offline. No GitHub settings change.
 
@@ -138,25 +154,34 @@ gh factory generate skills ./factory
 ## Follow the reference workflow
 
 Open one issue or ask the Foreman to find existing work first.
-Triage can answer a question, propose a bounded change or request a plan.
-When triage or planning asks a question, a writer can reply on the issue
-in their own words. The next session reads the conversation and updates
-the same plan artifact. A maintainer adds `factory:ready` to approve a
-bounded proposal or a specific plan version. Editing the artifact or
-replying to a question never starts implementation.
+The generated `AGENTS.md` calls for simplified technical English in all
+communication, including issue and PR comments and generated documents.
+On a request, 👀 means the worker started, 🎉 means it finished its part
+and 😕 means it needs help. Read the comment for details. Reactions never
+approve work.
+
+Triage can answer a question, propose a small change directly or ask Spec
+to help with a decision. Spec chooses which issue artifacts will help:
+a problem statement (PRD), a design proposal (RFC), a record of an architecture
+decision (ADR) or none. A writer can answer a question on the issue in their
+own words. A maintainer adds `factory:ready` once to approve the proposal
+and the exact versions it includes. Editing a document or replying to a
+question never starts implementation.
 
 The implementation worker links the draft PR to the issue and records
 the proposal, branch and commit in an issue comment. An independent reviewer
-reports both review and verification verdicts on draft creation and each push.
+listens for draft creation and pushes. Check for both review and verification
+verdicts on the latest commit, especially after an automatic fix.
 It can link detailed evidence in a PR artifact for that commit.
 For confirmed defects within scope it requests `factory:autofix`. The same
-implementation worker revises the PR in a fresh session. The prompts limit
-automatic fixes to two pushes per PR. A verified maintainer's request on
-the current PR head takes priority, even after the limit. The same label
-starts either check. A person decides when to merge. Two read-only observers
+implementation worker revises the PR in a fresh session. Two numbered labels
+track automatic rounds per PR. If the review still finds blockers after both
+rounds, it adds `factory:needs-human`. A verified maintainer's request on
+the current PR head takes priority, even after the limit. Only `factory:autofix`
+starts a revision. A person decides when to merge. Two read-only observers
 report failures.
 
-The [setup guide](examples/reference-factory/README.md) gives the six labels,
+The [setup guide](examples/reference-factory/README.md) gives the labels,
 permissions and checks. The [smaller example](examples/repo-triage)
 uses worker targets and excludes issues that Copilot creates.
 

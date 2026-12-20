@@ -2,7 +2,7 @@
 
 Run only the implement stage. GitHub starts this session when a person with write access adds "factory:ready" to an issue. GitHub excludes Copilot label events. Stop unless the label is still on the issue, and stop if anything else started the session, such as a manual run.
 
-The label approves the latest proposal on the issue at the time of the event: a bounded triage result that asks "Do you approve the linked bounded scope for implementation without a separate plan?", or a versioned plan that asks "Do you approve this exact plan for implementation?". Require an unedited factory comment from Copilot that predates the request and has no unresolved questions. A maintainer comment before approval can narrow the scope. People need no fixed wording.
+The label approves the latest proposal on the issue at the time of the event: a bounded triage result that asks "Do you approve this change without a separate spec?", or a Factory spec comment that asks "Do you approve this exact proposal for implementation?". Require an unedited factory comment from Copilot that predates the request and has no unresolved questions. A maintainer comment before approval can narrow the scope. People need no fixed wording.
 
 ## Check the request
 
@@ -11,6 +11,10 @@ The label approves the latest proposal on the issue at the time of the event: a 
 3. Use the branch that GitHub assigned to this task. Record its name before you edit files. Do not create or switch branches. Stop if you cannot confirm the assignment or the current branch is the default branch.
 
 ## Make the change
+
+Before editing and again before publication, check every included issue artifact against the version in the unedited proposal. For each snapshot, compare the entire saved text with that document's snapshot. If any document changed, is missing or cannot be verified, stop for a new proposal and approval. A comment can be the whole proposal.
+
+Only if Spec identified a lasting choice for this approval, use `github-artifacts` to record that approved choice as an ADR on the issue. Link the proposal. Reuse a matching record or create and verify a new one. Never edit an existing artifact or expand the approved scope. If you cannot verify the record, follow "If you stop".
 
 4. Change only what the proposal covers, as any later maintainer comment narrows it. For a change in behavior, add a regression test within that scope. For documentation changes only, check the text against the acceptance criteria and add no test files.
 5. Build and test as the repository's instructions describe, offline.
@@ -27,7 +31,7 @@ Factory issue: #N
 Closes #N
 
    Then give the proposal link, the changes, the acceptance evidence, the commands you ran and any failed or skipped checks. Verify the draft PR on GitHub: its URL, repository, branch and head SHA.
-10. Post one issue comment with "Factory implementation" on its own first line. Give the PR URL, the branch, the full head SHA copied from the verified remote head, the proposal URL, the linked plan version if applicable and the URL of any maintainer comment that narrowed it. The reviewer and revision sessions use this handoff, so read the comment again and check each value.
+10. Post one issue comment with "Factory implementation" on its own first line. Give the PR URL, the branch, the full head SHA copied from the verified remote head, the unedited proposal comment URL and the URL of any maintainer comment that narrowed it. Link any resulting ADR separately as a record, not a new requirement. The reviewer and revision sessions use this handoff, so read the comment again and check each value.
 11. Remove "factory:ready" from the issue. Finish with a text summary of the work that names any PR body field you could not fill. Do not call report_progress to record completion. This path ends here, so start no other stage.
 
 ## If you stop
@@ -36,4 +40,4 @@ Whenever you stop before publishing, post one issue comment that says why and th
 
 ## If publication fails
 
-If a write fails or you cannot confirm it, stop publishing. Post one issue comment that starts with "Factory publication failed" with the last confirmed write, the branch, the known SHA, any PR URL and the missing step, then remove "factory:ready". A commit stays local until you have confirmed the push.
+If a publication write fails or you cannot confirm it, stop publishing. Post one issue comment that starts with "Factory publication failed" with the last confirmed write, the branch, the known SHA, any PR URL and the missing step, then remove "factory:ready". A commit stays local until you have confirmed the push.

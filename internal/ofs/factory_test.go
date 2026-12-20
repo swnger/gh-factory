@@ -232,6 +232,8 @@ func TestCompilerDiagnostics(t *testing.T) {
 		{automationPath("remediate"), "report_progress", "create_pull_request", "without create_pull_request"},
 		{automationPath("remediate"), "report_progress", "report_progress\n    - github/merge_pull_request", "outside the automatic revision"},
 		{automationPath("remediate"), "github/pull_request_artifact_read", "github/pull_request_artifact_write", "outside the automatic revision"},
+		{automationPath("remediate"), "github/add_issue_reaction", "github/issue_artifact_write", "outside the automatic revision"},
+		{automationPath("review"), "github/add_issue_reaction", "github/add_issue_comment_reaction", "outside the automatic revision"},
 		{automationPath("review"), "github/pull_request_artifact_write", "github/issue_artifact_write", "outside the automatic revision"},
 		{automationPath("review"), "github/update_issue_labels", "github/list_label", "update_issue_labels"},
 		{automationPath("review"), "tools:", "write_scope: repository\n  tools:", "trigger write_scope"},
@@ -244,8 +246,8 @@ func TestCompilerDiagnostics(t *testing.T) {
 		{automationPath("observer"), "triage, spec, implement", "triage, spec, implement, verify", "automation_ids"},
 		{"stages/spec.md", "Read the issue", strings.Repeat("x", 9900), "10000"},
 		{"stages/triage.md", `Add "factory:needs-spec" to this issue`, "Add the planning label to this issue", `name "factory:needs-spec", the label that starts stage spec`},
-		{"stages/spec.md", `"Do you approve this exact plan for implementation?"`, `"Do you approve this plan?"`, "quote the question of gate plan_approval"},
-		{"stages/spec.md", "Do you approve this exact plan for implementation?", "Do you approve this exact\n   plan for implementation?", ""},
+		{"stages/spec.md", `"Do you approve this exact proposal for implementation?"`, `"Do you approve this proposal?"`, "quote the question of gate plan_approval"},
+		{"stages/spec.md", "Do you approve this exact proposal for implementation?", "Do you approve this exact\n   proposal for implementation?", ""},
 		{"stages/pr.md", "Do these checks first", `Never add "factory:ready". Do these checks first`, `remove "factory:ready": it starts stage implement, and stage remediate does not route there`},
 	} {
 		t.Run(test.path+" "+test.old, func(t *testing.T) {

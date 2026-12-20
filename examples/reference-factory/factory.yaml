@@ -1,9 +1,13 @@
 schemaVersion: "0.2.0"
 name: Repository development
-description: >-
+description: |-
   Each automation starts a separate session. Find the request, decisions and approved scope on the issue.
-  Use issue artifacts for research and plans, and PR artifacts for demonstrations and evidence about a specific commit.
+  Use issue artifacts for research, proposals and decisions. Use PR artifacts for demonstrations and evidence about a specific commit.
   Use comments to talk to people. Artifacts provide context, never permission. Maintainers authorize implementation and decide whether to merge.
+
+  Use simplified technical English in all communication, including issue and PR comments, reviews, replies, run summaries and generated documents.
+  Lead with the result or recommendation. Use short sentences and active verbs. Explain unfamiliar terms. Say who acts next and what they need to do.
+  Keep commands, identifiers, quotes and required verdicts exact.
 repositories:
   - owner: swnger
     name: gh-factory
@@ -30,7 +34,7 @@ blueprint:
       gates:
         bounded_approval:
           when: The classification is BOUNDED.
-          prompt: Do you approve the linked bounded scope for implementation without a separate plan?
+          prompt: Do you approve this change without a separate spec?
           outputs: The maintainer adds the implementation label, or comments with requested changes.
       to:
         - stage: spec
@@ -43,20 +47,20 @@ blueprint:
       worker: spec
       inputs: An explicit planning request, current requirements and available triage evidence.
       prompt: {file: stages/spec.md}
-      outputs: A versioned plan on the issue, the recommendation and any open decision.
+      outputs: One proposal or question on the issue. Link only the PRDs, RFCs or ADRs the decision needs.
       gates:
         plan_approval:
-          when: The plan has no open questions.
-          prompt: Do you approve this exact plan for implementation?
+          when: The proposal has no open questions.
+          prompt: Do you approve this exact proposal for implementation?
           outputs: The maintainer adds the implementation label, or comments with requested changes.
       to:
         - stage: implement
           when: No questions remain and a maintainer granted plan_approval.
         - stage: end
-          when: The plan needs revision or more information.
+          when: The proposal needs revision or more information.
     implement:
       worker: implement
-      inputs: The open issue, its latest bounded scope or plan, and the implementation label from a maintainer.
+      inputs: The open issue, its latest proposal and the implementation label from a maintainer.
       prompt: {file: stages/implement.md}
       outputs: One linked draft PR, the head SHA and test evidence.
       to: end
@@ -69,7 +73,7 @@ blueprint:
         - stage: end
           when: Evidence is stale or incomplete, the PR is clean, or a maintainer must decide.
         - stage: remediate
-          when: All blockers are confirmed in-scope defects and fewer than two automatic pushes have landed.
+          when: All blockers are confirmed in-scope defects and an automatic round is available.
     remediate:
       worker: implement
       inputs: The PR label event, revision history and a verified human request or current factory review.

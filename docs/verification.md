@@ -1,5 +1,29 @@
 # Reference factory verification
 
+## Private sandbox checks on 20 December 2026
+
+On issue #24 and draft PR #25, `gpt-6.2-sol` at low effort used 153.0 AI
+credits across 14 sessions including retries and controls. Spec twice stopped
+because `issue_artifact_read` returned the body without GitHub's version
+history. After the prompt change, the approval comment included an exact
+copy of the plan. We compared it with GitHub REST version 1 and simulated
+the approval gate. Implementation and Review both checked the snapshot.
+
+The initial review passed. We introduced three separate regressions on
+the draft branch. Review first asked whether to preserve the failing draft.
+We clarified the test intent and that the review's own `copilot` check does
+not establish another writer. Copilot then requested and fixed an endpoint
+error and a nested interval error, reserving one numbered label before each
+push and clearing only `factory:autofix`. A third defect produced a handoff
+and `factory:needs-human`, with no third Autofix run. We reverted the third
+defect and cleared the escalation label. Review passed without spending
+another round. Both numbered labels stayed on the PR.
+
+**Neither automatic push started Review** before the next test push, even
+with Copilot triggers enabled. Each subsequent test push started Review.
+This verifies the per-PR limit across separate events, not an unattended
+loop. We removed all seven temporary automations.
+
 ## Private sandbox checks on 19 December 2026
 
 On issue #21, a temporary planning automation with isolated labels and no
@@ -125,8 +149,9 @@ Record the links to the issue, runs, PR and reports for each test.
 | Teams | Untested | Test explicit and automatic skill selection separately. Confirm one issue and one triage run. Repeat the request and check for duplicates. Ask for status and confirm no writes. |
 | Slack | Untested | Test explicit and automatic skill selection separately. Confirm one issue and one triage run. Repeat the request and check for duplicates. Ask for status and confirm no writes. |
 | Approval | Untested | Check actor identity, label filters and model access. Reject stale decisions and manual requests for publication. |
-| Draft review | Untested | Confirm one report with both verdicts and full base and head SHAs. A clean or incomplete report must not request a fix. |
+| Draft review | Partial | A clean draft received both verdicts and no request. Check an incomplete report separately. |
 | Label delivery | Untested | Use a read-only listener first. Compare human and Copilot label events on the same PR. Check report authorship and human request author permissions independently of the labeler. |
-| Automatic revision | Untested | Confirm one tested push on the same branch, cleanup and fresh review. Check a stale or duplicate event, a repeated defect and the two-push limit. |
-| Manual recovery | Untested | With a qualifying report and a fresh verified human request, confirm only the requested change lands. Repeat after two automatic pushes and confirm the count stays at two. A stale request, unverified comment or label alone must not override the limit. |
+| Automatic revision | Partial | Both fixes and label changes worked. Fresh review after an automatic push did not. Check stale and duplicate events, a repeated defect and a missing marker. |
+| Round limit | Passed on PR #25 | After both rounds, a blocker led to `factory:needs-human` and no third request. A clean review did not escalate. State labels started no sessions. |
+| Manual recovery | Untested | With a qualifying report and a fresh verified human request, confirm only the requested change lands. Repeat after both rounds and confirm the markers stay unchanged. A stale request, unverified comment or label alone must not override the limit. |
 | Failure | Untested | Check the observer summary for the last confirmed write. Confirm no automatic retry. |

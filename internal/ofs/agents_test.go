@@ -26,7 +26,13 @@ func TestAgentsPlanAndApply(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("plan wrote the map")
 	}
-	for _, want := range []string{"How this factory works", "Artifacts provide context", `a_triage -->|"factory:needs-spec"| a_spec`, `a_spec -->|"human: factory:ready"| a_implement`, "a_implement -. pull_request_opened .-> a_review", "a_remediate -. pull_request_synchronize .-> a_review", "factory:spec-input", "[review remediate]"} {
+	for _, want := range []string{
+		"How this factory works", "Artifacts provide context",
+		"simplified technical English", "issue and PR comments", "generated documents",
+		`a_triage -->|"factory:needs-spec"| a_spec`, `a_spec -->|"human: factory:ready"| a_implement`,
+		"a_implement -. pull_request_opened .-> a_review", "a_remediate -. pull_request_synchronize .-> a_review",
+		"factory:spec-input", "[review remediate]",
+	} {
 		if !strings.Contains(preview, want) {
 			t.Errorf("missing %q in %s", want, preview)
 		}

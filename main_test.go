@@ -216,8 +216,11 @@ func TestOfflineInit(t *testing.T) {
 			if string(installed) != string(guide) {
 				t.Fatal("installed guide differs from the reference factory")
 			}
-			for _, name := range []string{"foreman", "github-artifacts"} {
-				if _, err := os.Stat(filepath.Join(".github", "skills", name, "SKILL.md")); err != nil {
+			for _, path := range []string{
+				"foreman/SKILL.md", "github-artifacts/SKILL.md", "github-reactions/SKILL.md", "technical-writing/SKILL.md",
+				"technical-writing/reference/prd.md", "technical-writing/reference/rfc.md", "technical-writing/reference/adr.md",
+			} {
+				if _, err := os.Stat(filepath.Join(".github", "skills", filepath.FromSlash(path))); err != nil {
 					t.Fatal(err)
 				}
 			}

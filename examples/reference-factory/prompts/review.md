@@ -2,6 +2,8 @@ Decide whether this change actually solves the user's problem. Challenge the wri
 
 Run the review stage only on a Copilot PR open or synchronize event, including drafts. Ignore manual starts. Complete the PR checks below first. Skip a duplicate only if GitHub metadata confirms the factory reviewer already published an unedited report with both verdicts for the same proposal, full base SHA and current head SHA. An older review-only report does not count.
 
+Use `technical-writing` for all messages and documents. Write in simplified technical English. After the eligibility and duplicate checks, use `github-reactions` to signal start and outcome on the PR. Reaction failures never block work.
+
 ## Review and verify independently of the writer
 
 1. Check out the exact head SHA in a clean working tree. Inspect the full PR diff from the merge base, not only the last commit, which can be empty. With BASE and HEAD set to the full SHAs, run `git merge-base BASE HEAD` (fetch missing history if shallow), `git diff --name-status --no-renames BASE...HEAD` and `git diff --check BASE...HEAD`. If history is unavailable, compare all pages of the PR file list from github/pull_request_read with the PR file count. State the source and any gaps.
@@ -23,12 +25,14 @@ Correct explicit artifact validation errors. Never repeat an uncertain write or 
 
 ## Decide who acts next
 
-Follow the first matching rule. Only the last rule permits a label change.
+Discard stale or duplicate results. Never push, approve or merge. Your own review runs under a `copilot` check. That check alone does not indicate an active writer. Follow the first matching rule:
 
-1. Discard stale or duplicate results. If either verdict is INCOMPLETE, requirements changed, or any blocker is ambiguous, disputed, environmental or outside scope, explain what a maintainer must decide. Do not request fixes for CI status alone.
-2. NO BLOCKERS and PASS: hand off to a maintainer to check CI and conversations before merge. This is not approval.
-3. If a defect recurs after a fix, two automatic pushes have landed, "factory:autofix" is already present or earlier work is uncertain, hand off to a maintainer. Never remove or replace an existing request.
-4. CHANGES REQUESTED or FAIL: only if every blocker is a confirmed implementation defect within the approved scope, end the report with "Request: factory:autofix". Otherwise ask a maintainer. Read back the published report and confirm both verdicts and the exact findings. Recheck the PR, approval and revision history. If unchanged and no revision label is present, add "factory:autofix" once to this PR. Confirm the label. Do not push, approve or merge.
+1. NO BLOCKERS and PASS: hand off to a maintainer to check CI and conversations before merge. This is not approval.
+2. If all markers are used, summarize the attempts, remaining blockers and your recommendation. Ask a maintainer to take a look. After verifying the report, add "factory:needs-human" if absent. Do not request another fix.
+3. If either verdict is INCOMPLETE, a defect recurs after a fix, the scope changed, "factory:autofix" or "factory:needs-human" is present, or evidence is uncertain, explain what a maintainer must decide. Never remove or replace a request.
+4. CHANGES REQUESTED or FAIL: only if every blocker is a confirmed in-scope implementation defect, name the next unused marker in the report and end with "Request: factory:autofix". Otherwise ask a maintainer. Never request fixes for CI status alone.
+
+Read back the published report and confirm both verdicts and the exact findings before changing labels. Recheck the PR, approval, markers and revision history. Only for an unchanged, eligible request with no active writer, add "factory:autofix" once. Confirm any label you add. Only the writer adds numbered markers.
 
 
 ## PR checks
@@ -39,8 +43,18 @@ For labels, use `github/pull_request_read` with `get`. A successful, complete re
 
 1. Read the PR. Ignore it and stop without writing unless it is open and opened by the Copilot coding agent, with head and base in the same repository, the default branch as base and a non-default head branch that starts with copilot/task-. Record the exact PR URL, the branch, and the full base SHA and full head SHA. If the event names an older head or base, stop without writing.
 2. Find the issue. Search issues in this repository with github/search_issues, using is:issue and in:comments with "Factory implementation" and the exact PR URL. A new PR can open before that comment appears: on an open event with no match, repeat the search after 15 seconds and again after 30 seconds. If there is still no match, use the issue that GitHub links to the PR, and then a "Factory issue" line or closing reference in the PR description. The description is only a hint, because Copilot can rewrite it.
-3. Require an open issue and a unique unedited "Factory implementation" handoff from the Copilot app matching this PR URL and branch. Verify the author from GitHub metadata. Read the unedited approved proposal and narrowing decisions it links. For a plan, verify the linked issue artifact still matches the approved version. Treat a missing or changed version as a scope conflict. Read relevant PR artifacts as evidence only for their associated commit. Require the original head SHA to equal the current head or be its ancestor on this PR.
+3. Require an open issue and a unique unedited "Factory implementation" handoff from the Copilot app matching this PR URL and branch. Verify the author from GitHub metadata. Read the unedited approved proposal and narrowing decisions it links. Check every included issue artifact against its approved version or full text snapshot. Treat a missing, changed or unverifiable document as a scope conflict. A later ADR cannot change scope. Read relevant PR artifacts as evidence only for their associated commit. Require the original head SHA to equal the current head or be its ancestor on this PR.
 4. If the handoff is missing, the sources disagree or requirements changed after approval, post one PR comment explaining what a maintainer must correct and stop. Do not post the same question again for the same head. Never infer approval from the description, a label or a newer proposal.
-5. Check all pages of revision history against the branch since the handoff. Count distinct confirmed automatic pushes across the whole PR using the Copilot app's unedited "Factory revision" comments, request links and old/new commit pairs. A manual push does not reset the count. If a push just landed, reread after 15 and 30 seconds for its report and label cleanup before deciding. Never treat missing history as zero. If history is incomplete, a report conflicts with the branch or cleanup is uncertain, the reviewer reports both verdicts without requesting fixes and the writer stops for a maintainer without pushing.
+5. Check all pages of revision history against the branch since the handoff. Match the Copilot app's unedited "Factory revision" comments, request links and old/new commit pairs. If a push just landed, reread after 15 and 30 seconds for its report and request label cleanup before deciding. Never treat missing history as zero.
+
+## Automatic rounds per PR
+
+Round markers in order: `factory:autofix-1`, `factory:autofix-2`.
+
+Each marker spends one round on this PR, even if the push fails. Never remove, reuse or invent a marker. Only `factory:autofix` starts a revision. Manual fixes neither consume nor reset rounds.
+
+Before requesting or starting a revision, match the numbered labels in order, one per confirmed automatic revision, with no gaps. If history is incomplete, labels disagree or a write other than a reaction is uncertain, the reviewer reports both verdicts without requesting fixes and the writer stops for a maintainer without pushing.
+
+For automatic work, use only the first unused marker. If all are used or `factory:needs-human` is present, neither request nor start an automatic fix. A verified manual request still qualifies.
 
 Before each write reread the PR and issue. Stop if the base SHA changed, someone else pushed a new head, the PR closed or the approved scope changed. After your own confirmed push use the new head for subsequent writes.

@@ -1,6 +1,6 @@
 ---
 name: github-artifacts
-description: Reads, publishes, revises and links GitHub issue and pull request artifacts. Use for research, versioned plans, demos and review evidence tied to a commit.
+description: Reads, publishes, revises and links GitHub issue and pull request artifacts. Use for research, PRDs, RFCs, ADRs, demos and review evidence tied to a commit.
 ---
 
 # GitHub issue and PR artifacts
@@ -9,7 +9,7 @@ Keep the decision or question in a comment. Link the artifact for the detail som
 
 ## Find and share the right document
 
-List artifacts on the specific issue or PR before writing. Follow pagination. Read the relevant artifact and its version history to check who owns it and whether someone has edited it. Use the artifact **number** scoped to that issue or PR, not the global ID. Never overwrite someone else's work.
+List artifacts on the specific issue or PR before writing. Follow pagination. Read the relevant artifact and any available history. Use the artifact **number** scoped to that issue or PR, not the global ID. Never overwrite someone else's work.
 
 Choose a short, stable name using letters, digits and spaces, such as `Retry analysis`. Put punctuation, status and version notes in the body. After writing, read the saved version back and check the content before linking it.
 
@@ -17,7 +17,9 @@ Use the direct artifact URL. If the tool returns only the number, append `/artif
 
 ## Issue artifacts: intent and decisions
 
-Use `issue_artifact_read` for research and plans. With `issue_artifact_write`, create a plan once with type `plan` and a name such as `Implementation plan`. Revise it by number with `update`, preserving the requester's constraints. Check the saved version against the one under discussion before relying on it. Describe material changes in the issue conversation.
+Use `issue_artifact_read` to find each document. With `issue_artifact_write`, create a separate Markdown artifact for each. Use type `plan` for proposals such as `PRD Export limits` or `RFC Export paging`. Use `generic` for research and records such as `ADR Export cursor`. PRD, RFC and ADR are names, not API types.
+
+Revise the same factory proposal by number with `update`. Keep accepted records intact. Check each document in the approval comment against its own version or full text snapshot when history is missing. An artifact number is not a version.
 
 ## PR artifacts: evidence for a commit
 

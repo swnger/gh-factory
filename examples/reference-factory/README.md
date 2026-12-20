@@ -11,12 +11,12 @@ A label requests work. It gives no proof that a session started.
    and test instructions for your repository.
 3. Check each tool list in `automations/`. Check the actor and write restrictions.
    Keep the observers read-only. Scheduled runs ignore the write scope.
-4. Ask a maintainer to create the six labels in the table. Use the Labels
+4. Ask a maintainer to create the labels in the table. Use the Labels
    page in GitHub or run the commands below in the target repository.
 5. Protect the default branch. Require reviews and CI checks. Confirm that
    the maintainers can verify the identity of each person who gives approval.
 
-| Label | Item | Who can request the action |
+| Label | Item | What it means |
 |---|---|---|
 | `factory:triage` | Existing issue | A writer or an authorized Copilot session can request another investigation. |
 | `factory:triage-input` | Issue | Triage sets this while waiting for a writer's answer. |
@@ -24,6 +24,8 @@ A label requests work. It gives no proof that a session started.
 | `factory:spec-input` | Issue | Spec sets this while waiting for a writer's answer. |
 | `factory:ready` | Issue | A writer approves the latest proposal. Copilot events are excluded. |
 | `factory:autofix` | PR | A writer or Copilot starts the check. A fresh request from a verified human writer takes priority over the factory report, regardless of who adds the label. |
+| `factory:autofix-1`, `factory:autofix-2` | PR | Autofix reserves one round before each automatic push. Keep these labels on the PR. |
+| `factory:needs-human` | PR | Review asks a maintainer to resolve what remains after the last round. |
 
 ```sh
 gh label create factory:triage
@@ -32,15 +34,24 @@ gh label create factory:needs-spec
 gh label create factory:spec-input
 gh label create factory:ready
 gh label create factory:autofix
+gh label create factory:autofix-1
+gh label create factory:autofix-2
+gh label create factory:needs-human
 ```
+
+To change the limit, edit the ordered marker list in `stages/pr.md` and
+create the corresponding labels. Regenerate and apply both prompts together.
+Only `factory:autofix` triggers the writer. The numbered labels and
+`factory:needs-human` start no sessions.
 
 ## Check the changes
 
 Run the commands from the repository root. If you selected a different
 factory directory, give that directory to each command.
 
-`init` installs the Foreman and the shared GitHub issue and PR artifact skill
-in `.github/skills/`. Edit their sources in `workers/foreman/` and `skills/`.
+`init` installs `foreman`, `github-artifacts`, `github-reactions` and
+`technical-writing` in `.github/skills/`. Edit their sources in
+`workers/foreman/` and `skills/`.
 After customization, regenerate the prompts and skills and commit both with
 the factory so Copilot can discover the skills in the repository.
 
@@ -62,13 +73,16 @@ Seven shared automations are enabled, including an automatic writer. Events
 and the daily scan can cause charges. No native review ruleset or Actions
 workflow is needed to route requests.
 
-`plan` previews a map in the repository's `AGENTS.md`. Edit the introduction
-in `factory.yaml` under `description` and each stage's summary under `outputs`.
+`plan` previews the factory map and communication rules in the repository's
+root `AGENTS.md`. Edit the introduction and communication rules in `factory.yaml`
+under `description` and each stage's summary under `outputs`.
 The CLI derives the rest from enabled automations. `apply` updates only the
 marked section locally and reconciles GitHub. Review and commit `AGENTS.md`
 with the lockfile. Neither command commits or pushes.
 
-For upgrades, finish pending revisions first and create `factory:autofix`.
+For upgrades, finish pending revisions first and create any missing labels.
+On open PRs, match past automatic pushes to their `Factory revision` reports
+and add the corresponding numbered labels in order before enabling Autofix.
 The existing `remediate` ID becomes **Factory / Autofix**. The old
 `factory:revise` label no longer starts work. Keep the disabled `verify`
 definition for existing lockfiles. New installations omit it.
@@ -84,6 +98,27 @@ with `to: end`, remove its label tool and routing instructions, and set
 the plan. If human authority cannot be verified, manual overrides are
 unavailable. Do not relax the automatic limit.
 
+## Read a request
+
+Workers use simplified technical English in issue and PR comments, reviews,
+replies, run summaries and documents. Look for a reaction on the request:
+👀 working, 🎉 finished this stage, 😕 needs help.
+Reactions can be missing or left over from another session. Check the latest
+comment for the result. The observers and Foreman status checks make no writes.
+
+Spec chooses the documents that help people make or remember a decision.
+Each document lives in a separate issue artifact. A small fix may need none.
+Workers can adapt the [Markdown templates](skills/technical-writing/reference/)
+by adding, combining or omitting sections.
+
+- A Problem Requirements Document (PRD) describes the problem, who has it
+  and how to tell if the change works.
+- A Request for Comment (RFC) compares options and recommends a design.
+- An Architecture Decision Record (ADR) explains a lasting choice. Spec
+  records decisions a maintainer already made. If approval settles a choice
+  that Spec flagged, Implementation records it after approval. A new decision
+  gets a new record that links to the old one.
+
 ## Process a change
 
 1. Open one issue. You can also ask the Foreman to find or record the work.
@@ -92,13 +127,15 @@ unavailable. Do not relax the automatic limit.
    answer on the issue. For example: “Write for first-time contributors.
    Keep it to two sentences.” No command or label change is needed. Only
    the waiting stage listens. Copilot comments do not resume it.
-3. Authorize planning for a complex change. A bounded change can omit the plan.
-   Spec updates a single **Implementation plan** issue artifact. Its short
-   comment links the plan version and asks for the next decision.
-4. Read that version or the bounded scope. A maintainer adds `factory:ready`
-   to approve it. A comment before approval can narrow the scope. To revise
-   a proposal after the input label clears, comment and request triage or
-   planning again. If the approved version changes or cannot be verified,
+3. Authorize planning if a decision needs more work. Spec updates each
+   proposal in place. The approval comment lists the documents it includes.
+   When GitHub omits a document's version history, Spec includes its full
+   text in a collapsed snapshot in that comment.
+4. Read the proposal and any included versions. A maintainer adds
+   `factory:ready` once to approve them together. A comment before approval
+   can narrow the scope. To revise a proposal after the input label clears,
+   comment and request triage or planning again. If an approved document
+   changes or the worker cannot verify it,
    the worker asks for a new decision instead of implementing.
 5. Read the `Factory implementation` comment on the issue. Check the PR
    link, branch, full head SHA and the proposal it implements. The PR
@@ -108,11 +145,15 @@ unavailable. Do not relax the automatic limit.
    the reviewer adds `factory:autofix`. The implementation worker first checks
    for a verified human request on the current head and follows only that
    request if present. Otherwise it needs a current, unhandled factory report
-   and fewer than two previous automatic pushes. If neither qualifies, it
-   stops without pushing. Each tested push starts a new review.
+   and an unused round. Check for a fresh review after each fix. In the
+   sandbox, GitHub started Review on the next maintainer push but skipped
+   both automatic pushes. If no report covers the new head, leave the PR
+   in draft for a maintainer. If the final review still finds blockers,
+   it adds `factory:needs-human` and explains
+   what remains. A maintainer can clear that label after resolving the issue.
    To request a manual revision, wait until no writer is active and the
-   label is absent. Describe the change on the PR, then add `factory:autofix`
-   if it is still absent. This works after the automatic limit and does not
+   `factory:autofix` label is absent. Describe the change on the PR, then add
+   the label if still absent. This works after the automatic limit and does not
    reset it. Ask explicitly if you want the worker to fix report findings.
    Only a person merges, after checking `NO BLOCKERS` and `PASS` for the
    current proposal, base and head, required CI and unresolved conversations.
@@ -120,9 +161,9 @@ unavailable. Do not relax the automatic limit.
    observer checks for delays and unresolved `Factory publication failed`
    comments. After a partial write, check the last confirmed result before
    a manual retry.
-   A label cannot lock the branch or cancel a run. If a revision label is
-   stuck, reconcile the remote head and `Factory revision` comment before
-   removing it. Never toggle the label to retry.
+   If `factory:autofix` is stuck, reconcile the remote head and `Factory revision`
+   comment before removing it. A reserved round stays spent even if the push
+   fails. Never remove numbered labels or toggle the request label to retry.
 
 ## Check publication
 
@@ -147,7 +188,7 @@ the `copilot/task-` branch prefix and the issue comment.
 
 The reviewer checks the full diff from the merge base even if the last commit
 is empty. A report from the retired verifier cannot replace either verdict.
-The two-push limit and evidence checks are worker instructions. GitHub does
+The round limit and evidence checks are worker instructions. GitHub does
 not enforce them as merge requirements or guarantee exactly one writer.
 
 Review and revision find the issue through the implementation comment.

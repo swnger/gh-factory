@@ -14,11 +14,14 @@ x-copilot:
   tools:
     - github/issue_read
     - github/issue_artifact_read
+    - github/issue_artifact_write
     - github/search_pull_requests
     - github/pull_request_read
     - github/get_file_contents
     - github/add_issue_comment
     - github/update_issue_labels
+    - github/add_issue_reaction
+    - github/remove_issue_reaction
     - report_progress
     - create_pull_request
 ---

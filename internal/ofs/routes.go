@@ -229,7 +229,10 @@ func (r *run) checkRevisionScope(writer bool) error {
 			}
 		case "github/pull_request_read", "github/issue_read", "github/search_issues", "github/get_file_contents", "github/add_issue_comment", "github/update_issue_labels":
 			continue
-		case "report_progress":
+		case "github/add_issue_reaction", "github/remove_issue_reaction":
+			continue
+		case "report_progress", "github/add_issue_comment_reaction", "github/remove_issue_comment_reaction",
+			"github/add_pull_request_review_comment_reaction", "github/remove_pull_request_review_comment_reaction":
 			if writer {
 				continue
 			}

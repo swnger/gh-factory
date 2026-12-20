@@ -152,9 +152,15 @@ The reference triage and spec sessions use `issue_comment` filtered by
 The worker sets its own waiting label before asking a question. GitHub
 excludes Copilot replies and requires write access. Any matching comment
 can start a billable session, so the worker checks that it answers the
-pending question. Spec publishes the plan in an issue artifact and names
-the version in its approval request. Workers check the version again before
-acting. This is a prompt safeguard, not a lock on the document.
+pending question. Spec can use the issue comment alone or include several
+issue artifacts in one proposal. Workers check each included version or full
+text snapshot before acting. Implementation has the issue artifact write tool
+to record an architecture decision after approval. The instruction to create
+only that record does not lock the other documents.
+
+Workers can signal activity with reactions on the triggering issue, PR or
+request comment. Reactions have no role in routing or approval. Both observers
+remain read-only.
 
 For example, this valid OFS gate list requires two ordered pauses.
 
@@ -188,16 +194,19 @@ synchronize and revision label events. One `remediate` automation targets the
 events too. GitHub filters triggers. The worker chooses what to fix from
 the PR, without looking up who added the label. A fresh, explicit request
 from a verified human writer takes priority. Only that request can authorize
-a manual push after two automatic pushes. Otherwise, a current, unhandled
-factory report can authorize a push within the limit. Without either form
-of evidence, the worker stops. It repeats the decision before publishing.
+a manual push after the automatic limit. Otherwise, a current, unhandled
+factory report must name the next unused round. The worker rechecks the
+request and reserves `factory:autofix-1` or `factory:autofix-2` before pushing.
+If the final review still finds blockers, it adds `factory:needs-human`.
+These three labels record state only. GitHub does not enforce the limit.
 
 The only automatic publication route in a Blueprint is an explicit same-PR
 handoff from a `review` worker on open or synchronize to an `implement`
 worker on a single PR label. Both need writer-only actors, trigger scope and
 the label tool. Both may read the PR, issue, their artifacts and files,
-search issues, post a comment and change labels. Only the reviewer may
-write PR artifacts, and only the writer may use `report_progress`.
+search issues, post a comment, react to the PR and change labels. Only the
+reviewer may write PR artifacts. Only the writer may react to conversation
+or inline comments and use `report_progress`.
 The compiler checks configuration. The workers check the event, approval,
 verdicts and history at run time. A completed run alone never requests a fix.
 

@@ -5,6 +5,8 @@ Decide whether this change actually solves the user's problem. Challenge the wri
 
 Run the review stage only on a Copilot PR open or synchronize event, including drafts. Ignore manual starts. Complete the PR checks below first. Skip a duplicate only if GitHub metadata confirms the factory reviewer already published an unedited report with both verdicts for the same proposal, full base SHA and current head SHA. An older review-only report does not count.
 
+Use `technical-writing` for all messages and documents. Write in simplified technical English. After the eligibility and duplicate checks, use `github-reactions` to signal start and outcome on the PR. Reaction failures never block work.
+
 ## Review and verify independently of the writer
 
 1. Check out the exact head SHA in a clean working tree. Inspect the full PR diff from the merge base, not only the last commit, which can be empty. With BASE and HEAD set to the full SHAs, run `git merge-base BASE HEAD` (fetch missing history if shallow), `git diff --name-status --no-renames BASE...HEAD` and `git diff --check BASE...HEAD`. If history is unavailable, compare all pages of the PR file list from github/pull_request_read with the PR file count. State the source and any gaps.

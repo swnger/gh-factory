@@ -164,7 +164,7 @@ func TestForemanNeedsDescription(t *testing.T) {
 
 func TestPromptDrift(t *testing.T) {
 	dir := referenceCopy(t)
-	replace(t, dir, "stages/spec.md", "Implementation plan", "Proposed design")
+	replace(t, dir, "stages/spec.md", "Factory spec", "Proposed design")
 	put(t, dir, "prompts/retired.md", "old prompt")
 	f, err := Load(dir)
 	if err != nil {

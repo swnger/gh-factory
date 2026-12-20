@@ -25,4 +25,8 @@ x-copilot:
     - github/get_file_contents
     - github/add_issue_comment
     - github/update_issue_labels
+    - github/add_issue_reaction
+    - github/remove_issue_reaction
+    - github/add_issue_comment_reaction
+    - github/remove_issue_comment_reaction
 ---
