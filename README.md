@@ -69,10 +69,10 @@ automations or agent tasks. Check `gh factory validate --live` before deployment
 
 ## Evaluate recorded runs
 
-Run `gh factory evals` in a checkout with a committed factory to start the
-local UI. Open the URL it prints to see what the factory did and where it
+Run `gh factory control` in a checkout with a committed factory to start
+Mission Control, the local UI. Open the URL it prints to see what the factory did and where it
 struggled, freeze cases, grade reports offline with Vally and compare revisions. To add GitHub history, run
-`gh factory evals capture --issue NUMBER --pr NUMBER` and reload the UI. Use
+`gh factory control capture --issue NUMBER --pr NUMBER` and reload the UI. Use
 `-R [HOST/]OWNER/REPO` on both commands to read history from a different repository.
 The [eval guide](docs/evals.md) walks through the review pair, local SQLite
 storage and the comparison contract. Eval commands never enable automations.
@@ -270,7 +270,7 @@ which is a full Azure virtual machine.
 flowchart TB
   subgraph local["Your machine"]
     cli["<b>gh factory</b><br/>factory source · lockfile<br/>validate · plan · apply"]
-    evals["<b>gh factory evals</b><br/>local UI · SQLite · Vally"]
+    evals["<b>gh factory control</b><br/>local UI · SQLite · Vally"]
   end
 
   subgraph github["GitHub: github.com or TENANT.ghe.com"]

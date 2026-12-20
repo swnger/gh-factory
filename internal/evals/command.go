@@ -56,7 +56,7 @@ func Command(target func(string) (githubapi.Repo, error)) *cobra.Command {
 		ctx := cmd.Context()
 		out := cmd.OutOrStdout()
 		switch cmd.Name() {
-		case "evals", "ui":
+		case "control", "ui":
 			dir, err = filepath.Abs(dir)
 			if err != nil {
 				return err
@@ -106,14 +106,14 @@ func Command(target func(string) (githubapi.Repo, error)) *cobra.Command {
 		return nil
 	}
 	root := &cobra.Command{
-		Use: "evals", Aliases: []string{"eval"}, Short: "Start the local evals UI or manage recorded factory runs",
+		Use: "control", Short: "Start Mission Control or manage recorded factory runs",
 		Args: cobra.NoArgs, RunE: run,
 	}
 	root.PersistentFlags().StringVarP(&repo, "repo", "R", "", "History repository ([HOST/]OWNER/REPO)")
 	root.PersistentFlags().StringVar(&dir, "data-dir", "", "Private directory for history.sqlite")
 	root.Flags().IntVar(&port, "port", 0, "Loopback port (default: automatic)")
 	root.Flags().StringArrayVar(&refs, "ref", nil, "Local blueprint commit, reference first (repeatable)")
-	ui := &cobra.Command{Use: "ui", Short: "Start the local evals UI (default)", Args: cobra.NoArgs, RunE: run}
+	ui := &cobra.Command{Use: "ui", Short: "Start Mission Control (default)", Args: cobra.NoArgs, RunE: run}
 	ui.Flags().AddFlagSet(root.Flags())
 	c := &cobra.Command{Use: "capture", Short: "Read issue and PR history from GitHub", Args: cobra.NoArgs, RunE: run}
 	c.PreRunE = func(cmd *cobra.Command, _ []string) error {
@@ -175,7 +175,7 @@ func serve(ctx context.Context, out io.Writer, db *sql.DB, repo githubapi.Repo, 
 	srv := http.Server{Handler: handler(db, repo, dir, addr, revisions), ReadHeaderTimeout: 5 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
 	stop := context.AfterFunc(ctx, func() { srv.Close() })
 	defer stop()
-	fmt.Fprintf(out, "Factory evals: http://%s/\n", addr)
+	fmt.Fprintf(out, "Mission Control: http://%s/\n", addr)
 	if err = srv.Serve(ln); errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}

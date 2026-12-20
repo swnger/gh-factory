@@ -1,10 +1,10 @@
 # Evaluate recorded factory runs
 
-Run `gh factory evals` to start the local UI. Open the URL it prints to
+Run `gh factory control` to start Mission Control, the local UI. Open the URL it prints to
 inspect historical sessions, save immutable inputs and check recorded outputs.
-The explicit `ui` subcommand and the singular `eval` alias still work.
+The explicit `ui` subcommand also works.
 
-Only `gh factory evals capture` contacts GitHub. It reads with your existing
+Only `gh factory control capture` contacts GitHub. It reads with your existing
 `gh` login. No eval command deploys a factory, changes an issue, runs a
 worker or invokes a model judge.
 
@@ -19,8 +19,8 @@ before starting the UI. Browsing needs neither Node nor Vally.
 ```sh
 npm install -g @microsoft/vally-cli@0.23.0
 repo=OWNER/REPO
-gh factory evals capture -R "$repo" --issue 19 --pr 20 --logs
-gh factory evals -R "$repo" --ref 3f45a28 --ref 35cffd4 --ref 310a35d
+gh factory control capture -R "$repo" --issue 19 --pr 20 --logs
+gh factory control -R "$repo" --ref 3f45a28 --ref 35cffd4 --ref 310a35d
 ```
 
 For Enterprise Cloud, set `repo=octocorp.ghe.com/acme/payments` and use it
@@ -121,8 +121,8 @@ JSON results directly, independent of a running Vally server. To regrade
 offline or inspect the manifests (stdout may contain private data):
 
 ```sh
-gh factory evals sets -R "$repo"
-gh factory evals grade -R "$repo" SET-ID
+gh factory control sets -R "$repo"
+gh factory control grade -R "$repo" SET-ID
 ```
 
 ## Compare two recorded revisions
@@ -157,8 +157,8 @@ and your recorder. This example shows one case and one repeat.
 ```
 
 ```sh
-gh factory evals import -R "$repo" base.json
-gh factory evals import -R "$repo" target.json
+gh factory control import -R "$repo" base.json
+gh factory control import -R "$repo" target.json
 ```
 
 Use the same frozen set, model settings, harness and event stream. The recorder

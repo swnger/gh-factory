@@ -111,7 +111,7 @@ test("trace links and copied commands stay on the selected host", () => {
     const page = context.trace();
     for (const path of ["issues/1", "pull/8", "pull/8#issuecomment-23", "tasks/verify"])
       assert.ok(page.includes(`href="https://${host}/a/b/${path}"`), path);
-    assert.equal(context.cli("capture"), `gh factory evals capture -R ${host}/a/b --data-dir history`);
+    assert.equal(context.cli("capture"), `gh factory control capture -R ${host}/a/b --data-dir history`);
     context.restorePage("");
   }
 });
