@@ -163,6 +163,12 @@ func command() *cobra.Command {
 		if groups && !live {
 			return fmt.Errorf("--experimental-groups only applies to --live validation")
 		}
+		if _, _, err := buildFiles(f, dir, "", "", true); err != nil {
+			fmt.Fprintf(cmd.OutOrStdout(), "Generated files — out of date. Run gh factory build %q\n", dir)
+			fmt.Fprintln(cmd.ErrOrStderr(), "warning:", err)
+		} else {
+			fmt.Fprintln(cmd.OutOrStdout(), "Generated files — current")
+		}
 		if !live {
 			fmt.Fprintln(cmd.OutOrStdout(), "Live availability — unchecked")
 			return nil
@@ -207,20 +213,7 @@ func command() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		skills, hooks := skillsDir, hooksDir
-		if skills == "" {
-			skills = f.SkillsDir()
-		}
-		// Without hooks, a factory still builds outside a Git checkout, as after offline init.
-		if hooks == "" {
-			if hooks, err = f.HooksDir(); err != nil && f.HasHooks() {
-				return err
-			}
-		}
-		err = errors.Join(f.GeneratePrompts(dir, check), f.GenerateSkills(skills, check))
-		if hooks != "" {
-			err = errors.Join(err, f.GenerateHooks(hooks, check))
-		}
+		skills, hooks, err := buildFiles(f, dir, skillsDir, hooksDir, check)
 		if err != nil {
 			return err
 		}
@@ -260,6 +253,27 @@ func command() *cobra.Command {
 		root.AddCommand(c)
 	}
 	return root
+}
+
+// buildFiles writes or checks the prompts, skills and hooks generated from f
+// and returns the skill and hook directories it used. Empty directories mean
+// the defaults in the factory's repository.
+func buildFiles(f *ofs.Factory, dir, skills, hooks string, check bool) (string, string, error) {
+	if skills == "" {
+		skills = f.SkillsDir()
+	}
+	// Without hooks, a factory still builds outside a Git checkout, as after offline init.
+	if hooks == "" {
+		var err error
+		if hooks, err = f.HooksDir(); err != nil && f.HasHooks() {
+			return skills, "", err
+		}
+	}
+	err := errors.Join(f.GeneratePrompts(dir, check), f.GenerateSkills(skills, check))
+	if hooks != "" {
+		err = errors.Join(err, f.GenerateHooks(hooks, check))
+	}
+	return skills, hooks, err
 }
 
 func checkLive(cmd *cobra.Command, client *githubapi.Client, f *ofs.Factory, apply bool) error {

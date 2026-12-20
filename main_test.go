@@ -252,8 +252,8 @@ func TestOfflineInit(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := cli(t, "validate", test.dir); err != nil {
-				t.Fatal(err)
+			if out, err := cli(t, "validate", test.dir); err != nil || !strings.Contains(out, "Generated files — current") {
+				t.Fatalf("validate after init: %q %v", out, err)
 			}
 			if _, err := cli(t, "build", test.dir, "--skills-dir", "preview"); err != nil {
 				t.Fatal(err)
@@ -274,6 +274,9 @@ func TestOfflineInit(t *testing.T) {
 			}
 			if _, err := cli(t, "build", test.dir, "--skills-dir", "preview", "--check"); err == nil || !strings.Contains(err.Error(), "prompts") || strings.Contains(err.Error(), "preview") {
 				t.Fatal("a trigger change should change prompts but not require regenerating Foreman:", err)
+			}
+			if out, err := cli(t, "validate", test.dir); err != nil || !strings.Contains(out, "Generated files — out of date") || !strings.Contains(out, "spec.md") {
+				t.Fatalf("validate must report stale prompts without failing: %q %v", out, err)
 			}
 			if _, err := cli(t, "apply", test.dir); err == nil || !strings.Contains(err.Error(), "gh factory build") {
 				t.Fatalf("apply must refuse stale prompts before it contacts GitHub: %v", err)

@@ -111,8 +111,9 @@ gh factory build --check
 The compiler adds no text to a prompt. `build` writes each
 automation's prompt to `prompts/<slug>.md` in the factory directory,
 exactly as apply sends it. The command owns that folder and removes the
-files of deleted automations. `plan` warns and `apply` refuses when a
-written prompt differs from the source.
+files of deleted automations. `validate` warns when any generated file is
+out of date. `plan` warns and `apply` refuses when a written prompt differs
+from the source.
 
 `build` writes one folder per skill in `.github/skills/`, where
 Copilot offers it to every session in the repository by its description.
