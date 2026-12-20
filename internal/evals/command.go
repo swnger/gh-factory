@@ -141,7 +141,7 @@ func decode(r io.Reader, v any) error {
 	return nil
 }
 
-//go:embed index.html *.js fonts
+//go:embed index.html icon.svg *.js fonts
 var uiFiles embed.FS
 
 func serve(ctx context.Context, out io.Writer, db *sql.DB, repo githubapi.Repo, dir string, port int, refs []string) error {

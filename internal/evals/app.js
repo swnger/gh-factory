@@ -11,7 +11,6 @@ const root = document.getElementById("app"),
     again: '<path d="M3 4v6h6M4 10a8.5 8.5 0 1 1 .7 6"/>',
     compare: '<path d="M3 7h17l-4-4m5 14H4l4 4"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
-    logo: '<g stroke-width=".8"><path fill="#5620D5" stroke="#5620D5" d="M1.4 2.9h19.96l-4.5 4.2H1.4z"/><path fill="#7637EB" stroke="#7637EB" d="M1.4 9.9h13.96l-4.5 4.2H1.4z"/><path fill="#AF79FB" stroke="#AF79FB" d="M1.4 16.9h7.96l-4.5 4.2H1.4z"/></g>',
   };
 function ic(n, c = "") {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="i ${c}">${icons[n]}</svg>`;
@@ -436,7 +435,7 @@ function nav() {
       revisions: "revisions",
     }[s.page] || "evals";
   const item = (id, name, act) => btn(act, name, "", area === id ? 'aria-current="page"' : "");
-  return `<header class="top"><div class="in"><button type="button" data-do="go:home" class="brand">${ic("logo")}<span>Factory</span></button><nav aria-label="Factory">${item("home", "Overview", "go:home")}${item("evals", "Evals", "go:evals")}${item("revisions", "Revisions", "rules")}</nav><div class="repo">${ic("lock")}<span>${esc(db.Repo)}</span></div></div></header>`;
+  return `<header class="top"><div class="in"><button type="button" data-do="go:home" class="brand"><img src="icon.svg" alt=""><span>Factory</span></button><nav aria-label="Factory">${item("home", "Overview", "go:home")}${item("evals", "Evals", "go:evals")}${item("revisions", "Revisions", "rules")}</nav><div class="repo">${ic("lock")}<span>${esc(db.Repo)}</span></div></div></header>`;
 }
 function tray() {
   if (!s.picks.length || ["save", "organize"].includes(s.page)) return "";
