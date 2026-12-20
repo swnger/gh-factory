@@ -23,7 +23,7 @@ import (
 
 //go:embed examples/reference-factory/factory.yaml examples/reference-factory/README.md
 //go:embed examples/reference-factory/workers/*/worker.md examples/reference-factory/automations/*/automation.md
-//go:embed examples/reference-factory/stages/*.md
+//go:embed examples/reference-factory/stages/*.md examples/reference-factory/skills
 var reference embed.FS
 
 func initFactory(dir string, repo githubapi.Repo) (*ofs.Factory, error) {
@@ -101,7 +101,7 @@ func command() *cobra.Command {
 	var pull reconcile.PullOptions
 	var live, groups bool
 	var confirmDelete bool
-	initCmd := &cobra.Command{Use: "init [dir]", Short: "Create the editable OFS issue-to-PR factory offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	initCmd := &cobra.Command{Use: "init [dir]", Short: "Create the editable OFS factory and install its repository skills offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		repo, err := target(initRepo)
 		if err != nil {
 			return err
@@ -117,7 +117,7 @@ func command() *cobra.Command {
 				enabled++
 			}
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "Initialized %s for %s (%s ownership, %d enabled automations). Applying shared automations can incur charges.\nRead each final prompt in %s.\nNext local commands\n  gh factory validate %q\n  gh factory generate skills %q\n", dir, repo, f.Type, enabled, filepath.Join(dir, "prompts"), dir, dir)
+		fmt.Fprintf(cmd.OutOrStdout(), "Initialized %s for %s (%s ownership, %d enabled automations). Applying shared automations can incur charges.\nRead the prompts in %s and the installed skills in %s.\nNext local commands\n  gh factory validate %q\n  gh factory generate skills %q --check\n", dir, repo, f.Type, enabled, filepath.Join(dir, "prompts"), f.SkillsDir(), dir, dir)
 		return nil
 	}}
 	initCmd.Flags().StringVarP(&initRepo, "repo", "R", "", "Target GitHub repository ([HOST/]OWNER/REPO)")
@@ -206,13 +206,16 @@ func command() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		if out == "" {
+			out = f.SkillsDir()
+		}
 		if err := f.GenerateSkills(out, check); err != nil {
 			return err
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "Skills are current in %s for %s\n", out, f.Repo)
 		return nil
 	}}
-	skills.Flags().StringVar(&out, "output-dir", filepath.Join(".github", "skills"), "Directory that holds one folder per skill")
+	skills.Flags().StringVar(&out, "output-dir", "", "Skill directory (default .github/skills in the factory's repository)")
 	skills.Flags().BoolVar(&check, "check", false, "Report missing, stale or unexpected files without writing")
 	var checkPrompts bool
 	prompts := &cobra.Command{Use: "prompts [dir]", Short: "Write or check each automation's final prompt in prompts/ offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {

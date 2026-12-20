@@ -216,8 +216,16 @@ func TestOfflineInit(t *testing.T) {
 			if string(installed) != string(guide) {
 				t.Fatal("installed guide differs from the reference factory")
 			}
+			for _, name := range []string{"foreman", "github-artifacts"} {
+				if _, err := os.Stat(filepath.Join(".github", "skills", name, "SKILL.md")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := cli(t, "generate", "skills", test.dir, "--check"); err != nil {
+				t.Fatal("init must install current skills:", err)
+			}
 			for _, path := range []string{
-				".github", "examples",
+				"examples",
 				filepath.Join(test.dir, "automations", "hello"),
 				filepath.Join(test.dir, "automations", "verify"),
 				filepath.Join(test.dir, ".copilot-factory.lock.json"),
@@ -285,6 +293,42 @@ func TestOfflineInit(t *testing.T) {
 				t.Fatal("invalid input wrote files")
 			}
 		})
+	}
+}
+
+func TestInitProtectsRepositorySkills(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.MkdirAll("repo/.git", 0755); err != nil {
+		t.Fatal(err)
+	}
+	const root = "repo/.github/skills/"
+	const dir = "repo/config/factory"
+	const conflict = root + "github-artifacts"
+	if err := os.MkdirAll(conflict, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(conflict+"/SKILL.md", []byte("handwritten"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cli(t, "init", dir, "-R", "a/b"); err == nil || !strings.Contains(err.Error(), "github-artifacts") {
+		t.Fatalf("expected a skill conflict, got %v", err)
+	}
+	for _, path := range []string{dir, root + "foreman", ".github"} {
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			t.Fatalf("unexpected output %s: %v", path, err)
+		}
+	}
+	if err := os.Rename(conflict, root+"mine"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cli(t, "init", dir, "-R", "a/b"); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(root + "mine/SKILL.md"); err != nil || string(data) != "handwritten" {
+		t.Fatalf("changed existing skill: %q, %v", data, err)
+	}
+	if _, err := cli(t, "generate", "skills", dir, "--check"); err != nil {
+		t.Fatal(err)
 	}
 }
 

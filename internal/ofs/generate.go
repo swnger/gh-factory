@@ -11,18 +11,36 @@ import (
 	"strings"
 )
 
+// SkillsDir follows the factory's checkout. Offline init with -R also works
+// before git init, with the factory's parent as the future repository root.
+func (f *Factory) SkillsDir() string {
+	root, err := repositoryRoot(f.source.dir)
+	if err != nil {
+		root = filepath.Dir(f.source.dir)
+	}
+	return filepath.Join(root, ".github", "skills")
+}
+
+func (f *Factory) skillFiles() (map[string]map[string]string, error) {
+	foreman, err := f.foremanSkill()
+	if err != nil {
+		return nil, err
+	}
+	sets := map[string]map[string]string{"foreman": {"SKILL.md": foreman}}
+	maps.Copy(sets, f.source.skills)
+	return sets, nil
+}
+
 // GenerateSkills writes the Foreman skill and each shared skill into its own
 // folder under root, such as .github/skills. It manages only folders whose
 // SKILL.md carries the generated marker: it refuses to write into any other
 // nonempty folder and removes marked folders whose source is gone. Folders
 // it does not own stay unchanged.
 func (f *Factory) GenerateSkills(root string, check bool) error {
-	foreman, err := f.foremanSkill()
+	sets, err := f.skillFiles()
 	if err != nil {
 		return err
 	}
-	sets := map[string]map[string]string{"foreman": {"SKILL.md": foreman}}
-	maps.Copy(sets, f.source.skills)
 	root = filepath.Clean(root)
 	if err := safeParents(root); err != nil {
 		return err

@@ -19,7 +19,7 @@ Recheck for duplicates before posting. Post one short PR comment with "Factory r
 
 Report GitHub checks on a separate line. CI does not determine either verdict. End with the next owner and the decision below.
 
-If a write fails or you cannot confirm it, do not retry it or toggle a label. Report the last confirmed write and missing step in your run summary.
+Correct explicit artifact validation errors. Never repeat an uncertain write or toggle a label to retry. If a comment or label write fails or you cannot confirm it, stop and report the last confirmed write and missing step in your run summary.
 
 ## Decide who acts next
 
@@ -34,6 +34,8 @@ Follow the first matching rule. Only the last rule permits a label change.
 ## PR checks
 
 Do these checks first.
+
+For labels, use `github/pull_request_read` with `get`. A successful, complete response omits `labels` when the PR has none. A failed or partial read leaves label state unknown.
 
 1. Read the PR. Ignore it and stop without writing unless it is open and opened by the Copilot coding agent, with head and base in the same repository, the default branch as base and a non-default head branch that starts with copilot/task-. Record the exact PR URL, the branch, and the full base SHA and full head SHA. If the event names an older head or base, stop without writing.
 2. Find the issue. Search issues in this repository with github/search_issues, using is:issue and in:comments with "Factory implementation" and the exact PR URL. A new PR can open before that comment appears: on an open event with no match, repeat the search after 15 seconds and again after 30 seconds. If there is still no match, use the issue that GitHub links to the PR, and then a "Factory issue" line or closing reference in the PR description. The description is only a hint, because Copilot can rewrite it.

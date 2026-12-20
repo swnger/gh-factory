@@ -22,4 +22,4 @@ Recheck for duplicates before posting. Post one short PR comment with "Factory r
 
 Report GitHub checks on a separate line. CI does not determine either verdict. End with the next owner and the decision below.
 
-If a write fails or you cannot confirm it, do not retry it or toggle a label. Report the last confirmed write and missing step in your run summary.
+Correct explicit artifact validation errors. Never repeat an uncertain write or toggle a label to retry. If a comment or label write fails or you cannot confirm it, stop and report the last confirmed write and missing step in your run summary.

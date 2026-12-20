@@ -142,9 +142,11 @@ func Write(dir string, f *Factory) error {
 	return nil
 }
 
-// Init copies only source files from the embedded reference factory.
+// Init installs the reference factory and its repository skills. Unlike
+// regeneration, initialization must never replace or prune existing skills.
 func Init(dir string, repo githubapi.Repo, template fs.FS) (*Factory, error) {
 	var f *Factory
+	var installed []string
 	err := newDirectory(dir, func(tmp string) error {
 		return fs.WalkDir(template, ".", func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
@@ -204,9 +206,42 @@ func Init(dir string, repo githubapi.Repo, template fs.FS) (*Factory, error) {
 			return fmt.Errorf("incomplete reference template for %s", repo)
 		}
 		f = compiled
+		f.source.dir = filepath.Clean(dir)
+		sets, err := f.skillFiles()
+		if err != nil {
+			return err
+		}
+		root := f.SkillsDir()
+		if err := safeParents(root); err != nil {
+			return err
+		}
+		if err := os.MkdirAll(root, 0755); err != nil {
+			return err
+		}
+		for _, name := range slices.Sorted(maps.Keys(sets)) {
+			path := filepath.Join(root, name)
+			if err := os.Mkdir(path, 0755); os.IsExist(err) {
+				if err := publish(path, sets[name], true); err != nil {
+					return fmt.Errorf("refusing to replace existing skill %s: %w", path, err)
+				}
+				continue
+			} else if err != nil {
+				return err
+			}
+			installed = append(installed, path)
+			if err := publish(path, sets[name], false); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
-	return f, err
+	if err != nil {
+		for _, path := range installed {
+			_ = os.RemoveAll(path)
+		}
+		return nil, err
+	}
+	return f, nil
 }
 
 func safeParents(path string) error {

@@ -7,4 +7,4 @@ Post one short comment with "Factory spec" alone on the first line. State NEEDS 
 - NEEDS INPUT: set "factory:spec-input" before asking one consequential question. Offer a recommendation. The writer can simply reply on this issue.
 - AWAITING APPROVAL: clear your input label when all questions are resolved. Ask "Do you approve this exact plan for implementation?" A maintainer adds "factory:ready" to approve this version. Never add this label yourself.
 
-Remove the planning request after handling it. If the plan cannot be saved or verified, explain what is missing instead of requesting approval. A reply or artifact edit alone never authorizes implementation.
+Remove the planning request after handling it. If the plan cannot be saved or verified, explain what is missing on the issue instead of requesting approval. A reply or artifact edit alone never authorizes implementation.

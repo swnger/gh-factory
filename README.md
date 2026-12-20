@@ -1,8 +1,9 @@
 # gh-factory
 
 `gh factory` compiles an [Open Factory Spec (OFS) 0.2.0](https://github.com/warpdotdev/open-factory-spec/blob/131a6e04ef01c287967a0470a55a9cf48b05b907/SPEC.md)
-factory for GitHub Copilot. It produces cloud automation definitions and a
-[Foreman skill](.github/skills/foreman/SKILL.md) from the same source.
+factory for GitHub Copilot. The reference factory produces cloud automation
+definitions and two skills: [Foreman](.github/skills/foreman/SKILL.md) and
+[GitHub issue and PR artifacts](.github/skills/github-artifacts/SKILL.md).
 
 This project is a proof of concept. The GitHub Copilot execution profile
 uses GitHub events to start separate sessions. Issues and pull requests (PRs)
@@ -69,18 +70,22 @@ with a GitHub remote. If Git cannot identify the repository, use
 ```sh
 gh factory init
 gh factory validate
-gh factory generate skills --output-dir preview/skills
+gh factory generate skills --check
 ```
 
-`init` installs the [reference factory](examples/reference-factory) from
-the extension into `.copilot-factory` by default. It refuses an existing
-path and leaves repository skills and GitHub settings unchanged. The three
-commands work offline, even outside the gh-factory checkout.
+`init` installs the editable [reference factory](examples/reference-factory)
+in `.copilot-factory` by default and both skills in `.github/skills/`.
+It refuses an existing factory directory or a conflicting skill and leaves
+unrelated skills alone. All three commands work offline. No GitHub settings change.
+
+`init` and `generate skills` use the root of the Git checkout containing the
+factory. Outside Git, they use the factory directory's parent. To preview
+changes elsewhere, run `gh factory generate skills --output-dir preview/skills`.
 
 1. Check the target repository and model in `factory.yaml`.
 2. Edit the workers, procedures, gates, events and tool lists.
 3. Write the final prompts and read their diff.
-4. Review the preview. Generate the skills in `.github/skills/`.
+4. Regenerate the skills after editing the Foreman or shared skills.
 5. Commit the source and generated files together.
 
 ```sh

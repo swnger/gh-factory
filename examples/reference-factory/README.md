@@ -39,10 +39,14 @@ gh label create factory:autofix
 Run the commands from the repository root. If you selected a different
 factory directory, give that directory to each command.
 
+`init` installs the Foreman and the shared GitHub issue and PR artifact skill
+in `.github/skills/`. Edit their sources in `workers/foreman/` and `skills/`.
+After customization, regenerate the prompts and skills and commit both with
+the factory so Copilot can discover the skills in the repository.
+
 ```sh
 gh factory validate
 gh factory generate prompts
-gh factory generate skills --output-dir preview/skills
 gh factory generate skills
 gh factory generate skills --check
 gh factory validate --live
@@ -50,8 +54,7 @@ gh factory plan
 ```
 
 Read the diff of `prompts/` to see what each session reads. Apply refuses
-when those files differ from the source. Review the preview before you
-generate the repository skills.
+when those files differ from the source.
 The last two commands read GitHub data. Check model access separately.
 Test the workflow in an isolated repository before deployment.
 Review the plan and all existing automation IDs before you authorize a write.
