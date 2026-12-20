@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Browser tests for the evals UI. Go and the extension itself need none of this.",
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}

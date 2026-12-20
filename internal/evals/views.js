@@ -1,305 +1,180 @@
-let db, ref, stages, edges, runOrder, runs, cases;
-const s = {
-  page: "blueprint",
-  overlay: "",
-  focus: "review",
-  panel: "Attempts",
-  coverage: 1,
-  picks: [],
-  detail: "Report",
-  base: null,
-  target: 0,
-  mode: "Rules",
-};
-const vals = Object.values,
-  keys = Object.keys;
-const pre = (x) => `<pre>${esc(typeof x === "string" ? x : JSON.stringify(x, null, 2))}</pre>`;
-const disclosure = (label, body) => `<details><summary>${esc(label)}</summary>${body}</details>`;
-const details = (label, x) => disclosure(label, pre(x));
-const section = (x) => `<div class="section stack">${x}</div>`;
-const hint = (x) => `<div class="hint">${ic("info")}<p>${x}</p></div>`;
-const head = (title, actions = "", trail = "") =>
-  `<div class="head">${trail ? `<div class="trail">${trail}</div>` : ""}<div class="row between wrap"><h1>${title}</h1>${actions}</div></div>`;
-const elapsed = (t) => (t < 0 ? "Unknown" : `${Math.floor(t / 60)}m ${Math.floor(t % 60)}s`);
-const secs = (t) => Date.parse(t) / 1000;
-const caseName = (id) =>
-  `#${runs[cases[id].n].n} ${cases[id].name}${cases[id].start ? " · " + cases[id].start : ""}`;
-const sourceID = (c) =>
-  c.Source + "." + (c.Session ? runs[c.Source].Attempts.findIndex((a) => a.ID === c.Session) : "all");
-const stageName = (k) => esc(k[0].toUpperCase() + k.slice(1));
-const choices = (list) => list.map((x) => [x.ID, x.Name]);
-const visible = () => (s.overlay ? [s.overlay] : runOrder);
-const selected = (id) => s.picks.includes(id);
-const covered = new Map();
-function prepare() {
-  ref = db.Revisions[0];
-  s.base ??= defaultBase();
-  stages = Object.create(null);
-  edges = Object.create(null);
-  for (const [key, stage] of Object.entries(ref.Blueprint.Stages))
-    stages[key] = { ...stage, name: stageName(key) };
-  if (s.focus === "review" && !stages.review)
-    s.focus = stages[ref.Blueprint.Start?.to] ? ref.Blueprint.Start.to : keys(stages)[0];
-  const routes = [
-    ["plan", "triage", "spec", "Plan"],
-    ["bounded", "triage", "implement", "Bounded", "bounded_approval"],
-    ["approval", "spec", "implement", "Approved", "plan_approval"],
-    ["opened", "implement", "review", "PR opened", null, "pull_request_opened"],
-    ["fix", "review", "remediate", "Autofix"],
-    ["push", "remediate", "review", "New push", null, "pull_request_synchronize"],
-  ];
-  for (const [key, from, to, label, gate, event] of routes) {
-    const src = stages[from],
-      rule = Array.isArray(src?.to) && src.to.find((x) => x.stage === to);
-    const trigger =
-      event && ref.Automations?.some((a) => a.Stage === to && a.Triggers?.some((t) => t.event === event));
-    if (stages[to] && src && (rule || trigger))
-      edges[key] = {
-        from,
-        to,
-        label,
-        name: label,
-        gate: src.gates?.[gate],
-        event,
-        rule: rule?.when || event,
-      };
-  }
-  // Prefer the reference. A name absent there can identify a stage only
-  // when the other revisions agree, never a route in this reference.
-  const workers = new Map();
-  for (const rev of db.Revisions) {
-    for (const { Name, Stage } of rev.Automations || []) {
-      const prior = workers.get(Name);
-      if (prior?.rev === ref && rev !== ref) continue;
-      if (!prior) workers.set(Name, { stage: Stage, rev });
-      else if (prior.stage !== Stage) prior.stage = null;
-    }
-  }
-  runs = db.Sources;
-  cases = {};
-  runOrder = vals(db.Current).sort((a, b) => runs[b].Issue - runs[a].Issue);
-  for (const [n, r] of Object.entries(runs)) {
-    r.n = r.Issue;
-    r.start = secs(r.Source.created_at);
-    r.duration = Math.max(
-      1,
-      ...r.Attempts.map((a) => Math.max(secs(a.completed_at), secs(a.created_at)) - r.start),
-    );
-    cases[n + ".all"] = { n, name: "Full trace" };
-    r.spans = r.Attempts.map((a, i) => {
-      const worker = workers.get(a.Automation);
-      const stage = worker?.stage && stages[worker.stage] ? worker.stage : "other";
-      const from = secs(a.created_at),
-        to = secs(a.completed_at),
-        id = n + "." + i;
-      const report = a.Report?.Body?.trim() ? a.Report : null;
-      const legacyHead = report?.Body.match(/^Factory review ([\da-f]{40})\s*$/m)?.[1];
-      const sha =
-        legacyHead || report?.Body.match(/(?:^|\n)(?:New )?[Hh]ead SHA: `?([\da-f]{40})/)?.[1] || "";
-      const verdict =
-        stage === "review" &&
-        report?.Body.match(/^(?:Review: |## )(CHANGES REQUESTED|NO BLOCKERS)\s*$/m)?.[1];
-      const name =
-        stage === "review" && a.Trigger?.includes("for updated pull request")
-          ? "Re-review"
-          : esc(a.Automation.replace(/^Factory \/ /, ""));
-      return (cases[id] = {
-        ...a,
-        Report: report,
-        id,
-        n,
-        stage,
-        mappedBy: stage !== "other" && worker.rev !== ref ? worker.rev.SHA : "",
-        name,
-        legacyHead,
-        head: sha,
-        from,
-        to,
-        start: a.created_at.slice(11, 19),
-        end: to > 0 ? a.completed_at.slice(11, 19) : "unknown",
-        posted: report?.created_at,
-        left: (100 * (from - r.start)) / r.duration,
-        width: Math.max(0, (100 * (to - from)) / r.duration),
-        tone: !report || verdict === "CHANGES REQUESTED" ? "wait" : verdict ? "good" : "muted",
-        label: !report
-          ? "Missing report"
-          : verdict === "CHANGES REQUESTED"
-            ? "Changes requested"
-            : verdict
-              ? "No blockers"
-              : "Report available",
-      });
-    });
-    for (const group of vals(Object.groupBy(r.spans, (a) => a.name))) {
-      if (group.length > 1) group.forEach((a, i) => (a.name += ` ${i + 1}`));
-    }
-    r.reportIDs = r.spans.filter((a) => a.Report).map((a) => a.id);
-  }
-  covered.clear();
-  if (!runOrder.length) s.focus = "";
-  else if (s.page === "blueprint" && !matches(s.focus).length)
-    s.focus = keys(stages).find((k) => matches(k).length) || "other";
-  for (const e of vals(db.Experiments)) {
-    if (e.Revision) continue;
-    for (const t of e.Trials) {
-      if (t.Passed == null) continue;
-      const c = db.Sets[e.Set].Cases.find((c) => c.Hash === t.Case);
-      const kind = c.Session ? "direct" : "indirect";
-      for (const id of c.Session ? [c.Session] : runs[c.Source].Attempts.map((a) => a.ID)) {
-        const prev = covered.get(id);
-        if (!prev || (prev.kind === kind ? e.Created > prev.experiment.Created : c.Session))
-          covered.set(id, { kind, experiment: e, trial: t });
-      }
-    }
-  }
-}
-const coverage = (id) => covered.get(cases[id].ID)?.kind || "gap";
-const routeStage = (a) => (a?.mappedBy ? undefined : a?.stage);
-function matches(k) {
-  const edge = edges[k],
-    include = edge ? [edge.from, edge.to] : k === "loop" ? ["review", "remediate"] : [k];
-  const attempts = new Map();
-  for (const n of visible())
-    for (const a of runs[n].spans) {
-      const stage = edge || k === "loop" ? routeStage(a) : a.stage;
-      if (include.includes(stage) && !attempts.has(a.ID)) attempts.set(a.ID, a.id);
-    }
-  return [...attempts.values()];
-}
-function linked(k) {
-  const { from, to } = edges[k];
-  return visible().some((n) =>
-    runs[n].spans.some((a, i, x) => routeStage(a) === to && routeStage(x[i - 1]) === from),
+function captureGuide(first) {
+  return card(
+    `<div class="capture"><div class="stack tight"><h2>${first ? "Capture your first run" : "Capture a run"}</h2><p class="muted">Read an issue’s factory history from GitHub. Add its pull request to include reviews and fixes.</p></div>
+    <div class="row wrap"><label class="field">Issue<input id="issue" inputmode="numeric" placeholder="19"></label>
+    <label class="field"><span>Pull request <span class="muted">optional</span></span><input id="pr" inputmode="numeric" placeholder="20"></label></div>
+    <div class="cmd"><code id="command">${esc(cli("capture"))} --issue NUMBER</code>${btn("copy", ic("copy") + "Copy", "btn sm", "disabled")}</div>
+    <div class="row wrap between"><p class="muted sm" role="status" id="feedback">Run the command in a terminal, then reload.</p>${btn("reload", ic("again") + "Reload history", "btn primary")}</div></div>`,
+    "pad",
   );
 }
-const available = () => matches(s.focus).filter((id) => cases[id].Report && !selected(cases[id].n + ".all"));
-function tray() {
-  if (!s.picks.length) return "";
-  const list = s.picks
-    .map(
-      (id) =>
-        `<span class="case">${caseName(id)}${btn("remove:" + id, ic("x"), "", `aria-label="Remove ${caseName(id)}"`)}</span>`,
-    )
-    .join("");
-  const summary =
-    s.picks.length === 1 && !cases[s.picks[0]].ID ? "Full trace · 1 case" : `${s.picks.length} selected`;
-  return `<div class="tray">${disclosure(summary, `<div class="cases">${list}</div>`)}<div class="actions">${btn("clear", "Clear", "link")}${btn("save", "Define checks", "btn main")}</div></div>`;
-}
-function cli(action) {
-  const quote = (x) => (/^[\w./-]+$/.test(x) ? x : "'" + x.replaceAll("'", "'\\''") + "'");
-  return `gh factory evals ${action} -R ${quote(db.QualifiedRepo)} --data-dir ${quote(db.DataDir)}`;
-}
-function captureGuide() {
-  return `<div class="plan capture">
-    <h2>Capture your first run</h2>
-    <p>Read an issue’s Factory history from GitHub. Include its PR for reviews and fixes.</p>
-    <div class="row wrap"><label class="field">Issue number<input id="issue" inputmode="numeric" placeholder="e.g. 19"></label>
-    <label class="field">PR number (optional)<input id="pr" inputmode="numeric" placeholder="e.g. 20"></label></div>
-    <p>Run in a terminal, then reload history.</p>
-    <div class="row wrap"><code class="fill" id="command">${esc(cli("capture"))} --issue NUMBER</code>${btn("copy", "Copy command", "btn main", "disabled")}${btn("reload", ic("again") + "Reload history", "btn")}</div>
-    <p class="muted" role="status" id="feedback"></p></div>`;
-}
-function blueprint() {
-  const k = s.focus,
-    n = s.overlay,
-    ids = matches(k),
-    edge = edges[k],
-    node = stages[k];
-  const opts = [["", "All runs"], ...runOrder.map((n) => [n, `#${runs[n].n} ${runs[n].Source.Title}`])];
-  const title = `<div class="head maphead"><h1>${esc(ref.Name)}</h1>${btn("rules", "Compare revisions", "link revs")}</div>`;
+// Overview: what the factory has been doing, where it struggled, and where to look next.
+function overview() {
   const standard =
     keys(stages).length === 5 &&
     keys(edges).length === 6 &&
     ref.Blueprint.Start?.to === "triage" &&
     ["review", "spec", "triage", "implement", "remediate"].every((x) => stages[x]);
   const map = standard
-    ? layout(root.clientWidth)
-    : section(
-        `<div class="stage-list">${keys(stages)
-          .map((x) => {
-            const ids = matches(x);
-            return btn(
-              "focus:" + encodeURIComponent(x),
-              stages[x].name +
-                (s.coverage && ids.length ? meter(ids) : `<small>${plural(ids.length, "attempt")}</small>`),
+    ? `<div class="mapwrap card" data-map></div>`
+    : card(
+        `<div class="stage-list">${stageKeys()
+          .map((x) =>
+            btn(
+              "stage:" + encodeURIComponent(x),
+              `${stages[x].name}<small>${plural(matches(x).length, "session")}</small>`,
               "btn",
-              `aria-pressed="${x === k}"`,
-            );
-          })
-          .join(
-            "",
-          )}</div>${note("This blueprint uses a different layout. Select a stage to see its routes and coverage.")}`,
+            ),
+          )
+          .join("")}</div>`,
+        "pad",
       );
-  if (!runOrder.length && !k) return title + map + captureGuide();
-  const mapped = keys(stages).flatMap(matches);
-  const counts = mapped.map(coverage);
-  const legend = `<div class="row wrap">${Object.entries(types)
-    .map(([t, v]) => `<span><i class="meterKey ${t}"></i>${counts.filter((x) => x === t).length} ${v}</span>`)
-    .join("")}</div>`;
+  const sessions = runOrder.reduce((n, k) => n + runs[k].spans.length, 0);
+  const title = head(esc(ref.Name), {
+    sub: runOrder.length
+      ? `<span>${plural(runOrder.length, "run")}</span><span>${plural(sessions, "session")}</span><span>Blueprint <code>${ref.SHA.slice(0, 7)}</code></span>`
+      : "No runs captured yet",
+    actions: runOrder.length
+      ? btn("capture", ic("plus") + "Capture run", "btn", `aria-expanded="${!!s.capture}"`)
+      : "",
+  });
+  if (!runOrder.length) return title + captureGuide(true) + map;
   const extra = matches("other").length;
+  const issues = problems();
+  const attention = issues.length
+    ? sec(
+        "Needs attention",
+        card(
+          issues
+            .slice(0, s.allIssues ? undefined : 5)
+            .map((p) =>
+              btn(
+                p.experiment ? "experiment:" + p.experiment : "attempt:" + p.id,
+                `<i class="dot ${p.tone}"></i><span class="main"><strong>${p.text}</strong></span><span class="sub">${p.run}</span>${chevron()}`,
+                "item issue",
+              ),
+            )
+            .join(""),
+        ),
+        issues.length > 5
+          ? btn("allIssues", s.allIssues ? "Show fewer" : `Show all ${issues.length}`, "link")
+          : "",
+        issues.length,
+      )
+    : "";
+  const runList = sec(
+    "Runs",
+    card(
+      runOrder
+        .map((n) => {
+          const r = runs[n],
+            [tone, label] = runStatus(r);
+          const meta = [
+            `#${r.n}`,
+            r.PR ? `PR #${r.PR}` : "No PR",
+            day(r.Source.created_at),
+            r.spans.every((a) => a.to > 0) ? elapsed(r.duration) : "",
+          ].filter(Boolean);
+          const strip = r.spans
+            .map(
+              (a) =>
+                `<i class="${a.tone}" style="left:${a.left}%;width:${Math.max(a.width, 1.5)}%" title="${a.name}: ${a.label}"></i>`,
+            )
+            .join("");
+          return btn(
+            "attempt:" + n + ".0",
+            `<span class="main"><strong>${esc(r.Source.Title)}</strong><span class="sub">${meta.join(" · ")}</span></span><span class="strip" aria-hidden="true">${strip}</span><span class="status">${signal(tone, label)}</span>${chevron()}`,
+            "item run",
+            `aria-label="Open run #${r.n}: ${esc(r.Source.Title)}, ${label}"`,
+          );
+        })
+        .join(""),
+    ),
+    "",
+    runOrder.length,
+  );
+  return (
+    title +
+    (s.capture ? captureGuide(false) : "") +
+    `<section class="sec">${map}${extra ? `<div class="maphint">${btn("stage:other", `${plural(extra, "session")} ran outside this blueprint ${ic("right")}`, "link")}</div>` : ""}</section>` +
+    attention +
+    runList
+  );
+}
+function sessionPick(a, label) {
+  // A session chosen for import stays checked so it can be cleared here.
+  const reason = selected(a.id) ? "" : pickBlock(a.id);
+  return `<label class="pick" ${reason ? `title="${reason}"` : ""}><input type="checkbox" aria-label="Select ${label}${reason ? ". " + reason : ""}" data-pick="${a.id}" ${selected(a.id) ? "checked" : ""} ${reason ? "disabled" : ""}></label>`;
+}
+// Stage: every session of one stage across runs, ready to be selected for an eval set.
+function stageView() {
+  const k = s.stage,
+    ids = matches(k),
+    edge = edges[k],
+    node = stages[k];
+  const title = node?.name || edge?.name || "Outside blueprint";
+  const runCount = new Set(ids.map((id) => cases[id].n)).size;
+  const graded = ids.filter((id) => coverage(id) !== "gap").length;
+  const switcher = `<div class="chips" role="group" aria-label="Stages">${[
+    ...stageKeys(),
+    ...(matches("other").length ? ["other"] : []),
+  ]
+    .map((x) =>
+      btn(
+        "stage:" + encodeURIComponent(x),
+        `${stages[x]?.name || "Other"} <span class="n">${matches(x).length}</span>`,
+        "chip",
+        `aria-pressed="${x === k}"`,
+      ),
+    )
+    .join("")}</div>`;
+  const availableIDs = available(),
+    all = availableIDs.length && availableIDs.every(selected),
+    gaps = availableIDs.filter((id) => coverage(id) === "gap" && !selected(id));
+  const listHead = `<div class="listhead">${availableIDs.length ? `<label class="pick"><input type="checkbox" id="pickAll" aria-label="Select all sessions with reports" ${all ? "checked" : ""}></label>` : ""}<span class="muted sm fill">${availableIDs.length ? "Select reports to grade" : "No reports to grade here"}</span>${gaps.length && gaps.length < availableIDs.length ? btn("gaps", `Select ${gaps.length} not graded`, "link sm") : ""}</div>`;
   const aliases = new Set();
-  for (const id of mapped) {
+  for (const id of ids) {
     const a = cases[id];
     if (a.mappedBy)
       aliases.add(`${esc(a.Automation)} → ${stages[a.stage].name} in <code>${a.mappedBy.slice(0, 7)}</code>`);
   }
-  const availableIDs = available(),
-    all = availableIDs.every(selected),
-    gaps = availableIDs.filter((id) => coverage(id) === "gap" && !selected(id));
-  const scope = `<div class="row scope wrap"><div class="switch">${tab("coverage", 1, "Coverage", s.coverage)}${tab("coverage", 0, "Run path", s.coverage)}</div>${select("overlay", "Filter by run", opts, n)}${n ? btn("attempt:" + n + ".0", "Timeline", "link") + `<label><input type="checkbox" id="full" ${selected(n + ".all") ? "checked" : ""}>Full trace</label>` : btn("go:runs", "Browse runs", "link")}</div>`;
-  const info = `<div class="keyrow">${disclosure(`Filter${n ? " · #" + runs[n].n : ""}${s.coverage ? "" : " · Run path"}`, scope)}${extra ? btn("focus:other", "Outside blueprint", "link") : ""}${disclosure("Coverage details", `${legend}<p>Reference ${ref.SHA.slice(0, 7)} · deployment unknown. Each mapped session counts once, pass or fail. Individual grades take priority over full traces. Imports, errors and saved sets don’t count.</p>${aliases.size ? `<p>${[...aliases].join("; ")}. These count toward stages, not reference routes.</p>` : ""}<p>Run paths infer order, not handoffs. Dashed lines show PR events.</p>`)}</div>`;
-  const tabs = ["Attempts", "Definition", "Evals"]
-    .map((x) =>
-      tab("panel", x, x + (x === "Attempts" ? ` <span class="count">${ids.length}</span>` : ""), s.panel),
-    )
+  const rows = ids
+    .map((id) => {
+      const a = cases[id],
+        r = runs[a.n];
+      return `<div class="item att">${sessionPick(a, caseName(id))}${btn(
+        "attempt:" + id,
+        `<span class="main"><strong>${a.name} <span class="muted">· #${r.n} ${esc(r.Source.Title)}</span></strong><span class="sub">${day(a.created_at)} · ${a.start.slice(0, 5)} UTC · ${elapsed(a.to - a.from)}${a.State && a.State !== "completed" ? " · " + esc(a.State) : ""}</span></span><span class="status">${outcomeLabel(a)}${overlaps(id) ? `<span class="tag">In #${r.n} full run</span>` : grade(id)}</span>${chevron()}`,
+        "open",
+        `aria-label="Open ${caseName(id)}: ${a.label}"`,
+      )}</div>`;
+    })
     .join("");
-  const bulk =
-    s.panel === "Attempts" && availableIDs.length
-      ? `<label class="pick"><input type="checkbox" id="pickAll" aria-label="Select all reports" ${all ? "checked" : ""}></label>`
-      : "";
-  const ungraded =
-    s.panel === "Attempts" && gaps.length && gaps.length < availableIDs.length
-      ? btn("gaps", `Select ${gaps.length} ungraded`, "link sm")
-      : "";
-  const work = `<div class="workhead">${bulk}<h2>${node?.name || edge?.name || (k === "loop" ? "Fix loop" : "Outside blueprint")}</h2><div class="tabs">${tabs}</div>${ungraded}</div>`;
-  let body = !runOrder.length
-    ? hint("After capture, select attempts here to check their reports offline.")
-    : !ids.length
-      ? hint(`No attempts here. Choose another stage or ${btn("go:runs", "browse all runs", "link")}.`)
-      : ids.map(attempt).join("");
-  if (edge)
-    body =
-      hint(
-        esc(edge.rule) + " · Both endpoint stages, including retries. Each selection is a separate case.",
-      ) + body;
-  if (s.panel === "Definition")
-    body = section(
-      node
-        ? `${kv("Worker", esc(node.worker))}${kv("Inputs", esc(node.inputs))}${kv("Outputs", esc(node.outputs))}${details("Routes and gates", node)}${details("Automation triggers", ref.Automations?.filter((a) => a.Stage === k) || [])}`
-        : edge
-          ? pre(edge)
-          : "No single stage definition.",
-    );
-  if (s.panel === "Evals") {
-    const sets = vals(db.Sets).filter((set) =>
-      set.Cases.some((c) =>
-        ids.some((id) =>
-          c.Session ? cases[id].ID === c.Session : runs[c.Source].Attempts.some((a) => a.ID === cases[id].ID),
-        ),
+  const sets = vals(db.Sets).filter((set) =>
+    set.Cases.some((c) =>
+      ids.some((id) =>
+        c.Session ? cases[id].ID === c.Session : runs[c.Source].Attempts.some((a) => a.ID === cases[id].ID),
       ),
-    );
-    body = !sets.length
-      ? hint(`No sets for these attempts yet. ${btn("panel:Attempts", "Choose attempts", "link")}`)
-      : rows("set", sets) +
-        rows(
-          "experiment",
-          vals(db.Experiments).filter((e) => sets.includes(db.Sets[e.Set])),
-        );
-  }
-  if (!runOrder.length) return title + map + captureGuide() + work + body;
-  return title + map + info + work + body + tray();
+    ),
+  );
+  const wiring = node
+    ? `<div class="kvs">${kv("Worker", esc(node.worker))}${kv("Inputs", esc(node.inputs))}${kv("Outputs", esc(node.outputs))}</div>${details("Routes and gates", node)}${details("Automation triggers", ref.Automations?.filter((a) => a.Stage === k) || [])}`
+    : edge
+      ? `<p>${esc(edge.rule)}. Lists sessions of both stages, including retries.</p>${pre(edge)}`
+      : "<p>Sessions whose automation is not part of this blueprint.</p>";
+  return (
+    head(title, {
+      trail: crumbs(["go:home", "Overview"]),
+      sub: `<span>${plural(ids.length, "session")} in ${plural(runCount, "run")}</span><span>${graded} graded</span>`,
+    }) +
+    switcher +
+    (ids.length
+      ? card(listHead + rows)
+      : card(empty(`No sessions here yet. ${btn("go:home", "Back to overview", "link")}`))) +
+    (aliases.size ? note(`${[...aliases].join("; ")}. These count toward stages, not routes.`) : "") +
+    `<div class="more">${disclosure("How this stage is wired", wiring)}${sets.length ? disclosure(`Eval sets using this stage <span class="n">${sets.length}</span>`, rowsOf("set", sets)) : ""}</div>`
+  );
 }
-
 function trace() {
   const a = cases[s.id],
     r = runs[a.n],
@@ -307,39 +182,65 @@ function trace() {
     ticks = [0, 1, 2, 3].map((i) => Math.floor((i * r.duration) / 4));
   const credits = r.spans.every((x) => x.Usage?.Type === "ai_credits")
     ? (r.spans.reduce((v, x) => v + x.Usage.Amount, 0) / 1e9).toFixed(1) + " AI credits"
-    : "Usage unavailable";
-  const title = head(
-    esc(r.Source.Title),
-    "",
-    back("traceBack", "Back") +
-      link("issues/" + r.n, "#" + r.n) +
-      (r.PR ? link("pull/" + r.PR, "PR #" + r.PR) : ""),
-  );
-  const meta = disclosure(
-    "Trace details",
-    `<p>Ticks mark reports inferred from comment times. Prompts show triggers, not full worker context. ${esc((r.Warnings || []).join(" "))}</p>` +
-      `${r.Source.created_at.slice(0, 10)} · ${r.Source.created_at.slice(11, 19)} UTC · ${r.spans.every((a) => a.to > 0) ? elapsed(r.duration) + " elapsed" : "End unknown"} · ${credits} · ${esc([...new Set(r.spans.map((x) => x.Model))].join(", "))}`,
-  );
-  const bulk = r.reportIDs.length
-    ? btn("pickRun", r.reportIDs.every(selected) ? "Deselect reports" : "Select all reports", "link sm")
     : "";
-  const graph = `<section class="waterfall"><div class="tools row between"><div class="switch">${tab("scope", "stages", "Stages", whole ? "all" : "stages")}${tab("scope", "full", "Full trace", whole ? "full" : "stages")}</div>${whole ? "One case" : bulk}</div><div class="axis"><span>${plural(r.spans.length, "session")}</span><span class="scale">${ticks.map((t) => `<span style="left:${(100 * t) / r.duration}%">${Math.round(t / 60)}m</span>`).join("")}</span><span>Time</span></div>${r.spans.map((x, i) => span(r, x, i, ticks, whole)).join("")}<div class="footnote">${meta}</div></section>`;
-  const { experiment: latest, trial: grade, kind } = covered.get(a.ID) || {};
+  const [tone, label] = runStatus(r);
+  const models = [...new Set(r.spans.map((x) => x.Model).filter(Boolean))].map((m) => m.replace(/^.*:/, ""));
+  const title = head(esc(r.Source.Title), {
+    trail: crumbs(["go:home", "Overview"]),
+    sub: [
+      signal(tone, label),
+      link("issues/" + r.n, "#" + r.n),
+      r.PR ? link("pull/" + r.PR, "PR #" + r.PR) : "",
+      `<span>${day(r.Source.created_at)} · ${r.Source.created_at.slice(11, 16)} UTC</span>`,
+      r.spans.every((x) => x.to > 0) ? `<span>${elapsed(r.duration)}</span>` : "",
+      credits ? `<span>${credits}</span>` : "",
+      models.length ? `<span>${esc(models.join(", "))}</span>` : "",
+    ].join(""),
+  });
+  const rows = r.spans
+    .map((x) => {
+      const on = x.id === s.id,
+        picked = whole || selected(x.id);
+      return btn(
+        "inspect:" + x.id,
+        `<span class="who"><span class="nm">${x.name}${picked ? ic("check", "picked") : ""}</span>${outcomeLabel(x)}</span><span class="lane" aria-hidden="true">${ticks.map((t) => `<i style="left:${(100 * t) / r.duration}%"></i>`).join("")}<span class="bar ${x.tone}" style="left:${x.left}%;width:${Math.max(x.width, 0.8)}%">${x.posted ? `<b style="left:${(100 * (secs(x.posted) - x.from)) / (x.to - x.from)}%"></b>` : ""}</span></span><span class="dur">${elapsed(x.to - x.from)}</span>`,
+        "tl-row",
+        `aria-pressed="${on}" aria-label="${x.name}, ${x.label}, ${elapsed(x.to - x.from)}${picked ? ", selected" : ""}" title="${x.start} to ${x.end} UTC"`,
+      );
+    })
+    .join("");
+  const allPicked = r.reportIDs.length && r.reportIDs.every(selected),
+    missing = r.spans.filter((x) => needsImport(x.id)).length,
+    imported = needsImport(a.id);
+  // A recording grades only when every chosen session has a report. Without
+  // one, a case can still be frozen and graded from imported outputs.
+  const wholeRun = needsImport(a.n + ".all")
+    ? btn("wholeRun", "Select the whole run for import", "link sm")
+    : btn("wholeRun", "Grade the whole run as one case", "link sm");
+  const timeline = `<section class="timeline"><div class="tl-axis"><span>${plural(r.spans.length, "session")}</span><span class="scale">${ticks.map((t) => `<span style="left:${(100 * t) / r.duration}%">${Math.round(t / 60)}m</span>`).join("")}</span><span></span></div>${rows}<div class="tl-foot">${
+    whole
+      ? `<span class="muted sm">The whole run is selected as one case${missing ? " for import" : ""}.</span>${btn("wholeRun", "Use single sessions", "link sm")}`
+      : `${r.reportIDs.length ? btn("pickRun", allPicked ? "Deselect all reports" : `Select all ${plural(r.reportIDs.length, "report")}`, "link sm") : ""}${wholeRun}${missing ? `<p class="muted sm">${r.reportIDs.length ? `${plural(missing, "session")} left no report. Grade the ${plural(r.reportIDs.length, "report")} that exist, or select the whole run and grade it from imported outputs.` : "No session left a report. Select the whole run to grade it from imported outputs."}</p>` : ""}`
+  }</div></section>`;
+  const { experiment: latest, trial: g, kind } = covered.get(a.ID) || {};
+  const add = whole
+    ? `<span class="tag">In full-run case</span>`
+    : btn(
+        "importCase",
+        selected(a.id)
+          ? ic("check") + (imported ? "Selected for import" : "Selected")
+          : ic("plus") + (imported ? "Select for import" : "Add to eval set"),
+        selected(a.id) || imported ? "btn sm" : "btn sm primary",
+        `aria-pressed="${selected(a.id)}"`,
+      );
   const content = {
-    Report: a.Report
-      ? (a.label === "Report available" ? "" : signal(a.tone, a.label)) +
-        (grade
-          ? `<div class="row wrap">${kind === "direct" ? "Session grade" : "Full trace grade"}: ${outcome(grade)} ${btn("experiment:" + latest.ID + ":" + latest.Trials.indexOf(grade), esc(db.Sets[latest.Set].Name) + ic("right"), "link")}</div>`
-          : "") +
-        pre(a.Report.Body) +
-        link(a.Report.html_url.split("/").slice(5).join("/"), "Comment · " + a.Report.created_at)
-      : "No unique unedited Copilot report matched this session. Only imported outputs can be graded." +
-        (whole
-          ? ""
-          : btn("importCase", selected(a.id) ? "Remove from selection" : "Select for import", "link")),
+    Report: !imported
+      ? `${g ? `<div class="gradeline">${kind === "direct" ? "Graded" : "Graded with the full run"}: ${outcome(g)} in ${btn("experiment:" + latest.ID + ":" + latest.Trials.indexOf(g), esc(db.Sets[latest.Set].Name), "link")}</div>` : ""}<pre class="doc">${esc(a.Report.Body)}</pre><div class="sm">${link(a.Report.html_url.split("/").slice(5).join("/"), a.Report.created_at ? `Posted ${day(a.Report.created_at)} · ${a.Report.created_at.slice(11, 16)} UTC` : "Comment", "quiet")}</div>`
+      : empty(
+          `<strong>No recorded report</strong><span>No unedited report matched this session, so its recording can’t be graded. Select it for import to freeze it as a case, then grade it with outputs you import for each revision.</span>`,
+        ),
     Inputs:
-      pre(a.Trigger || "Trigger unavailable") +
-      pre(a.Prompt || "Prompt unavailable") +
+      `<h3>Trigger</h3>${pre(a.Trigger || "Trigger unavailable")}<h3>Prompt</h3>${pre(a.Prompt || "Prompt unavailable")}` +
       details("Session", {
         Task: a.Task,
         Session: a.ID,
@@ -348,7 +249,7 @@ function trace() {
         End: a.completed_at,
         Usage: a.Usage,
       }),
-    Log: a.Log ? pre(a.Log) : "No log captured. Use capture --logs if accessible.",
+    Log: a.Log ? pre(a.Log) : empty("No log captured. Capture with --logs to include session logs."),
     History:
       note("Captured history can include later edits. It is not a replay input.") +
       details("Issue", r.Source) +
@@ -357,17 +258,16 @@ function trace() {
       details("Events", r.Events) +
       details("Commits", r.Commits),
   };
-  const panel = `<aside class="detail"><div class="row between"><h2>${a.name}</h2>${link("tasks/" + a.Task, "Task")}</div><div class="tabs">${keys(
+  const panel = `<aside class="detail"><div class="dhead"><div class="stack tight"><h2>${a.name}</h2><span class="muted sm">${a.start.slice(0, 5)}–${a.end.slice(0, 5)} UTC · ${elapsed(a.to - a.from)} · ${link("tasks/" + a.Task, "Task", "quiet")}</span></div>${add}</div><div class="tabs" role="group" aria-label="Session details">${keys(
     content,
   )
     .map((x) => tab("detail", x, x, s.detail))
-    .join("")}</div>${content[s.detail]}</aside>`;
-  return (
-    title +
-    (whole && r.reportIDs.length < r.spans.length
-      ? hint("Missing reports. Choose Stages to grade available reports or import a full trace.")
-      : "") +
-    `<div class="split">${graph}${panel}</div>` +
-    tray()
-  );
+    .join("")}</div><div class="dcontent">${content[s.detail]}</div></aside>`;
+  const warnings = (r.Warnings || []).length
+    ? disclosure(
+        "Capture notes",
+        `<p class="sm">${esc(r.Warnings.join(" "))} Ticks mark when each report was posted.</p>`,
+      )
+    : "";
+  return title + `<div class="split card">${timeline}${panel}</div>` + warnings;
 }

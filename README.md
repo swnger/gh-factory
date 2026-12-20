@@ -70,8 +70,8 @@ automations or agent tasks. Check `gh factory validate --live` before deployment
 ## Evaluate recorded runs
 
 Run `gh factory evals` in a checkout with a committed factory to start the
-local UI. Open the URL it prints to browse runs, freeze cases, grade reports
-offline with Vally and compare revisions. To add GitHub history, run
+local UI. Open the URL it prints to see what the factory did and where it
+struggled, freeze cases, grade reports offline with Vally and compare revisions. To add GitHub history, run
 `gh factory evals capture --issue NUMBER --pr NUMBER` and reload the UI. Use
 `-R [HOST/]OWNER/REPO` on both commands to read history from a different repository.
 The [eval guide](docs/evals.md) walks through the review pair, local SQLite
@@ -244,6 +244,7 @@ that `init` embeds. Specify that directory when asking the Foreman about
 the reference workflow, since both examples name this repository.
 
 ```sh
+npm ci && npx playwright install chromium  # once, for the evals UI browser tests
 go test ./...
 node --test internal/evals/testdata/compare.test.cjs
 go vet ./...

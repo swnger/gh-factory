@@ -48,35 +48,71 @@ function revisions() {
   const refs = db.Revisions,
     options = refs.map((r, i) => [
       i,
-      `${r.SHA.slice(0, 7)}${!i ? " (reference)" : changedFiles(refs[0], r).length ? "" : " (same factory as reference)"} · ${r.Summary}`,
+      `${r.SHA.slice(0, 7)}${!i ? " (reference)" : changedFiles(refs[0], r).length ? "" : " (same factory)"} · ${r.Summary}`,
     ]);
-  const title =
-    head(
-      "Compare revisions",
-      `<div class="switch">${["Rules", "Performance"].map((m) => tab("mode", m, m, s.mode)).join("")}</div>`,
-      back("go:blueprint", "Blueprint"),
-    ) + (s.notice ? hint(s.notice) : "");
+  const title = head("Revisions", {
+    sub: "How blueprint changes alter the factory’s rules and its eval scores.",
+    actions: `<div class="seg" role="group" aria-label="View">${["Rules", "Performance"].map((m) => tab("mode", m, m, s.mode)).join("")}</div>`,
+  });
   if (refs.length < 2)
     return (
       title +
-      hint(
-        `Restart with two local commits. Replace BASE with the other commit: ${esc(cli("") + " --ref " + refs[0].SHA.slice(0, 10) + " --ref BASE")}`,
+      note(
+        `Restart with two local commits. Replace BASE with the other commit: <code>${esc(cli("") + " --ref " + refs[0].SHA.slice(0, 10) + " --ref BASE")}</code>`,
       )
     );
   const l = refs[s.base],
     r = refs[s.target];
-  const picks = `<div class="columns"><label class="field">Base${select("base", "Base", options, s.base)}</label><label class="field">Target${select("target", "Target", options, s.target)}</label></div>`;
+  const picks = `<div class="pairpick"><label class="field">Base${select("base", "Base", options, s.base)}</label><span class="arrow" aria-hidden="true">${ic("right")}</span><label class="field">Target${select("target", "Target", options, s.target)}</label></div>`;
   return (
     title +
-    section(
-      picks +
-        (l === r
-          ? hint("Select two different revisions.")
-          : s.mode === "Rules"
-            ? rules(l, r)
-            : performanceView(l, r)),
-    )
+    picks +
+    (l === r
+      ? note("Select two different revisions.")
+      : s.mode === "Rules"
+        ? rules(l, r)
+        : performanceView(l, r))
   );
+}
+// Unified line diff with three lines of context around each change.
+function diffView(a, b) {
+  const x = a.split("\n"),
+    y = b.split("\n"),
+    n = x.length,
+    m = y.length;
+  if (n * m > 4e6) return null;
+  const L = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--)
+      L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const ops = [];
+  let i = 0,
+    j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && x[i] === y[j]) ops.push([" ", ++i, ++j, x[i - 1]]);
+    else if (i < n && (j === m || L[i + 1][j] >= L[i][j + 1])) ops.push(["-", ++i, "", x[i - 1]]);
+    else ops.push(["+", "", ++j, y[j - 1]]);
+  }
+  const near = ops.map(() => false);
+  ops.forEach(([t], k) => {
+    if (t !== " ") for (let d = -3; d <= 3; d++) if (ops[k + d]) near[k + d] = true;
+  });
+  let html = "",
+    skipped = 0;
+  const flush = () => {
+    if (skipped)
+      html += `<div class="gap"><span></span><span></span><span>${plural(skipped, "unchanged line")}</span></div>`;
+    skipped = 0;
+  };
+  ops.forEach(([t, p, q, text], k) => {
+    if (!near[k]) return skipped++;
+    flush();
+    html += `<div class="${{ "+": "add", "-": "del", " ": "" }[t]}"><span>${p}</span><span>${q}</span><span>${t === " " ? " " : t} ${esc(text)}</span></div>`;
+  });
+  flush();
+  const added = ops.filter(([t]) => t === "+").length,
+    removed = ops.filter(([t]) => t === "-").length;
+  return { html: `<div class="diff">${html}</div>`, added, removed };
 }
 function rules(l, r) {
   const changed = changedFiles(l, r);
@@ -94,7 +130,7 @@ function rules(l, r) {
     ];
     return names.map((k) => {
       const stage = stages[k];
-      if (!stage) return `<h3>${stageName(k)}</h3>Not declared`;
+      if (!stage) return `<div class="rules"><h3>${stageName(k)}</h3><p class="muted">Not declared</p></div>`;
       const conditions =
         rule === "triage"
           ? vals(stage.gates || {}).map(
@@ -103,24 +139,47 @@ function rules(l, r) {
           : Array.isArray(stage.to)
             ? stage.to.map((t) => `<p>${esc(t.when)} → <strong>${esc(t.stage)}</strong></p>`)
             : [`<p>Next: ${esc(stage.to || "No route")}</p>`];
-      return `<div class="rules"><h3>${stageName(k)}</h3>${esc(stage.outputs)}${conditions.join("")}${details("Triggers", rev.Automations?.filter((a) => a.Stage === k) || [])}</div>`;
+      return `<div class="rules"><h3>${stageName(k)}</h3><p class="muted">${esc(stage.outputs)}</p>${conditions.join("")}${details("Triggers", rev.Automations?.filter((a) => a.Stage === k) || [])}</div>`;
     });
   }
+  const differs = (k) => changed.includes(k) || describe(l, k).join("") !== describe(r, k).join("");
   const rule = topics.some(([k]) => k === s.rule)
     ? s.rule
-    : topics.find(([k]) => changed.includes(k) || describe(l, k).join("") !== describe(r, k).join(""))?.[0] ||
-      "review";
+    : topics.find(([k]) => differs(k))?.[0] || "review";
   s.rule = rule;
-  const sides = [describe(l, rule), describe(r, rule)];
-  const differs = sides[0].map((block, i) => block !== sides[1][i]);
-  const columns = `<div class="columns">${sides.map((blocks, i) => `<div class="stack"><h2>${i ? "Target" : "Base"}</h2>${blocks.map((block, j) => (i && differs[j] ? `<div class="changed">${block}</div>` : block)).join("")}</div>`).join("")}</div>`;
-  const picker = `<div class="row rule-picker"><label class="field">Rule or file · ${plural(changed.length, "changed file")}${select("rule", "Rule or file", topics, rule)}</label>${changed.includes(rule) || !runOrder.length ? "" : btn("showAttempts:" + rule, "View attempts", "link")}</div>`;
-  return (
-    picker +
-    (!differs.some(Boolean)
-      ? disclosure(changed.length ? "Same displayed rules" : "No factory changes", columns)
-      : columns)
-  );
+  const item = ([k, name]) =>
+    btn(
+      "rule:" + encodeURIComponent(k),
+      `<span class="main">${esc(name)}</span>${differs(k) ? `<i class="dot wait" title="Changed"></i>` : ""}`,
+      "item side",
+      k === rule ? 'aria-current="true"' : "",
+    );
+  const side = `<nav class="card sidelist" aria-label="Rules and files"><div class="sidehead">Rules</div>${topics.slice(0, 3).map(item).join("")}<div class="sidehead">Changed files <span class="n">${changed.length}</span></div>${changed.length ? topics.slice(3).map(item).join("") : `<p class="muted sm pad">No factory files changed.</p>`}</nav>`;
+  let main;
+  if (changed.includes(rule)) {
+    const before = l.Files[rule],
+      after = r.Files[rule],
+      d = diffView(before ?? "", after ?? "");
+    main =
+      `<div class="sech"><h2 class="mono">${esc(rule)}</h2><span class="sm">${before == null ? "Added in target" : after == null ? "Removed in target" : d ? `<span class="good">+${d.added}</span> <span class="bad">−${d.removed}</span>` : ""}</span></div>` +
+      (d ? d.html : `<div class="columns">${describe(l, rule).join("")}${describe(r, rule).join("")}</div>`);
+  } else {
+    const sides = [describe(l, rule), describe(r, rule)];
+    const changedBlocks = sides[0].map((block, i) => block !== sides[1][i]);
+    const shortcut = { review: "review", loop: edges.fix ? "fix" : "remediate", triage: "triage" }[rule];
+    main =
+      `<div class="sech"><h2>${esc(topics.find(([k]) => k === rule)[1])}</h2>${runOrder.length ? btn("showAttempts:" + shortcut, "View sessions" + ic("right"), "link") : ""}</div>` +
+      (changedBlocks.some(Boolean) ? "" : note("These rules are the same in both revisions.")) +
+      `<div class="columns">${sides.map((blocks, i) => `<div class="stack"><span class="colhead">${i ? "Target" : "Base"}</span>${blocks.map((block, j) => (i && changedBlocks[j] ? `<div class="changed">${block}</div>` : block)).join("")}</div>`).join("")}</div>`;
+  }
+  // Narrow screens pick from a menu so the comparison starts in view.
+  const menu = `<label class="field rulepick">Rule or file${select(
+    "rule",
+    "Rule or file",
+    topics.map(([k, name]) => [k, (differs(k) ? "Changed · " : "") + name]),
+    rule,
+  )}</label>`;
+  return `<div class="revgrid">${side}${menu}<section class="stack revmain">${main}</section></div>`;
 }
 
 function paired(set, l, r) {
@@ -185,14 +244,15 @@ function importGuide(set, refs, sides) {
       Repeats: 1,
       Outputs: set.Cases.map((c) => ({ Case: c.Hash, Repeat: 1, Report: "" })),
     };
-    templates.push(disclosure(side + " JSON template", pre(template) + btn("template", "Copy JSON", "btn")));
-    return `<div>${signal("wait", side + " · No imported outputs")}${alternatives.join("")}</div>`;
+    templates.push(disclosure(side + " template", pre(template) + btn("template", "Copy JSON", "btn sm")));
+    return `<div class="stack tight">${signal("wait", side + " · No imported outputs")}${alternatives.join("")}</div>`;
   });
-  return `<div class="columns">${checklist.join("")}</div><details class="ruled"><summary>How to import</summary><div class="stack">
-    <p>GitHub recordings don’t identify the deployed revision. Use reports recorded against each commit with matching model, harness, events and repeats.</p>
-    ${templates.join("")}
-    <p>Fill in each template and save it as FILE.json. Run this command from the Git checkout with the path to each file.</p>
-    <div class="row wrap"><code id="command">${esc(cli("import"))} FILE.json</code>${btn("copy", "Copy command", "btn")}${btn("reload", "Reload results", "btn main")}</div><span id="feedback" role="status"></span></div></details>`;
+  return card(
+    `<div class="stack"><div class="stack tight"><h2>Import outputs for both revisions</h2><p class="muted">GitHub recordings don’t say which revision was deployed, so scores per revision come from imported outputs. Record each commit’s reports with the same model, harness, events and repeats.</p></div>
+    <div class="columns">${checklist.join("")}</div>
+    <ol class="steps"><li>Copy the JSON template for each missing side and fill in its reports.${templates.join("")}</li><li>Save it as FILE.json and run this from the Git checkout:<div class="cmd"><code id="command">${esc(cli("import"))} FILE.json</code>${btn("copy", ic("copy") + "Copy", "btn sm")}</div></li><li>Reload to compare. ${btn("reload", ic("again") + "Reload results", "btn sm primary")} <span id="feedback" class="muted sm" role="status"></span></li></ol></div>`,
+    "pad",
+  );
 }
 function latestComparison() {
   const refs = new Map(db.Revisions.map((rev, i) => [rev.SHA, i]));
@@ -217,13 +277,11 @@ function performanceView(l, r) {
   );
   const set = db.Sets[s.bench] || sets.find((x) => imports.every((side) => side[x.ID])) || sets[0];
   if (!set)
-    return hint(
-      `Save cases with checks before importing outputs. ${btn("go:blueprint", "Start on blueprint", "link")}`,
-    );
+    return note(`Save an eval set before importing outputs. ${btn("go:home", "Select sessions", "link")}`);
   s.bench = set.ID;
-  const selector = `<label class="field">Frozen set${select(
+  const selector = `<label class="field">Eval set${select(
     "bench",
-    "Frozen set",
+    "Eval set",
     sets.map((x) => [
       x.ID,
       sets.some((y) => y !== x && y.Name === x.Name) ? x.Name + " · " + x.ID.slice(0, 8) : x.Name,
@@ -233,33 +291,37 @@ function performanceView(l, r) {
   const sides = imports.map((side) =>
     (side[set.ID] || []).sort((a, b) => b.Created.localeCompare(a.Created)),
   );
-  if (sides.some((side) => !side.length)) return selector + importGuide(set, [l, r], sides);
+  if (sides.some((side) => !side.length))
+    return `<div class="form">${selector}</div>` + importGuide(set, [l, r], sides);
   const [a, b] = sides.map((list, i) => list.find((e) => e.ID === s[i ? "right" : "left"]) || list[0]);
   s.left = a.ID;
   s.right = b.ID;
-  const controls =
-    selector +
-    (sides.some((list) => list.length > 1)
-      ? `<div class="columns">${sides
-          .map((list, i) => {
-            if (list.length === 1) return "";
-            const title = i ? "Target experiment" : "Base experiment";
-            return `<label class="field">${title}${select(
-              i ? "right" : "left",
-              title,
-              list.map((e) => [e.ID, e.Name + " · " + e.ID.slice(0, 8)]),
-              [a, b][i].ID,
-            )}</label>`;
-          })
-          .join("")}</div>`
-      : "");
+  const controls = `<div class="form">${selector}${sides
+    .map((list, i) => {
+      if (list.length === 1) return "";
+      const title = i ? "Target import" : "Base import";
+      return `<label class="field">${title}${select(
+        i ? "right" : "left",
+        title,
+        list.map((e) => [e.ID, e.Name + " · " + e.ID.slice(0, 8)]),
+        [a, b][i].ID,
+      )}</label>`;
+    })
+    .join("")}</div>`;
   const { error, issues, pairs, summary } = paired(set, a, b);
-  if (error) return controls + hint(error);
+  if (error) return controls + note(error, "alert");
   if (issues)
     return (
       controls +
-      hint("Comparison withheld until every repeat has one grade.") +
-      issues.map((x) => `<div>${x.side} · ${labelFor(x.c)} · repeat ${x.i}: ${esc(x.reason)}</div>`).join("")
+      note("Comparison withheld until every repeat has one grade.", "alert") +
+      card(
+        issues
+          .map(
+            (x) =>
+              `<div class="item"><span class="main">${x.side} · ${labelFor(x.c)} · repeat ${x.i}</span><span class="muted sm">${esc(x.reason)}</span></div>`,
+          )
+          .join(""),
+      )
     );
   const n = pairs.length,
     delta = ((summary[1].passed - summary[0].passed) * 100) / n;
@@ -267,12 +329,11 @@ function performanceView(l, r) {
   const active = pairs[s.pair];
   const scores = summary.map((x, i) => {
     const rate = ((100 * x.passed) / n).toFixed(1);
-    return `<div class="scoreline"><h2>${i ? "Target" : "Base"} · ${x.passed}/${n} passed (${rate}%)</h2>
-      <div class="rate"><i style="width:${rate}%"></i></div></div>`;
+    return `<div class="stat"><span class="muted sm">${i ? "Target" : "Base"}</span><strong>${rate}%</strong><span class="muted sm">${x.passed}/${n} passed</span><div class="rate"><i style="width:${rate}%"></i></div></div>`;
   });
   const pairLabel = (p) => labelFor(p.c) + (a.Repeats > 1 ? " · Repeat " + p.i : "");
   const rows = pairs.map(
-    (p, i) => `<tr data-do="pair:${i}" class="${p === active ? "selected" : ""}">
+    (p, i) => `<tr class="${p === active ? "selected" : ""}">
     <td>${btn("pair:" + i, pairLabel(p), "link", `aria-pressed="${p === active}"`)}</td>
     <td>${outcome(p.trials[0])}</td><td>${outcome(p.trials[1])}</td><td class="${{ Gain: "good", Regression: "bad" }[change(p.trials)] || "muted"}">${change(p.trials)}</td></tr>`,
   );
@@ -280,15 +341,16 @@ function performanceView(l, r) {
   const regressions = pairs.filter((p) => change(p.trials) === "Regression").length;
   return (
     controls +
-    `<div class="columns">${scores.join("")}</div>
-    <h2>${plural(gains, "gain")} · ${plural(regressions, "regression")}${delta === 0 ? " · Same pass rate" : ` <span class="muted sm">${Math.abs(delta).toFixed(1)} percentage points ${delta > 0 ? "higher" : "lower"}</span>`}</h2>
-    <table class="comparison"><thead><tr><th>${a.Repeats > 1 ? "Case · repeat" : "Case"}</th><th>Base</th><th>Target</th><th>Change</th></tr></thead>
-      <tbody>${rows.join("")}</tbody></table>` +
+    `<div class="stats">${scores.join("")}<div class="stat"><span class="muted sm">Change</span><strong>${plural(gains, "gain")} · ${plural(regressions, "regression")}${delta === 0 ? " · Same pass rate" : ""}</strong><span class="muted sm">${delta === 0 ? "Small samples do not establish a winner." : `${Math.abs(delta).toFixed(1)} points ${delta > 0 ? "higher" : "lower"}. Small samples do not establish a winner.`}</span></div></div>` +
+    card(
+      `<table class="comparison"><thead><tr><th>${a.Repeats > 1 ? "Case · repeat" : "Case"}</th><th>Base</th><th>Target</th><th>Change</th></tr></thead><tbody>${rows.join("")}</tbody></table>`,
+    ) +
     (active
-      ? `<div class="stack evidence"><div class="row between"><h2>${pairLabel(active)}</h2>${sourceButton(active.c)}</div>
-    <div class="columns">${active.trials.map((t, i) => `<div class="stack"><h3>${i ? "Target" : "Base"}</h3>${trialBody(t, active.c)}</div>`).join("")}</div></div>`
+      ? card(
+          `<div class="pairdetail stack"><div class="sech"><h2>${pairLabel(active)}</h2>${sourceButton(active.c)}</div><div class="columns">${active.trials.map((t, i) => `<div class="stack"><span class="colhead">${i ? "Target" : "Base"} · ${outcome(t)}</span>${trialBody(t, active.c)}</div>`).join("")}</div></div>`,
+          "pad",
+        )
       : "") +
-    `<span class="muted sm">Imported results. Small samples do not establish a winner.</span>` +
     disclosure(
       "Comparison details",
       `<p>${esc(a.Model)} · ${esc(a.Harness)} · ${esc(a.Events)} · Vally ${esc(a.Vally)}. Provenance supplied by the recorder.</p>` +

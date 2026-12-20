@@ -7,7 +7,7 @@ const context = vm.createContext({
   document: { getElementById: () => ({}) },
   window: { addEventListener() {} },
 });
-for (const file of ["app.js", "compare.js", "views.js", "library.js"])
+for (const file of ["app.js", "compare.js", "views.js", "library.js", "navigation.js"])
   vm.runInContext(fs.readFileSync(`${__dirname}/../${file}`, "utf8"), context);
 const set = { ID: "s", Cases: [{ Hash: "a" }, { Hash: "b" }] };
 const base = {
@@ -161,7 +161,8 @@ test("a completed review can request changes without having a grade", () => {
   first.Report = { Body: "Factory review\nReview: CHANGES REQUESTED\nVerification: FAIL" };
   second.Report = { Body: "## NO BLOCKERS\n" };
   context.prepare();
-  const page = context.blueprint();
+  vm.runInContext("s.stage = 'review'", context);
+  const page = context.stageView();
   assert.match(page, /Changes requested.*Not graded/);
   assert.doesNotMatch(page, /Session completed/);
   assert.match(page, /No blockers/);
@@ -193,18 +194,22 @@ test("trace and library links restore saved selections and reject missing record
   db.Experiments.e = base;
   db.Studies = { study: {} };
   for (const hash of [
+    "#stage?id=review",
     "#trace?id=source.1&tab=Inputs",
-    "#sets",
+    "#evals",
     "#set?id=s",
-    "#exps",
     "#experiment?id=e&trial=0",
-    "#studies",
     "#study?id=study",
   ]) {
     context.restorePage(hash);
     assert.equal(context.pageHash(), hash);
   }
+  for (const old of ["#sets", "#exps", "#studies"]) {
+    context.restorePage(old);
+    assert.equal(context.pageHash(), "#evals");
+  }
   for (const hash of [
+    "#stage?id=__proto__",
     "#trace?id=source.all",
     "#trace?id=source.2",
     "#set?id=__proto__",
@@ -266,7 +271,7 @@ test("performance finds paired imports and shows both changes in a tie before op
   context.prepare();
   const page = context.performanceView({ SHA: "base" }, { SHA: "target" });
   assert.match(page, /1 gain · 1 regression · Same pass rate/);
-  assert.doesNotMatch(page, /Source trace/);
+  assert.doesNotMatch(page, /Open session/);
 });
 
 test("suggest imported alternatives only for the same factory and frozen set", () => {
@@ -285,7 +290,7 @@ test("empty history guides capture into the active directory without selecting a
   db.Current = {};
   db.DataDir = "my history";
   context.prepare();
-  const page = context.blueprint();
+  const page = context.overview();
   assert.match(page, /capture -R github\.com\/owner\/repo --data-dir &#39;my history&#39;/);
   assert.doesNotMatch(page, /Browse runs|aria-pressed="true"/);
 });
@@ -305,7 +310,8 @@ test("a renamed worker maps to an unambiguous stage without implying the current
   assert.deepEqual([...context.matches("remediate")], ["source.1"]);
   assert.deepEqual([...context.matches("other")], ["source.2", "source.3"]);
   assert.equal(db.Sources.source.spans[1].name, "Revision");
-  assert.match(context.blueprint(), /Revision.*earlier/);
+  vm.runInContext("s.stage = 'remediate'", context);
+  assert.match(context.stageView(), /Revision.*earlier/);
   assert.equal(context.linked("fix"), false);
   assert.ok(!context.matches("fix").includes("source.1"));
   db.Revisions.push({ ...old, SHA: "conflict", Automations: [{ Name: "Revision", Stage: "review" }] });
@@ -314,4 +320,116 @@ test("a renamed worker maps to an unambiguous stage without implying the current
   db.Sources.source.Attempts[1].Automation = "Autofix";
   context.prepare();
   assert.equal(context.linked("fix"), true);
+});
+
+test("overview flags where the factory struggled, not reviews it recovered from", () => {
+  const db = history(["Review", "Review", "Autofix", "Autofix", "Unknown"]);
+  const [blocked, cleared, fix, retry, other] = db.Sources.source.Attempts;
+  blocked.Report = { Body: "Review: CHANGES REQUESTED" };
+  cleared.Report = { Body: "Review: NO BLOCKERS" };
+  other.Report = { Body: "done" };
+  other.State = "failed";
+  db.Sets.s = { Name: "Checks", Cases: [{ Source: "source", Hash: "a", Session: "0" }] };
+  db.Experiments = {
+    old: { Set: "s", Revision: "", Created: "2026-01-01", Trials: [{ Case: "a", Passed: false }] },
+    new: { Set: "s", Revision: "", Created: "2026-01-02", Trials: [{ Case: "a", Passed: true }] },
+  };
+  context.prepare();
+  const text = () => [...context.problems().map((p) => p.text)];
+  assert.deepEqual(text(), ["Unknown failed", "Autofix ran 2 times without a report"]);
+  assert.deepEqual([...context.runStatus(db.Sources.source)], ["bad", "Unfinished session"]);
+  other.State = "completed";
+  cleared.Report = null;
+  context.prepare();
+  assert.deepEqual(text(), [
+    "Review 2 ended without a report",
+    "Autofix ran 2 times without a report",
+    "Review requested changes with no later review",
+  ]);
+  assert.deepEqual([...context.runStatus(db.Sources.source)], ["wait", "Changes requested"]);
+  db.Experiments.new.Trials[0].Passed = false;
+  context.prepare();
+  assert.match(text().at(-1), /^#1 Review 1 failed its checks$/);
+});
+
+test("file diffs number both sides and collapse distant unchanged lines", () => {
+  const before = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"].join("\n");
+  const after = ["a", "b", "c", "d", "e", "f", "g", "X", "Y", "i", "j"].join("\n");
+  const { html, added, removed } = context.diffView(before, after);
+  assert.equal(added, 2);
+  assert.equal(removed, 1);
+  assert.match(html, /4 unchanged lines/);
+  assert.match(html, /class="del"><span>8<\/span><span><\/span><span>- h/);
+  assert.match(html, /class="add"><span><\/span><span>9<\/span><span>\+ Y/);
+  assert.match(html, /<span>10<\/span><span>11<\/span><span>  j</);
+});
+
+function reviewed(reports) {
+  const db = history(reports.map(() => "Review"));
+  db.Sources.source.Attempts.forEach((a, i) => {
+    if (reports[i]) a.Report = { Body: reports[i], html_url: "https://github.com/a/b/pull/1#c" };
+  });
+  return db;
+}
+const state = () => vm.runInContext("s", context);
+
+test("a selected whole run blocks its sessions in every selection control", () => {
+  reviewed(["Review: NO BLOCKERS", "Review: NO BLOCKERS"]);
+  context.prepare();
+  Object.assign(state(), { picks: ["source.all"], stage: "review", id: "source.0", page: "trace" });
+  assert.ok(vm.runInContext(`pickBlock("source.0")`, context));
+  assert.deepEqual([...vm.runInContext("available()", context)], []);
+  assert.match(context.stageView(), /data-pick="source.0"[^>]*disabled/);
+  context.pick(["source.0", "source.1"]);
+  assert.deepEqual([...state().picks], ["source.all"]);
+  assert.doesNotMatch(context.trace(), /data-do="importCase"/);
+  state().picks = [];
+});
+
+test("sessions without a report lead to import instead of an ungradable recording", () => {
+  const db = reviewed(["Review: NO BLOCKERS", null]);
+  db.Studies = {};
+  context.prepare();
+  Object.assign(state(), { picks: [], id: "source.1", page: "trace", detail: "Report" });
+  const page = context.trace();
+  assert.match(page, /Select for import/);
+  assert.match(page, /Select the whole run for import/);
+  assert.doesNotMatch(page, /Grade the whole run/);
+  context.pick(["source.1"]);
+  assert.deepEqual([...state().picks], ["source.1"]);
+  db.Sets.s = { ID: "s", Name: "Imports", Cases: [{ Source: "source", Session: "1", Checks: ["x"] }] };
+  state().set = "s";
+  const set = context.setView();
+  assert.match(set, /class="btn primary"[^>]*>.*Compare revisions/);
+  assert.doesNotMatch(set, /data-do="grade"/);
+  db.Sets.s.Cases.push({ Source: "source", Session: "0", Checks: ["x"] });
+  assert.match(context.setView(), /data-do="grade"[^>]*>Grade 1 recording/);
+  state().picks = [];
+});
+
+test("reloaded history drops selections of recaptured runs", () => {
+  const db = reviewed(["Review: NO BLOCKERS", "Review: NO BLOCKERS"]);
+  Object.assign(state(), { picks: ["source.0", "old.1", "old.all"], page: "trace", id: "old.1" });
+  context.prepare();
+  assert.deepEqual([...state().picks], ["source.0"]);
+  assert.match(state().notice, /2 selected sessions are no longer in the history/);
+  assert.equal(state().page, "home");
+  assert.match(context.tray(), /1<span class="wide"> case<\/span> selected/);
+  Object.assign(state(), { picks: [], notice: "" });
+});
+
+test("stage flags count only problems a later session did not resolve", () => {
+  const db = history(["Review", "Autofix", "Autofix", "Review"]);
+  const [first, failed, fixed, last] = db.Sources.source.Attempts;
+  first.Report = { Body: "Review: CHANGES REQUESTED" };
+  fixed.Report = { Body: "fixed" };
+  last.Report = { Body: "Review: NO BLOCKERS" };
+  context.prepare();
+  assert.deepEqual([...context.problems()], []);
+  assert.doesNotMatch(context.layout(1000), /class="flag"/);
+  last.Report = { Body: "Review: CHANGES REQUESTED" };
+  fixed.Report = null;
+  context.prepare();
+  assert.deepEqual([...context.problems().map((p) => p.stage)], ["remediate", "review"]);
+  assert.equal(context.layout(1000).match(/class="flag"/g).length, 2);
 });

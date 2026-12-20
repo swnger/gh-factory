@@ -39,37 +39,48 @@ Without flags the UI uses HEAD and recent factory changes. Fetch the
 commits first if you have a shallow clone. A different stage topology gets a
 stage list instead of the reference diagram.
 
-1. Substitute your repository, issue and PR numbers above. Choose the issue
-   under **Filter** and select **Review**. Open either row for the overlapping
+1. Substitute your repository, issue and PR numbers above. **Overview** shows
+   the blueprint, the captured runs and **Needs attention**, which lists
+   unfinished sessions, workers whose last attempt left no report, reviews that
+   still request changes and failing checks in each set's latest grade. Problems
+   a later session resolved stay visible on the run timelines only. Open a run for its
    timeline, trigger, report, optional rendered log and GitHub history. The
    session state says whether the worker completed, not whether its grade passed.
    Browser Back returns to the previous view. Copy the address to reopen the
-   selected session and tab, saved set, experiment trial or study on this server.
-2. On the blueprint, check both review rows and choose **Define checks**.
-   Name the set. Optionally link it to a study created under **Studies**.
-3. Open **Build from verdict**. If the initial commit introduced a defect, confirm its head and choose
-   **Expect changes and autofix**. For the corrected head choose
-   **Expect no blockers**. These controls fill editable text
+   selected stage, session and tab, saved set, experiment trial or study on this server.
+2. Choose **Review** on the blueprint, check both review rows of the issue and
+   choose **Create eval set**. You can also choose **Add to eval set** on a
+   session in its run. Name the set. Optionally link it to a study created
+   under **Evals**.
+3. If the initial commit introduced a defect, confirm its head under
+   **Start from a verdict at** and choose **Changes requested + autofix**. For
+   the corrected head choose **No blockers**. These controls fill editable text
    checks. Confirm the expected outcomes independently. Use the full `Head SHA:`
    line, since a later report can mention the previous commit. Remove the
    autofix check when comparing verdicts across different routing policies.
 4. Choose **Save set**, then **Grade 2 recordings**. Inspect each trial's
-   output, check evidence, grading inputs and Vally trajectory. **Source trace**
-   opens the pinned recording. Choose **Edit checks in a copy** to change
+   output, check evidence, grading inputs and Vally trajectory. **Open session**
+   opens the pinned recording. Choose **Edit in a copy** to change
    checks. Studies link existing
    sets and experiments, so one recording can answer several questions.
-5. Choose **Full trace** to freeze all captured sessions as one case. For
+5. In a run, choose **Grade the whole run as one case** to freeze all captured
+   sessions as one case. For
    example, require `Factory revision` and `Review: NO BLOCKERS` on separate
-   lines. A full-trace grade checks concatenated reports in session-start order.
-   It cannot verify that one worker consumed another worker's output.
+   lines. A full-run grade checks concatenated reports in session-start order.
+   It cannot verify that one worker consumed another worker's output. A
+   selected whole run replaces its single sessions in the selection.
+6. A session without a recorded report can't be graded from the recording.
+   Choose **Select for import** on it, or **Select the whole run for import**,
+   to freeze it as a case. Its set then leads to **Compare revisions**, where
+   you import outputs recorded for each commit.
 
 Each line is a case-sensitive substring. Prefix it with `!` to require absence.
 Vally grades a minimal ATIF document containing the case hash and report with
 static `output-contains` graders. Its tool and usage counters describe that
 document, not the cloud worker. Missing reports, blank checks and execution
-errors stay ungraded. Blueprint coverage counts each mapped session once
-when its recorded report passes or fails. Direct coverage takes priority
-over full-trace coverage. Imported outputs appear in experiments and revision
+errors stay ungraded. Each session shows its latest grade once its recorded
+report passes or fails. A grade of the session alone takes priority over a
+full-run grade. Imported outputs appear in experiments and revision
 comparisons, but never fill gaps in the original recording.
 
 ## What the recording proves
@@ -166,7 +177,10 @@ names or cases in a newly saved set don't reuse results. Inspect individual
 gains and regressions before interpreting the pass-rate difference.
 
 Run `go test ./...` and `node --test internal/evals/testdata/*.cjs` to test
-locally. The offline grading tests skip locally when `vally` is absent.
+locally. The offline grading tests skip locally when `vally` is absent. The
+browser tests in `TestBrowser` serve a fixture history and drive the UI with
+Playwright. They skip until you run `npm ci && npx playwright install chromium`
+in the repository root.
 Install Node.js 24 and Vally 0.23.0 (`npm install -g @microsoft/vally-cli@0.23.0`)
 to run the grading tests too. The repository has no CI, so run these tests
 before you push.
