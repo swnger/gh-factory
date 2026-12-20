@@ -1,4 +1,4 @@
-# gh-factory
+# <img src="docs/logo.svg" alt="" width="32" height="32"> gh-factory
 
 `gh factory` compiles an [Open Factory Spec (OFS) 0.2.0](https://github.com/warpdotdev/open-factory-spec/blob/131a6e04ef01c287967a0470a55a9cf48b05b907/SPEC.md)
 factory for GitHub Copilot. The reference factory produces cloud automation
