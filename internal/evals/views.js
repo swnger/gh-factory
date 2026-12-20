@@ -131,7 +131,7 @@ function stageView() {
   const availableIDs = available(),
     all = availableIDs.length && availableIDs.every(selected),
     gaps = availableIDs.filter((id) => coverage(id) === "gap" && !selected(id));
-  const listHead = `<div class="listhead">${availableIDs.length ? `<label class="pick"><input type="checkbox" id="pickAll" aria-label="Select all sessions with reports" ${all ? "checked" : ""}></label>` : ""}<span class="muted sm fill">${availableIDs.length ? "Select reports to grade" : "No reports to grade here"}</span>${gaps.length && gaps.length < availableIDs.length ? btn("gaps", `Select ${gaps.length} not graded`, "link sm") : ""}</div>`;
+  const listHead = `<div class="listhead">${availableIDs.length ? `<label class="pick"><input type="checkbox" id="pickAll" aria-label="Select all sessions with matching result comments" ${all ? "checked" : ""}></label>` : ""}<span class="muted sm fill">${availableIDs.length ? "Select sessions to grade" : "No matching result comments to grade"}</span>${gaps.length && gaps.length < availableIDs.length ? btn("gaps", `Select ${gaps.length} not graded`, "link sm") : ""}</div>`;
   const aliases = new Set();
   for (const id of ids) {
     const a = cases[id];
@@ -212,15 +212,13 @@ function trace() {
   const allPicked = r.reportIDs.length && r.reportIDs.every(selected),
     missing = r.spans.filter((x) => needsImport(x.id)).length,
     imported = needsImport(a.id);
-  // A recording grades only when every chosen session has a report. Without
-  // one, a case can still be frozen and graded from imported outputs.
-  const wholeRun = needsImport(a.n + ".all")
+  const wholeRun = missing
     ? btn("wholeRun", "Select the whole run for import", "link sm")
     : btn("wholeRun", "Grade the whole run as one case", "link sm");
   const timeline = `<section class="timeline"><div class="tl-axis"><span>${plural(r.spans.length, "session")}</span><span class="scale">${ticks.map((t) => `<span style="left:${(100 * t) / r.duration}%">${Math.round(t / 60)}m</span>`).join("")}</span><span></span></div>${rows}<div class="tl-foot">${
     whole
       ? `<span class="muted sm">The whole run is selected as one case${missing ? " for import" : ""}.</span>${btn("wholeRun", "Use single sessions", "link sm")}`
-      : `${r.reportIDs.length ? btn("pickRun", allPicked ? "Deselect all reports" : `Select all ${plural(r.reportIDs.length, "report")}`, "link sm") : ""}${wholeRun}${missing ? `<p class="muted sm">${r.reportIDs.length ? `${plural(missing, "session")} left no report. Grade the ${plural(r.reportIDs.length, "report")} that exist, or select the whole run and grade it from imported outputs.` : "No session left a report. Select the whole run to grade it from imported outputs."}</p>` : ""}`
+      : `${r.reportIDs.length ? btn("pickRun", allPicked ? "Deselect linked results" : `Select ${plural(r.reportIDs.length, "linked result")}`, "link sm") : ""}${wholeRun}${missing ? `<p class="muted sm">${plural(missing, "session")} ${missing === 1 ? "has" : "have"} no matching result comment. To grade the whole run, import outputs.</p>` : ""}`
   }</div></section>`;
   const { experiment: latest, trial: g, kind } = covered.get(a.ID) || {};
   const add = whole
@@ -234,10 +232,10 @@ function trace() {
         `aria-pressed="${selected(a.id)}"`,
       );
   const content = {
-    Report: !imported
+    Result: !imported
       ? `${g ? `<div class="gradeline">${kind === "direct" ? "Graded" : "Graded with the full run"}: ${outcome(g)} in ${btn("experiment:" + latest.ID + ":" + latest.Trials.indexOf(g), esc(db.Sets[latest.Set].Name), "link")}</div>` : ""}<pre class="doc">${esc(a.Report.Body)}</pre><div class="sm">${link(a.Report.html_url.split("/").slice(5).join("/"), a.Report.created_at ? `Posted ${day(a.Report.created_at)} · ${a.Report.created_at.slice(11, 16)} UTC` : "Comment", "quiet")}</div>`
       : empty(
-          `<h3>No recorded report</h3><span>No unedited report matched this session, so its recording can’t be graded. Select it for import to freeze it as a case, then grade it with outputs you import for each revision.</span>`,
+          `<h3>No matching result comment</h3><span>Copilot posts the stage’s result as a GitHub comment. Mission Control couldn’t match a comment with the expected heading to this session. Check ${btn("detail:History", "History", "link")} for other comments.</span>`,
         ),
     Inputs:
       `<h3>Trigger</h3>${pre(a.Trigger || "Trigger unavailable")}<h3>Prompt</h3>${pre(a.Prompt || "Prompt unavailable")}` +
@@ -266,7 +264,7 @@ function trace() {
   const warnings = (r.Warnings || []).length
     ? disclosure(
         "Capture notes",
-        `<p class="sm">${esc(r.Warnings.join(" "))} Ticks mark when each report was posted.</p>`,
+        `<p class="sm">${esc(r.Warnings.join(" "))} Ticks mark when Copilot posted each result comment.</p>`,
       )
     : "";
   return title + `<div class="split card">${timeline}${panel}</div>` + warnings;

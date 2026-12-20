@@ -166,7 +166,7 @@ test("a completed review can request changes without having a grade", () => {
   assert.match(page, /Changes requested.*Not graded/);
   assert.doesNotMatch(page, /Session completed/);
   assert.match(page, /No blockers/);
-  assert.match(page, /Missing report/);
+  assert.match(page, /No linked result/);
   assert.match(page, /Review 3/);
   assert.match(page, /data-pick="source.2"[^>]*disabled/);
   assert.deepEqual([...vm.runInContext("available()", context)], ["source.0", "source.1"]);
@@ -337,14 +337,14 @@ test("overview flags where the factory struggled, not reviews it recovered from"
   };
   context.prepare();
   const text = () => [...context.problems().map((p) => p.text)];
-  assert.deepEqual(text(), ["Unknown failed", "Autofix ran 2 times without a report"]);
+  assert.deepEqual(text(), ["Unknown failed", "Autofix: no matching result comment for 2 sessions"]);
   assert.deepEqual([...context.runStatus(db.Sources.source)], ["bad", "Unfinished session"]);
   other.State = "completed";
   cleared.Report = null;
   context.prepare();
   assert.deepEqual(text(), [
-    "Review 2 ended without a report",
-    "Autofix ran 2 times without a report",
+    "Review 2: no matching result comment",
+    "Autofix: no matching result comment for 2 sessions",
     "Review requested changes with no later review",
   ]);
   assert.deepEqual([...context.runStatus(db.Sources.source)], ["wait", "Changes requested"]);
@@ -391,7 +391,7 @@ test("sessions without a report lead to import instead of an ungradable recordin
   const db = reviewed(["Review: NO BLOCKERS", null]);
   db.Studies = {};
   context.prepare();
-  Object.assign(state(), { picks: [], id: "source.1", page: "trace", detail: "Report" });
+  Object.assign(state(), { picks: [], id: "source.1", page: "trace", detail: "Result" });
   const page = context.trace();
   assert.match(page, /Select for import/);
   assert.match(page, /Select the whole run for import/);
@@ -404,7 +404,7 @@ test("sessions without a report lead to import instead of an ungradable recordin
   assert.match(set, /class="btn primary"[^>]*>.*Compare revisions/);
   assert.doesNotMatch(set, /data-do="grade"/);
   db.Sets.s.Cases.push({ Source: "source", Session: "0", Checks: ["x"] });
-  assert.match(context.setView(), /data-do="grade"[^>]*>Grade 1 recording/);
+  assert.match(context.setView(), /data-do="grade"[^>]*>Grade 1 case/);
   state().picks = [];
 });
 

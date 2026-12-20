@@ -47,7 +47,7 @@ func (l Library) recording(c Case) Output {
 			continue
 		}
 		if a.Report == nil {
-			out.Error = "No unambiguous report for " + a.Automation
+			out.Error = "No matching GitHub result comment for " + a.Automation
 			return out
 		}
 		reports = append(reports, a.Report.Body)
@@ -122,7 +122,7 @@ func (l Library) grade(ctx context.Context, b Batch, study string) (string, erro
 			t.Error = "No expected text frozen. Derive a set with checks."
 		}
 		if t.Error == "" && strings.TrimSpace(t.Report) == "" {
-			t.Error = "Missing report"
+			t.Error = "Missing output text"
 		}
 		if t.Error == "" {
 			t.Spec, t.ATIF = stimulus(c, o)

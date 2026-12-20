@@ -41,10 +41,10 @@ stage list instead of the reference diagram.
 
 1. Substitute your repository, issue and PR numbers above. **Overview** shows
    the blueprint, the captured runs and **Needs attention**, which lists
-   unfinished sessions, workers whose last attempt left no report, reviews that
+   unfinished sessions, workers whose last session has no matching result comment, reviews that
    still request changes and failing checks in each set's latest grade. Problems
    a later session resolved stay visible on the run timelines only. Open a run for its
-   timeline, trigger, report, optional rendered log and GitHub history. The
+   timeline, trigger, result comment, optional rendered log and GitHub history. The
    session state says whether the worker completed, not whether its grade passed.
    Browser Back returns to the previous view. Copy the address to reopen the
    selected stage, session and tab, saved set, experiment trial or study on this server.
@@ -56,30 +56,30 @@ stage list instead of the reference diagram.
    **Start from a verdict at** and choose **Changes requested + autofix**. For
    the corrected head choose **No blockers**. These controls fill editable text
    checks. Confirm the expected outcomes independently. Use the full `Head SHA:`
-   line, since a later report can mention the previous commit. Remove the
+   line, since a later review comment can mention the previous commit. Remove the
    autofix check when comparing verdicts across different routing policies.
-4. Choose **Save set**, then **Grade 2 recordings**. Inspect each trial's
+4. Choose **Save set**, then **Grade 2 cases**. Inspect each trial's
    output, check evidence, grading inputs and Vally trajectory. **Open session**
-   opens the pinned recording. Choose **Edit in a copy** to change
+   opens the pinned session. Choose **Edit in a copy** to change
    checks. Studies link existing
    sets and experiments, so one recording can answer several questions.
 5. In a run, choose **Grade the whole run as one case** to freeze all captured
    sessions as one case. For
    example, require `Factory revision` and `Review: NO BLOCKERS` on separate
-   lines. A full-run grade checks concatenated reports in session-start order.
+   lines. A full-run grade checks the result comments together in session-start order.
    It cannot verify that one worker consumed another worker's output. A
    selected whole run replaces its single sessions in the selection.
-6. A session without a recorded report can't be graded from the recording.
+6. A session without a matching result comment can't be graded from the recording.
    Choose **Select for import** on it, or **Select the whole run for import**,
    to freeze it as a case. Its set then leads to **Compare revisions**, where
    you import outputs recorded for each commit.
 
 Each line is a case-sensitive substring. Prefix it with `!` to require absence.
-Vally grades a minimal ATIF document containing the case hash and report with
+Vally grades a minimal ATIF document containing the case hash and output text with
 static `output-contains` graders. Its tool and usage counters describe that
-document, not the cloud worker. Missing reports, blank checks and execution
-errors stay ungraded. Each session shows its latest grade once its recorded
-report passes or fails. A grade of the session alone takes priority over a
+document, not the cloud worker. Missing outputs, blank checks and execution
+errors stay ungraded. Each session shows its latest grade once its result
+comment passes or fails. A grade of the session alone takes priority over a
 full-run grade. Imported outputs appear in experiments and revision
 comparisons, but never fill gaps in the original recording.
 
@@ -88,9 +88,16 @@ comparisons, but never fill gaps in the original recording.
 `capture` pages through repository tasks and reads sessions for exact numbered
 automation titles. Give the associated PR explicitly, or omit `--pr` for an
 issue-only run. The association is your assertion. Unnumbered tasks and
-unavailable workspaces are not reconstructed. Factory infers a report only
-when one unedited Copilot comment on the triggering issue or PR matches the
-heading and session interval uniquely. Ambiguous comments remain in History.
+unavailable workspaces are not reconstructed.
+
+The **Result** tab shows the GitHub comment that Copilot posted to give the
+stage's result. For example, an implementation comment starts with
+`Factory implementation` and identifies the pull request and commit.
+Factory links a comment only when exactly one unedited Copilot comment on
+the triggering issue or PR matches the expected heading and session time,
+and that comment matches only one session. **No matching result comment**
+can still mean Copilot posted an explanation of a blocker. Look under
+**History → Comments** for the full conversation captured in the recording.
 
 The blueprint matches automation display names in the first reference. For
 names missing there, the other loaded revisions must agree on a stage that
@@ -170,7 +177,7 @@ failed to execute. Factory resolves local commits and grades the submitted
 text with the frozen checks. It never accepts a supplied pass/fail verdict.
 
 Reload and open **Compare revisions** from the frozen set or an experiment to
-keep that selection. Choose both commits and, if needed, the experiments. Select a row to see both reports. The UI pairs
+keep that selection. Choose both commits and, if needed, the experiments. Select a row to see both outputs. The UI pairs
 case hashes and one-based repeats. It withholds deltas for unmatched settings,
 different Vally versions, missing grades or incomplete coverage. Identical
 names or cases in a newly saved set don't reuse results. Inspect individual

@@ -29,7 +29,7 @@ const routes = {
     params: () => ({ id: s.id, tab: s.detail }),
     restore: ({ id, tab }) =>
       Object.hasOwn(cases, id) && cases[id].ID
-        ? { id, detail: ["Inputs", "Log", "History"].includes(tab) ? tab : "Report" }
+        ? { id, detail: ["Inputs", "Log", "History"].includes(tab) ? tab : "Result" }
         : null,
   },
   compare: {
@@ -125,7 +125,7 @@ const actions = {
   go: (page) => go(page),
   stage: (k) => go("stage", { stage: decodeURIComponent(k) }),
   showAttempts: (k) => actions.stage(k),
-  attempt: (id) => go("trace", { id: id.replace(/\.all$/, ".0"), detail: "Report" }),
+  attempt: (id) => go("trace", { id: id.replace(/\.all$/, ".0"), detail: "Result" }),
   set: (id) => go("set", { set: id }),
   study: (id) => go("study", { study: id }),
   experiment: (id, trial) => go("compare", { experiment: id, trial: trial === undefined ? null : +trial }),

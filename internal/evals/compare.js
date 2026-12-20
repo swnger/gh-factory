@@ -248,9 +248,9 @@ function importGuide(set, refs, sides) {
     return `<div class="stack tight">${signal("wait", side + " · No imported outputs")}${alternatives.join("")}</div>`;
   });
   return card(
-    `<div class="stack"><div class="stack tight"><h2>Import outputs for both revisions</h2><p class="muted">GitHub recordings don’t say which revision was deployed, so scores per revision come from imported outputs. Record each commit’s reports with the same model, harness, events and repeats.</p></div>
+    `<div class="stack"><div class="stack tight"><h2>Import outputs for both revisions</h2><p class="muted">GitHub recordings don’t say which revision was deployed, so scores per revision come from imported outputs. Record each commit’s outputs with the same model, harness, events and repeats.</p></div>
     <div class="columns">${checklist.join("")}</div>
-    <ol class="steps"><li>Copy the JSON template for each missing side and fill in its reports.${templates.join("")}</li><li>Save it as FILE.json and run this from the Git checkout:<div class="cmd"><code id="command">${esc(cli("evals grade"))} --outputs FILE.json</code>${btn("copy", ic("copy") + "Copy", "btn sm")}</div></li><li>Reload to compare. ${btn("reload", ic("again") + "Reload results", "btn sm primary")} <span id="feedback" class="muted sm" role="status"></span></li></ol></div>`,
+    <ol class="steps"><li>Copy the JSON template for each missing side. Put each case’s output text in <code>Report</code>.${templates.join("")}</li><li>Save it as FILE.json and run this from the Git checkout:<div class="cmd"><code id="command">${esc(cli("evals grade"))} --outputs FILE.json</code>${btn("copy", ic("copy") + "Copy", "btn sm")}</div></li><li>Reload to compare. ${btn("reload", ic("again") + "Reload results", "btn sm primary")} <span id="feedback" class="muted sm" role="status"></span></li></ol></div>`,
     "pad",
   );
 }
@@ -353,7 +353,7 @@ function performanceView(l, r) {
       : "") +
     disclosure(
       "Comparison details",
-      `<p>${esc(a.Model)} · ${esc(a.Harness)} · ${esc(a.Events)} · Vally ${esc(a.Vally)}. Provenance supplied by the recorder.</p>` +
+      `<p>${esc(a.Model)} · ${esc(a.Harness)} · ${esc(a.Events)} · Vally ${esc(a.Vally)}. Settings as stated in the imported file.</p>` +
         summary
           .map(
             (x, i) =>

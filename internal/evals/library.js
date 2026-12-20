@@ -60,7 +60,7 @@ function rowsOf(kind, list) {
 }
 function recordedText(id) {
   return sessions(id)
-    .map((a) => a.Report?.Body || "Missing report")
+    .map((a) => a.Report?.Body || "No matching result comment")
     .join("\n\n");
 }
 function checks(i) {
@@ -89,7 +89,7 @@ function saveSet() {
           ? `<div class="fill-from"><div class="row wrap"><span class="muted sm">Start from a verdict at</span>${select("head" + i, "Expected PR head", [["", "Choose head commit"], ...commits.map(([sha, t]) => [sha, t.split(" · ")[0] + (sha === a.head ? " (reported)" : "")])], a.head)}</div><div class="row wrap">${btn("reject:" + i, a.legacyHead ? "Changes requested" : "Changes requested + autofix", "btn sm", disabled)}${btn("accept:" + i, "No blockers", "btn sm", disabled)}${a.legacyHead ? `<span class="muted sm">Checks commit and verdict only</span>` : ""}</div></div>`
           : "";
       return card(
-        `<div class="casecard"><div class="stack"><div class="stack tight"><h3>${caseName(id)}</h3><span class="muted sm">${esc(r.Source.Title)}</span></div>${review}<label class="field"><span>Checks</span><textarea rows="5" id="checks${i}" placeholder="Review: NO BLOCKERS&#10;!Request: factory:autofix">${esc(old?.Checks?.join("\n") || "")}</textarea></label>${needsImport(id) ? signal("wait", "No recorded report · grade it with imported outputs") : ""}<p class="sm" id="preview${i}" role="status"></p></div><div class="stack tight recorded"><span class="muted sm">Recorded report</span><pre>${esc(recordedText(id))}</pre></div></div>`,
+        `<div class="casecard"><div class="stack"><div class="stack tight"><h3>${caseName(id)}</h3><span class="muted sm">${esc(r.Source.Title)}</span></div>${review}<label class="field"><span>Checks</span><textarea rows="5" id="checks${i}" placeholder="Review: NO BLOCKERS&#10;!Request: factory:autofix">${esc(old?.Checks?.join("\n") || "")}</textarea></label>${needsImport(id) ? signal("wait", "Import outputs to grade this case") : ""}<p class="sm" id="preview${i}" role="status"></p></div><div class="stack tight recorded"><span class="muted sm">${a.ID ? "GitHub result comment" : "GitHub result comments"}</span><pre>${esc(recordedText(id))}</pre></div></div>`,
       );
     })
     .join("");
@@ -101,7 +101,7 @@ function saveSet() {
           ? esc(parent.Name)
           : { stage: stages[s.stage]?.name || "Stage", trace: "Run", evals: "Evals" }[s.prev] || "Back",
       ]),
-      sub: `<span>${plural(s.picks.length, "case")}</span><span>One check per line. Each line must appear in the report; start it with <code>!</code> if it must not.</span>`,
+      sub: `<span>${plural(s.picks.length, "case")}</span><span>One check per line. Each line must appear in the output; start it with <code>!</code> if it must not.</span>`,
     }) +
     card(
       `<div class="form">${field("name", "Set name", parent ? parent.Name + " · copy" : "", "e.g. Review verdicts")}${studySelect("")}</div>`,
@@ -117,7 +117,7 @@ function caseRow(c) {
     lines = c.Checks || [],
     misses = lines.filter((line) => !matchesCheck(report, line)).length;
   const status = needsImport(id)
-    ? signal("wait", "Missing report")
+    ? signal("wait", "No linked result")
     : !lines.length
       ? `<span class="tag">No checks</span>`
       : misses
@@ -129,7 +129,7 @@ function caseRow(c) {
         `<li><span class="muted">${line.startsWith("!") ? "Must not contain" : "Contains"}</span> <code>${esc(line.replace(/^!/, ""))}</code></li>`,
     )
     .join("");
-  return `<details class="item case"><summary><span class="main"><span class="title">${labelFor(c)}</span><span class="sub">${esc(runs[c.Source].Source.Title)}</span></span>${status}</summary><div class="dbody">${list ? `<ul class="checks">${list}</ul>` : "<p>Edit checks in a copy to grade this case.</p>"}<div class="row wrap">${sourceButton(c)}</div>${details("Recorded report", report)}</div></details>`;
+  return `<details class="item case"><summary><span class="main"><span class="title">${labelFor(c)}</span><span class="sub">${esc(runs[c.Source].Source.Title)}</span></span>${status}</summary><div class="dbody">${list ? `<ul class="checks">${list}</ul>` : "<p>Edit checks in a copy to grade this case.</p>"}<div class="row wrap">${sourceButton(c)}</div>${details(c.Session ? "GitHub result comment" : "GitHub result comments", report)}</div></details>`;
 }
 function setView() {
   const x = db.Sets[s.set],
@@ -152,13 +152,11 @@ function setView() {
       sub: `<span>${plural(x.Cases.length, "case")}</span><span>${plural(checksCount, "check")}</span>${groups.map((g) => btn("study:" + g.ID, esc(g.Name), "link")).join("")}${x.Parent && db.Sets[x.Parent] ? `<span>Copy of ${btn("set:" + x.Parent, esc(db.Sets[x.Parent].Name), "link")}</span>` : ""}`,
       actions:
         btn("derive", "Edit in a copy", "btn") +
-        (ready ? btn("grade", "Grade " + plural(ready, "recording"), "btn primary") : compare),
+        (ready ? btn("grade", "Grade " + plural(ready, "case"), "btn primary") : compare),
     }) +
     (importOnly
       ? note(
-          ready
-            ? `${plural(importOnly, "case")} ${importOnly === 1 ? "has" : "have"} no recorded report. Grading the recording leaves ${importOnly === 1 ? "it" : "them"} ungraded; compare revisions to grade ${importOnly === 1 ? "it" : "them"} from imported outputs.`
-            : "No case has a recorded report, so the recording can’t be graded. Compare revisions to import outputs for each commit and grade those.",
+          `${plural(importOnly, "case")} ${importOnly === 1 ? "needs" : "need"} imported outputs because at least one session has no matching result comment. Use Compare revisions to import outputs for each commit.`,
           "info",
         )
       : "") +
@@ -169,7 +167,7 @@ function setView() {
           ? rowsOf("experiment", experiments)
           : empty(
               ready
-                ? "Not graded yet. Grading checks each recorded report locally, with no new runs."
+                ? "Not graded yet. Grading checks the recorded result comments locally, with no new runs."
                 : "No results yet. Import outputs from Compare revisions to grade these cases.",
             ),
       ),
@@ -193,7 +191,7 @@ function evalsView() {
     studies = vals(db.Studies);
   return (
     head("Evals", {
-      sub: "Grade recorded factory sessions against checks you write.",
+      sub: "Grade the factory’s GitHub result comments against checks you write.",
       actions: s.picks.length
         ? btn("save", `Create set from ${plural(s.picks.length, "case")}`, "btn primary")
         : runOrder.length
@@ -270,7 +268,7 @@ function organize() {
   );
 }
 function trialBody(t, c, experiment) {
-  if (!t) return empty("No recorded trial.");
+  if (!t) return empty("No trial for this case.");
   const results = t.Result?.gradeResult.details || [];
   const evidence = results.map(({ passed }, i) => {
     const line = c.Checks[i],
@@ -304,7 +302,7 @@ function trialBody(t, c, experiment) {
   const failed = evidence.filter((_, i) => !results[i].passed),
     passed = evidence.filter((_, i) => results[i].passed);
   const message = esc(t.Error || (!results.length && t.Result?.gradeResult.evidence) || "");
-  return `${message ? `<p>${message}</p>` : ""}${evidence.length ? `<ul class="evidence-list">${failed.join("")}${passed.join("")}</ul>` : ""}${t.Report ? details("Graded report", t.Report) : "<p class='muted'>No output</p>"}${technical ? disclosure("Technical details", technical) : ""}`;
+  return `${message ? `<p>${message}</p>` : ""}${evidence.length ? `<ul class="evidence-list">${failed.join("")}${passed.join("")}</ul>` : ""}${t.Report ? details("Graded output", t.Report) : "<p class='muted'>No output</p>"}${technical ? disclosure("Technical details", technical) : ""}`;
 }
 function experiment() {
   const e = db.Experiments[s.experiment];
@@ -365,7 +363,7 @@ function updateReady() {
       if (negative) return `Found ${expected}, which should be absent.`;
       const verdict = text.match(/^(Review: |## )(NO BLOCKERS|CHANGES REQUESTED)$/);
       const actual = verdict && report.match(/^(?:Review: |## )(NO BLOCKERS|CHANGES REQUESTED)\s*$/m);
-      return `Missing ${expected}.${actual ? ` The report says <code>${esc(actual[0].trim())}</code>.` : ""}`;
+      return `Missing ${expected}.${actual ? ` The recorded verdict is <code>${esc(actual[0].trim())}</code>.` : ""}`;
     });
     preview.innerHTML = misses.length
       ? signal("wait", `${plural(misses.length, "check")} would fail on this recording`) +

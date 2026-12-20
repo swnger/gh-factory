@@ -41,10 +41,13 @@ test("a selected whole run blocks its sessions, and the server accepts the set",
   assert.deepEqual(page.problems, []);
 });
 
-test("a session without a report is frozen for import, and its set leads to imports", async () => {
+test("a session without a matching result links to history and can be frozen for import", async () => {
   const page = await open(`#trace?id=${runs[18]}.0`);
   const detail = await page.locator(".detail").innerText();
-  assert.match(detail, /No recorded report/);
+  assert.match(detail, /No matching result comment/);
+  await page.locator('.dcontent [data-do="detail:History"]').click();
+  assert.ok(await page.locator(".dcontent summary", { hasText: "Comments" }).isVisible());
+  await page.locator('[data-do="detail:Result"]').click();
   assert.doesNotMatch(await page.locator(".tl-foot").innerText(), /Grade the whole run/);
   await page.locator('.detail [data-do="importCase"]').click();
   assert.match(await page.locator(".tray").innerText(), /1 for import only/);

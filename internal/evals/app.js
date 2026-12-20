@@ -69,7 +69,7 @@ const choices = (list) => list.map((x) => [x.ID, x.Name]);
 // so the UI accepts exactly what the server will freeze.
 const selected = (id) => s.picks.includes(id);
 const sessions = (id) => (cases[id].ID ? [cases[id]] : runs[cases[id].n].spans);
-// A recording grades a case only when every one of its sessions left a report.
+// Grading a recording requires a matched result comment for every session.
 // Other cases can still be frozen and graded from imported outputs.
 const needsImport = (id) => sessions(id).some((a) => !a.Report);
 // A session can't join a set that already holds its whole run.
@@ -79,7 +79,7 @@ const pickBlock = (id) =>
   overlaps(id)
     ? "Its whole run is already selected"
     : needsImport(id)
-      ? "No report to grade. Open the session to select it for import."
+      ? "No matching result comment. Open the session to select it for import."
       : "";
 function pick(ids) {
   ids = ids.filter((id) => selected(id) || !overlaps(id));
@@ -116,7 +116,7 @@ const s = {
   page: "home",
   stage: "review",
   picks: [],
-  detail: "Report",
+  detail: "Result",
   base: null,
   target: 0,
   mode: "Rules",
@@ -212,12 +212,12 @@ function prepare() {
         width: Math.max(0, (100 * (to - from)) / r.duration),
         tone: !report ? "bad" : verdict === "CHANGES REQUESTED" ? "wait" : verdict ? "good" : "muted",
         label: !report
-          ? "Missing report"
+          ? "No linked result"
           : verdict === "CHANGES REQUESTED"
             ? "Changes requested"
             : verdict
               ? "No blockers"
-              : "Report available",
+              : "Result comment linked",
       });
     });
     for (const group of vals(Object.groupBy(r.spans, (a) => a.name))) {
@@ -279,7 +279,7 @@ function runStatus(r) {
   return ["muted", "Not reviewed"];
 }
 // Where the factory is still stuck: unfinished sessions, workers whose last
-// attempt left no report, reviews that still block, and failing checks in the
+// attempt has no matching comment, reviews that still block, and failing checks in the
 // latest recording of each set. Problems a later session resolved stay visible
 // on the timelines only.
 function problems() {
@@ -306,8 +306,8 @@ function problems() {
         stage: group[0].stage,
         text:
           group.length > 1
-            ? `${name} ran ${group.length} times without a report`
-            : `${group[0].name} ended without a report`,
+            ? `${name}: no matching result comment for ${group.length} sessions`
+            : `${group[0].name}: no matching result comment`,
       });
     }
     const reviews = r.spans.filter((a) => a.verdict);
