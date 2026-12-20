@@ -38,6 +38,7 @@ const candidatesQuery = `query($owner:String!, $repo:String!, $label:String!, $e
 
 type linkedItem struct {
 	Number      int
+	Title       string
 	Repository  struct{ NameWithOwner string }
 	Links, Back struct{ Nodes []linkedItem }
 }
@@ -57,13 +58,14 @@ func (item linkedItem) partner(repo string) int {
 	return other.Number
 }
 
+const closingPRs = "closedByPullRequestsReferences(first:2, includeClosedPrs:true)"
+const closingIssues = "closingIssuesReferences(first:2)"
+
 func discover(ctx context.Context, repo githubapi.Repo, label string) (map[int]subject, error) {
-	const prs = "closedByPullRequestsReferences(first:2, includeClosedPrs:true)"
-	const issues = "closingIssuesReferences(first:2)"
 	found := map[int]subject{}
 	for _, kind := range []struct{ field, states, links, back string }{
-		{"issues", "[OPEN,CLOSED]", prs, issues},
-		{"pullRequests", "[OPEN,CLOSED,MERGED]", issues, prs},
+		{"issues", "[OPEN,CLOSED]", closingPRs, closingIssues},
+		{"pullRequests", "[OPEN,CLOSED,MERGED]", closingIssues, closingPRs},
 	} {
 		query := fmt.Sprintf(candidatesQuery, kind.field, kind.states, kind.links, kind.back)
 		b, err := exec.CommandContext(ctx, "gh", "api", "--hostname", repo.Hostname(), "graphql", "--paginate", "--slurp",

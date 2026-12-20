@@ -28,6 +28,8 @@ type Document struct {
 
 type Attempt struct {
 	ID, Task, Automation, State, Model, Prompt string
+	Slug                                       string `json:",omitempty"`
+	Attribution                                string `json:",omitempty"`
 	Trigger                                    string
 	Start                                      time.Time `json:"created_at"`
 	End                                        time.Time `json:"completed_at"`
@@ -196,6 +198,9 @@ func record(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool, 
 		}
 		var err error
 		r.Commits, err = pages[json.RawMessage](ctx, host, path+"/commits")
+		if rateLimited(err) {
+			return r, err
+		}
 		if err != nil {
 			r.Warnings = append(r.Warnings, "PR commits unavailable")
 		}
@@ -211,15 +216,17 @@ func record(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool, 
 		}
 		r.Comments = append(r.Comments, comments...)
 		events, err := pages[json.RawMessage](ctx, host, path+"/events")
+		if rateLimited(err) {
+			return r, err
+		}
 		if err != nil {
 			r.Warnings = append(r.Warnings, fmt.Sprintf("Events unavailable for #%d", n))
 		}
 		r.Events = append(r.Events, events...)
 	}
-	path := "agents/" + rest + "tasks"
 	var ids []string
 	labels := map[string]string{}
-	if issue > 0 || pr > 0 {
+	if listed != nil {
 		for _, t := range listed {
 			if label := r.match(t); label != "" && labels[t.ID] == "" {
 				ids = append(ids, t.ID)
@@ -235,10 +242,19 @@ func record(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool, 
 			ids = append(ids, id)
 		}
 	}
+	return r.readSessions(ctx, repo, ids, labels, logs)
+}
+
+func (r Run) readSessions(ctx context.Context, repo githubapi.Repo, ids []string, labels map[string]string, logs bool) (Run, error) {
+	path := "agents/repos/" + repo.FullName() + "/tasks"
 	seen := map[string]bool{}
+	for i, a := range r.Attempts {
+		seen[a.ID] = true
+		r.Attempts[i].Report = nil
+	}
 	for _, id := range ids {
 		var detail task
-		if err := get(ctx, host, path+"/"+id, &detail, false); err != nil {
+		if err := get(ctx, repo.Hostname(), path+"/"+id, &detail, false); err != nil {
 			return r, err
 		}
 		label := r.match(detail)
@@ -246,7 +262,7 @@ func record(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool, 
 			return r, fmt.Errorf("incomplete task %s", id)
 		}
 		if label == "" {
-			if (issue > 0 || pr > 0) && triggered.MatchString(detail.Name) {
+			if (r.Issue > 0 || r.PR > 0) && triggered.MatchString(detail.Name) {
 				return r, fmt.Errorf("task %s belongs to a different issue or pull request", id)
 			}
 			label = detail.Name
@@ -255,13 +271,16 @@ func record(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool, 
 			}
 		}
 		for _, a := range detail.Sessions {
-			if a.ID == "" || seen[a.ID] {
+			if !validID.MatchString(a.ID) || seen[a.ID] {
 				return r, fmt.Errorf("missing or repeated session ID")
 			}
 			seen[a.ID] = true
 			a.Task, a.Trigger, a.Automation = id, detail.Name, label
 			if logs {
 				b, err := exec.CommandContext(ctx, "gh", "agent-task", "view", a.ID, "--log", "-R", repo.Qualified()).Output()
+				if rateLimited(err) {
+					return r, err
+				}
 				if err != nil {
 					r.Warnings = append(r.Warnings, "No log for "+a.ID)
 				} else {
@@ -277,8 +296,8 @@ func record(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool, 
 		}
 		return strings.Compare(a.ID, b.ID)
 	})
-	if issue == 0 && pr == 0 && len(r.Attempts) > 0 {
-		r.ID = "task:" + tasks[0]
+	if r.Issue == 0 && r.PR == 0 && len(r.Attempts) > 0 {
+		r.ID = "task:" + ids[0]
 		r.Source = Document{Title: r.Attempts[0].Trigger, Created: r.Attempts[0].Start}
 	}
 	r.linkReports()

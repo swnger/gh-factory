@@ -112,7 +112,7 @@ test("trace links and copied commands stay on the selected host", () => {
     const page = context.trace();
     for (const path of ["issues/1", "pull/8", "pull/8#issuecomment-23", "tasks/verify"])
       assert.ok(page.includes(`href="https://${host}/a/b/${path}"`), path);
-    assert.equal(context.cli("capture"), `gh factory capture -R ${host}/a/b --data-dir history`);
+    assert.equal(context.cli("control"), `gh factory control -R ${host}/a/b --data-dir history`);
     context.restorePage("");
   }
 });
@@ -144,7 +144,7 @@ test("a labeled pair counts once and an older snapshot cannot keep the filter ac
   context.prepare();
   assert.equal(run.candidateOn, "issue #1 and PR #8");
   assert.match(context.overview(), /Eval candidates <span class="n">1<\/span>/);
-  vm.runInContext("actions.candidates()", context);
+  vm.runInContext('actions.filter("candidates")', context);
   db.Current[1] = "new";
   db.Sources.new = { ...run, Source: { Title: "Recaptured", created_at: "2025-01-01" }, Pull: {} };
   context.prepare();
@@ -337,14 +337,15 @@ test("suggest imported alternatives only for the same factory and frozen set", (
   assert.match(page, /gh factory evals grade -R \S+ --data-dir data --outputs FILE\.json/);
 });
 
-test("empty history guides capture into the active directory without selecting a stage", () => {
+test("empty history offers live discovery without a capture command", () => {
   const db = history([]);
   db.Current = {};
   db.DataDir = "my history";
   context.prepare();
   const page = context.overview();
-  assert.match(page, /capture -R github\.com\/owner\/repo --data-dir &#39;my history&#39;/);
-  assert.doesNotMatch(page, /Browse runs|aria-pressed="true"/);
+  assert.match(page, /All agent tasks/);
+  assert.match(page, /Refresh/);
+  assert.doesNotMatch(page, /capture -R|Sync candidates/);
 });
 
 test("a renamed worker maps to an unambiguous stage without implying the current route", () => {
@@ -605,9 +606,16 @@ test("recording gaps require a matching, enabled completion dependency", () => {
   run.Attempts[0].State = "running";
   context.prepare();
   assert.deepEqual([...context.problems()], []);
+  run.Attempts[0].State = "waiting_for_user";
+  context.prepare();
+  assert.match(context.problems()[0].text, /Waiting for input/);
   run.Attempts[0].State = "completed";
   context.prepare();
   assert.match(context.problems()[0].text, /No subsequent Notify session recorded/);
+  run.Attempts[0].Attribution = "id";
+  context.prepare();
+  assert.deepEqual([...context.problems()], []);
+  delete run.Attempts[0].Attribution;
   notify.Enabled = false;
   context.prepare();
   assert.deepEqual([...context.problems()], []);

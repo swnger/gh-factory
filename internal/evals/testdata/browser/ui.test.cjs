@@ -10,8 +10,10 @@ before(async () => {
   runs = Object.fromEntries(Object.entries(api.Sources).map(([key, r]) => [r.Issue, key]));
 });
 after(() => browser?.close());
-async function open(hash = "", width = 1280, triage = false) {
+async function open(hash = "", width = 1280, triage = false, online = false) {
   const page = await browser.newPage({ viewport: { width, height: 800 } });
+  page.setDefaultTimeout(5000);
+  if (!online) await page.route("**/live", (route) => route.fulfill({ status: 502, body: "Offline" }));
   page.problems = [];
   page.on("pageerror", (e) => page.problems.push(e.message));
   page.on("dialog", (d) => {
@@ -43,6 +45,7 @@ test("the factory's candidate label filters runs without changing attention or g
     [true, "save for review", "issue #17", "Update the getting started guide"],
   ]) {
     const page = await open("", triage ? 390 : 1160, triage);
+    await page.getByRole("button", { name: "Saved", exact: true }).click();
     const filter = page.getByRole("button", { name: "Eval candidates 1" });
     assert.equal(await page.locator(".run").count(), 3);
     assert.equal(await page.locator(".run .candidate").count(), 1);
@@ -57,8 +60,7 @@ test("the factory's candidate label filters runs without changing attention or g
     assert.equal(await filter.getAttribute("aria-pressed"), "true");
     await filter.click();
     assert.equal(await page.locator(".run").count(), 3);
-    await page.locator('[data-do="capture"]').click();
-    assert.equal(await page.locator(".capture p code").innerText(), label);
+    assert.equal(await page.locator(".home > p code").innerText(), label);
     assert.deepEqual(page.problems, []);
   }
 });
@@ -71,7 +73,8 @@ test("repo-triage maps the actual dependency and treats a summary-only session a
     await page.locator(".run", { hasText: "Update the getting started guide" }).innerText(),
     /Sessions complete/,
   );
-  assert.doesNotMatch(await page.locator("body").innerText(), /Stalled|Needs attention|Not reviewed/);
+  assert.doesNotMatch(await page.locator("body").innerText(), /Stalled|Not reviewed/);
+  assert.equal(await page.locator(".issue").count(), 0);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.getByRole("button", { name: "Issue Triage → PR Follow-up" }).click();
   await page.reload();
@@ -85,21 +88,6 @@ test("repo-triage maps the actual dependency and treats a summary-only session a
   await page.locator("#rule").selectOption({ label: "Changed · PR Follow-up" });
   await page.getByRole("button", { name: "View sessions" }).click();
   assert.equal(await page.locator("h1").innerText(), "PR Follow-up");
-  assert.deepEqual(page.problems, []);
-});
-
-test("capture supports a PR by itself and explicit unnumbered tasks", async () => {
-  const page = await open("", 390, true);
-  await page.locator('[data-do="capture"]').click();
-  await page.locator("#pr").fill("32");
-  assert.match(await page.locator("#command").innerText(), / --pr 32$/);
-  await page.locator("#pr").fill("");
-  await page.locator("#tasks").fill("nightly follow-up");
-  assert.match(await page.locator("#command").innerText(), / --task nightly --task follow-up$/);
-  await page.locator("#logs").check();
-  assert.match(await page.locator("#command").innerText(), / --task follow-up --logs$/);
-  await page.locator("#tasks").fill("not/an/id");
-  assert.ok(await page.locator('[data-do="copy"]').isDisabled());
   assert.deepEqual(page.problems, []);
 });
 
@@ -134,6 +122,7 @@ test("repo-triage links a recording gap to the route and a shell error to its lo
     await route.fulfill({ response: res, json });
   });
   await page.reload();
+  await page.getByRole("button", { name: "Saved", exact: true }).click();
   await page.getByRole("button", { name: /No subsequent PR Follow-up session recorded/ }).click();
   assert.match(await page.locator(".dcontent").innerText(), /outside this capture/);
   await page.getByRole("button", { name: "View route" }).click();
@@ -188,8 +177,7 @@ test("reloading history drops selections of a recaptured run", async () => {
     await route.fulfill({ response: res, json: body });
   });
   await page.locator('[data-do="go:home"]').first().click();
-  await page.locator('[data-do="capture"]').click();
-  await page.locator('[data-do="reload"]').click();
+  await page.locator('[data-do="refresh"]').click();
   await page.waitForSelector("text=no longer in the history");
   await page.locator('[data-do="go:evals"]').click();
   assert.equal(await page.locator(".tray").count(), 0);
@@ -258,28 +246,94 @@ test("pages use the bundled Geist faces and only the three type weights", async 
     assert.ok(loaded.includes(face), `${face} did not load: ${loaded}`);
 });
 
-test("sync reads labeled pairs and keeps unmatched candidates out of runs", async () => {
-  const page = await open("", 1160);
-  const button = page.getByRole("button", { name: "Sync candidates" });
-  await button.click();
-  await page.locator("#syncResult", { hasText: "2 new" }).waitFor({ timeout: 5000 });
-  assert.match(await page.locator("#syncResult").innerText(), /1 without sessions/);
-  assert.equal(await page.locator(".run").count(), 4);
-  assert.equal(await page.locator(".run .candidate").count(), 1);
+test("visible tabs poll running tasks every 15 seconds and refresh metadata every minute", async () => {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
+  const calls = [];
+  const row = {
+    ID: "task:active",
+    Title: "Nightly audit",
+    Updated: "2026-01-01",
+    Tasks: [{ ID: "active", State: "in_progress", Count: 1, Slug: "review" }],
+  };
+  const Feed = { Rows: { [row.ID]: row }, Checked: row.Updated };
+  await page.route("**/live", (route) => {
+    const { Action, ID } = route.request().postDataJSON();
+    calls.push(ID || Action);
+    return route.fulfill({ json: { Feed } });
+  });
+  await page.goto(base);
+  const settled = () =>
+    page.waitForFunction(() => !pending && !!document.querySelector(".run"), null, { polling: 10 });
+  await page.locator(".run", { hasText: "Nightly audit" }).waitFor();
+  await settled();
+  assert.deepEqual(calls, ["refresh", row.ID]);
+  await page.clock.fastForward(15000);
+  await settled();
+  assert.deepEqual(calls, ["refresh", row.ID, row.ID]);
+  await page.clock.fastForward(45000);
+  await settled();
+  assert.deepEqual(calls.slice(-2), ["refresh", row.ID]);
+  await page.evaluate(() => Object.defineProperty(document, "hidden", { value: true, configurable: true }));
+  calls.length = 0;
+  await page.clock.fastForward(120000);
+  assert.deepEqual(calls, []);
+  await page.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await settled();
+  assert.deepEqual(calls, ["refresh", row.ID]);
+  await page.close();
+});
+
+test("live discovery inspects recent runs, separates other tasks and freezes evidence without capture", async () => {
+  const page = await open("", 1160, false, true);
+  const button = page.getByRole("button", { name: "Refresh", exact: true });
+  await page.locator(".run", { hasText: "Tool error" }).waitFor();
+  await page.locator("#liveStatus", { hasText: "Updated" }).waitFor();
+  assert.equal(await page.locator(".run", { hasText: "Update the setup guide" }).count(), 0);
+  assert.equal(await page.locator(".run", { hasText: "Check invoice totals" }).count(), 1);
   assert.match(await page.locator(".run", { hasText: "Check invoice totals" }).innerText(), /#7 · PR #8/);
   assert.equal(
     await page.getByRole("link", { name: "Issue #9" }).getAttribute("href"),
     "https://github.com/a/b/issues/9",
   );
-  await page.setViewportSize({ width: 390, height: 800 });
-  await button.click();
-  await page.locator("#syncResult", { hasText: "2 unchanged" }).waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: "All agent tasks" }).click();
+  await page.getByRole("button", { name: "Running 1" }).click();
+  assert.deepEqual(await page.locator(".run .title").allTextContents(), ["Update the setup guide"]);
+  await page.locator(".run").click();
+  await page.locator(".detail").waitFor();
+  assert.match(await page.locator("h1").innerText(), /Update the setup guide/);
+  await page.goBack();
+  await page.getByRole("button", { name: "Factory runs" }).click();
+  await page.locator(".run", { hasText: "Check invoice totals" }).click();
+  assert.equal(await page.locator(".tl-row").count(), 2);
+  await page.locator('[data-do="detail:Log"]').click();
+  assert.match(await page.locator(".dcontent").innerText(), /github.com:attempt/);
+  await page.locator('[data-do="importCase"]').click();
+  await saveSet(page, "Live case", "rounding");
+  await page.locator('[data-do="go:home"]').first().click();
+  await page.setViewportSize({ width: 320, height: 800 });
   await page.reload();
   await page.getByRole("link", { name: "Issue #9" }).waitFor();
-  await page.route("**/api", (route) => route.fulfill({ status: 400, body: "Check GitHub access" }));
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.route("**/live", (route) => route.fulfill({ status: 502, body: "Check GitHub access" }));
   await button.click();
-  await page.locator("#syncResult", { hasText: "Sync failed" }).waitFor();
+  await page.locator("#syncResult", { hasText: "Refresh failed" }).waitFor();
   assert.ok(await button.isEnabled());
-  assert.equal(await page.locator(".run").count(), 4);
+  assert.ok(await page.locator(".run", { hasText: "Check invoice totals" }).isVisible());
+  await page.unroute("**/live");
+  page.removeAllListeners("dialog");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Clear local cache" }).click();
+  await page.locator("#liveStatus", { hasText: "paused" }).waitFor();
+  assert.equal(await page.locator(".run", { hasText: "Check invoice totals" }).count(), 0);
+  await page.getByRole("button", { name: "Saved", exact: true }).click();
+  await page.locator(".run", { hasText: "Check invoice totals" }).click();
+  await page.locator('[data-do="detail:Log"]').click();
+  assert.match(await page.locator(".dcontent").innerText(), /github.com:attempt/);
   assert.deepEqual(page.problems, []);
 });

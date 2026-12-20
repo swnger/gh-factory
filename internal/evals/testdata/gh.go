@@ -11,6 +11,13 @@ import (
 func main() {
 	args := os.Args[1:]
 	host := os.Getenv("TEST_GH_HOST")
+	if len(args) == 10 && strings.Join(args[:9], " ") == "api --hostname "+host+" graphql -f owner=a -f repo=b -f" {
+		if strings.Count(args[9], "{") != strings.Count(args[9], "}") || !strings.Contains(args[9], "links:") {
+			os.Exit(1)
+		}
+		fmt.Println(`{"data":{"repository":{"n7":{"number":7,"title":"Check invoice totals","links":{"nodes":[{"number":8,"repository":{"nameWithOwner":"a/b"},"back":{"nodes":[{"number":7,"repository":{"nameWithOwner":"a/b"}}]}}]}},"n8":{"number":8,"title":"Fix invoice rounding"},"n9":{"number":9,"title":"Clarify the refund policy"}}}}`)
+		return
+	}
 	if len(args) == 14 && strings.Join(args[:10], " ") == "api --hostname "+host+" graphql --paginate --slurp -f owner=a -f repo=b" {
 		query := args[13]
 		if !strings.HasPrefix(query, "query=query(") || !strings.Contains(query, "label(name:$label)") || !strings.Contains(query, "after:$endCursor") || !strings.Contains(query, "includeClosedPrs:true") {
@@ -43,13 +50,64 @@ func main() {
 		return
 	}
 	if len(args) == 6 && args[0] == "agent-task" && args[1] == "view" && strings.Join(args[3:], " ") == "--log -R "+host+"/a/b" {
+		if args[2] == "summary" && os.Getenv("TEST_LIVE") == "yes" {
+			fmt.Println("Bash: Run tests\n$ npm test\n  <shellId: test completed with exit code 1>")
+			return
+		}
 		fmt.Print(host + ":" + args[2])
 		return
 	}
 	if len(args) < 8 || strings.Join(args[:6], " ") != "api --hostname "+host+" --method GET -H" || !strings.HasPrefix(args[6], "X-GitHub-Api-Version: ") {
 		os.Exit(1)
 	}
+	if strings.Contains(args[7], "/tasks?per_page=100&sort=updated_at&direction=desc&is_archived=") {
+		if os.Getenv("TEST_LIVE") == "limit" {
+			fmt.Fprintln(os.Stderr, "HTTP 429: rate limit")
+			os.Exit(1)
+		}
+		if strings.Contains(args[7], "is_archived=true") {
+			fmt.Println(`{"tasks":[]}`)
+			return
+		}
+		if os.Getenv("TEST_LIVE") == "pages" {
+			var tasks []string
+			switch {
+			case strings.HasSuffix(args[7], "&page=1"):
+				for i := range 100 {
+					tasks = append(tasks, fmt.Sprintf(`{"id":"t%d","state":"completed","created_at":"2025-01-02T00:00:00Z"}`, i))
+				}
+			case strings.HasSuffix(args[7], "&page=2"):
+				tasks = []string{`{"id":"t99","state":"completed"}`, `{"id":"pending","state":"queued","created_at":"2025-01-01T00:00:00Z"}`}
+			default:
+				os.Exit(1)
+			}
+			fmt.Println(`{"tasks":[` + strings.Join(tasks, ",") + `]}`)
+			return
+		}
+		const triage = `{"id":"task","name":"Running automation \"Issue Triage\" for new issue #7","state":"completed","session_count":1,"updated_at":"2025-01-01T00:02:00Z"}`
+		const follow = `{"id":"follow","name":"Running automation \"PR Follow-up\" after another automation","state":"completed","session_count":1,"updated_at":"2025-01-02T00:02:00Z"}`
+		const verify = `{"id":"verify","name":"Running automation \"Factory / Verification\" for updated pull request #8","state":"completed","session_count":1,"updated_at":"2025-01-01T00:05:00Z"}`
+		switch strings.Split(args[7], "?")[0] {
+		case "agents/repos/a/b/automations/alpha/tasks":
+			fmt.Println(`{"tasks":[` + triage + `]}`)
+		case "agents/repos/a/b/automations/beta/tasks":
+			fmt.Println(`{"tasks":[` + follow + `]}`)
+		case "agents/repos/a/b/automations/gamma/tasks":
+			fmt.Println(`{"tasks":[` + verify + `]}`)
+		case "agents/repos/a/b/tasks":
+			fmt.Println(`{"tasks":[` + triage + `,` + follow + `,` + verify + `,{"id":"duplicate","name":"Running automation \"Issue Triage\" for new issue #7","session_count":1,"state":"failed","created_at":"2025-01-03T00:00:00Z"},{"id":"manual","name":"Update the setup guide","state":"in_progress","session_count":1,"updated_at":"2025-01-04T00:00:00Z"}]}`)
+		default:
+			os.Exit(1)
+		}
+		return
+	}
 	switch strings.Join(args[7:], " ") {
+	case "agents/repos/a/b/tasks/pending":
+		fmt.Println(`{"id":"pending","state":"queued","session_count":0,"sessions":[]}`)
+	case "agents/repos/a/b/tasks/manual":
+		fmt.Println(`{"id":"manual","name":"Update the setup guide","session_count":1,"sessions":[{"id":"manual-1","state":"in_progress","created_at":"2025-01-04T00:00:00Z"}]}`)
+	case "agents/repos/a/b/tasks/duplicate":
+		fmt.Println(`{"id":"duplicate","name":"Running automation \"Issue Triage\" for new issue #7","session_count":1,"sessions":[{"id":"unrelated","state":"failed","created_at":"2025-01-03T00:00:00Z"}]}`)
 	case "repos/a/b/issues/7":
 		fmt.Printf(`{"html_url":"https://%s/a/b/issues/7","title":"Check invoice totals","created_at":"2025-01-01T00:00:00Z","labels":[{"name":"bug"},{"name":"eval: candidate"}]}`, host)
 	case "repos/a/b/issues/8":

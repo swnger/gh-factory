@@ -67,18 +67,19 @@ cloud hosts. Unset those variables when switching between stored accounts.
 Offline tests verify routing, not whether your tenant offers Copilot
 automations or agent tasks. Check `gh factory validate --live` before deployment.
 
-## Evaluate recorded runs
+## Browse and evaluate runs
 
 Run `gh factory control` in a checkout with a committed factory to start
 Mission Control, the local UI. Use `--factory-dir examples/repo-triage` to
 inspect the smaller example, which has automations and no blueprint. Open the
-printed URL to inspect sessions, freeze cases, grade reports offline with Vally
-and compare revisions. Run `gh factory capture` with `--issue NUMBER`,
-`--pr NUMBER`, `--task ID` or a combination, then reload the UI. Use
-`-R [HOST/]OWNER/REPO` on both commands to read history from a different repository.
+printed URL to browse GitHub tasks, inspect sessions, freeze cases, grade reports
+offline with Vally and compare revisions. Mission Control automatically reads
+recent factory runs and caches their logs locally. **All agent tasks** also
+shows other work in the repository. Use `-R [HOST/]OWNER/REPO` to select the
+history repository. `gh factory capture` remains available for explicit archives.
 To [flag an eval candidate](docs/evals.md#flag-an-eval-candidate-on-github),
-label the issue or PR `eval: candidate`, then choose **Sync candidates**
-or run `gh factory capture --candidates`. You can change the label in `factory.yaml`.
+label the issue or PR `eval: candidate`. The next refresh picks it up.
+You can change the label in `factory.yaml`.
 The [eval guide](docs/evals.md) walks through the review pair, local SQLite
 storage and the comparison contract. Eval commands never enable automations.
 
@@ -287,7 +288,7 @@ flowchart TB
 
   cli -- "push source and skills" --> repo
   cli -- "plan · apply · pull · delete" --> auto
-  evals -- "capture and candidate sync read tasks" --> auto
+  evals -- "read tasks and session logs" --> auto
   repo -- "issue, PR and label events" --> auto
   auto -- "one session per run" --> runtime
   runtime -- "comments · labels<br/>commits · draft PR" --> repo
@@ -296,8 +297,8 @@ flowchart TB
 
 `gh factory` compiles and checks the factory offline. `plan`, `apply`,
 `pull` and `delete` call the agent automations API with your `gh` login.
-`control` serves a loopback UI and stores cases in local SQLite. Only
-`capture` and **Sync candidates** read from GitHub for evals. Commit and push the source and the
+`control` serves a loopback UI and stores cases in local SQLite. Both
+`control` and `capture` read from GitHub for evals. Commit and push the source and the
 generated skills yourself.
 
 GitHub stores the automation definitions outside Git. A repository event or

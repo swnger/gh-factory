@@ -1,11 +1,38 @@
-# Evaluate recorded factory runs
+# Browse and evaluate factory runs
 
 Run `gh factory control` to start Mission Control, the local UI. Open the URL it prints to
 inspect historical sessions, save immutable inputs and check recorded outputs.
 
-Only `gh factory capture` and **Sync candidates** contact GitHub. Both read
-with your existing `gh` login. No eval command deploys a factory, changes an issue, runs a
+Mission Control and `gh factory capture` read GitHub with your existing
+`gh` login. No eval command deploys a factory, changes an issue, runs a
 worker or invokes a model judge.
+
+## Browse without capturing first
+
+Open **Overview**. **Factory runs** uses the selected factory directory’s
+`.copilot-factory.lock.json` from the working checkout to ask GitHub which
+tasks each automation created. The lock must match the chosen repository
+and host. For automations without IDs, a unique automation display name in
+the loaded definitions can suggest a match. These rows say **Inferred by
+name**. GitHub permits duplicate names. Choose **All agent tasks** to see
+other visible tasks, or **Saved** to see CLI recordings and frozen evidence.
+
+The list groups numbered automation triggers by issue or PR, joining a pair
+only on a reciprocal, unique closing link or a recorded association. A label
+or Foreman interaction alone never makes a task part of a factory. Scheduled,
+manual and completion-triggered tasks without a known subject appear separately.
+
+The UI shows cached history first. On Overview and run details it checks for
+task and label changes every minute. It inspects the ten most recently updated
+factory runs and active runs in the background, including session logs. Running
+tasks refresh every 15 seconds. Polling pauses in hidden tabs, while selecting
+cases and during edits. **Refresh** checks immediately. GitHub rate limits pause
+requests for five minutes. If GitHub is unavailable, cached evidence remains readable.
+
+The first page includes up to 100 recent tasks per automation and 100 from the
+repository. **Load older tasks** and **Include archived tasks** expand the list.
+Open an uninspected row to fetch its sessions. The map and log checks use
+inspected sessions only. Saving an eval set pins the exact evidence you selected.
 
 ## Inspect an issue with a review and a re-review
 
@@ -18,7 +45,6 @@ before starting the UI. Browsing needs neither Node nor Vally.
 ```sh
 npm install -g @microsoft/vally-cli@0.23.0
 repo=OWNER/REPO
-gh factory capture -R "$repo" --issue 19 --pr 20 --logs
 gh factory control -R "$repo"
 ```
 
@@ -48,11 +74,11 @@ ran consecutively in a recording. It does not prove a handoff.
 
 The following example uses the review automation in this project's factory:
 
-1. Substitute your repository, issue and PR numbers above. **Overview** shows
-   the map and the captured runs. **Needs attention** links to execution
+1. Substitute your repository above. **Overview** shows
+   the map and the discovered runs. **Needs attention** links to execution
    signals and to checks that failed in each set's latest recording grade.
-   Open a run for its
-   timeline, trigger, result comment, optional rendered log and GitHub history. The
+   Open a run to see its timeline, trigger, GitHub history and any available
+   result comment and session log. The
    session state says whether the worker completed, not whether its grade passed.
    Browser Back returns to the previous view. Copy the address to reopen the
    selected stage, session and tab, saved set, experiment trial or study on this server.
@@ -91,9 +117,8 @@ comparisons, but never fill gaps in the original recording.
 
 ## Flag an eval candidate on GitHub
 
-Add the `eval: candidate` label to an issue or PR. In Mission Control, choose
-**Overview → Sync candidates**. Or run this from the factory checkout, then
-reload Mission Control:
+Add the `eval: candidate` label to an issue or PR. Wait for the next refresh
+or choose **Refresh**. To archive labeled items from the CLI, run:
 
 ```sh
 gh factory capture --candidates -R OWNER/REPO
@@ -104,14 +129,13 @@ issue and PR when GitHub reports a unique closing link in both directions in
 the same repository. A pair counts once, even if both carry the label.
 For ambiguous links, capture the pair yourself with `--issue` and `--pr`.
 Sync keeps recorded pairs, explicitly included tasks and existing logs.
-Only the CLI's `--logs` option fetches new private session logs.
+CLI archives include new session logs only with `--logs`.
 
 Under **Runs**, choose **Eval candidates** to filter the list. Candidates
-without matching sessions appear separately with links to GitHub. A label
-doesn't affect **Needs attention**, create a case or assign a grade.
-Sync again after changing labels or when new sessions arrive. Removing a label
-clears the nomination on the next sync and keeps the recording and frozen cases.
-Browsing and reloading history never start a sync.
+without matching sessions in the loaded history appear separately with links
+to GitHub. A label doesn't affect **Needs attention**, create a case or assign
+a grade. Removing it clears the live nomination on refresh. Saved recordings
+and frozen cases keep their original evidence.
 
 To use a different label, commit this top-level setting in `factory.yaml`
 and restart Mission Control:
@@ -141,7 +165,8 @@ for the full captured conversation. Previously saved recordings keep their
 original links. A completed session without a linked comment still counts as
 complete. For example, repo-triage's PR Follow-up writes only a task summary.
 
-The blueprint matches automation display names in the first reference. For
+Live tasks map to the blueprint by automation slug. For recordings without
+a slug, the map matches automation display names in the first reference. For
 names missing there, the other loaded revisions must agree on a stage that
 still exists. For example, `Factory / Revision` counts toward **Remediate**
 when an older reference supplies that mapping. The UI shows the original
@@ -157,12 +182,14 @@ Mission Control checks the latest session of each automation in a run.
 Earlier attempts stay on the timeline. Open a flag to inspect its evidence:
 
 - GitHub reported a failed, stopped, cancelled or timed-out session.
+- GitHub says the session is waiting for input.
 - A captured log shows a nonzero shell exit or a tool result with `isError: true`.
   A successful retry of the same shell command clears that signal. Some commands
-  use nonzero exits for expected results. Without `--logs`, this check is unavailable.
+  use nonzero exits for expected results. Without a session log this check is unavailable.
 - A completed session has no recorded follow-up for an enabled completion trigger
   or an unconditional, ungated route to another automated stage. Work may have
-  happened inline or outside the capture. Check the route and any missing task IDs.
+  happened inline or outside the capture. Live discovery skips the completion
+  trigger check because GitHub doesn't identify the parent task in its listing.
 - A completed task resumed in another session. This doesn't identify who
   requested it. Agents can use personal accounts, so comment authors and text
   don't establish human intervention.
@@ -174,7 +201,10 @@ in saved sets and apply only to recorded or imported outputs.
 
 ## Keep recordings private
 
-`--logs` is optional. Logs, prompts, comments, grades and imported traces can
+Mission Control caches inspected logs automatically. **Clear local cache**
+removes this factory’s cached activity and logs and pauses refresh in that tab.
+It preserves CLI recordings, frozen cases and experiments. Choose **Refresh**
+or reopen the UI to resume. Logs, prompts, comments, grades and imported traces can
 contain private information. The CLI creates `history.sqlite` under
 `$XDG_DATA_HOME/gh-factory/evals/owner/repo` for GitHub.com or
 `$XDG_DATA_HOME/gh-factory/evals/octocorp.ghe.com/owner/repo` for that tenant.

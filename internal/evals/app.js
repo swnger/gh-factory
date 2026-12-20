@@ -165,9 +165,11 @@ function workflow(rev) {
   return { stages, edges, order };
 }
 
-let db, ref, stages, edges, order, runOrder, runs, cases;
+let db, ref, stages, edges, order, runOrder, runs, cases, activity;
 const s = {
   page: "home",
+  scope: "factory",
+  filter: "all",
   stage: null,
   picks: [],
   detail: "Result",
@@ -176,17 +178,88 @@ const s = {
   mode: "Rules",
 };
 const covered = new Map();
+const live = { busy: "", error: "", paused: false };
+const active = (a) => ["in_progress", "queued", "running"].includes(a.State);
+const runTag = (r) => (r.Issue ? `#${r.Issue}` : r.PR ? `PR #${r.PR}` : `Task ${esc(r.ID.slice(5, 13))}`);
+const runTitle = (title) => title?.replace(/^Running automation "(.+?)"(?: |$)/, "$1 ").trim();
+const nomination = (r, issue, pr) =>
+  [r.Issue && issue && `issue #${r.Issue}`, r.PR && pr && `PR #${r.PR}`].filter(Boolean).join(" and ");
+
+// Metadata rows exist before any session is downloaded. Only inspected
+// sessions belong on the workflow map or in an eval set.
+function activityRows() {
+  const rows = [],
+    seen = new Set(),
+    numbers = new Set();
+  const items = vals(db.Feed?.Rows || {});
+  const nominees = new Set();
+  for (const item of items) {
+    if (item.IssueLabel) nominees.add(item.Issue);
+    if (item.PRLabel) nominees.add(item.PR);
+    if (s.scope === "saved") continue;
+    if (!item.Tasks?.length || (item.Other && s.scope !== "all")) continue;
+    for (const task of item.Tasks) seen.add(task.ID);
+    if (item.Issue) numbers.add(item.Issue);
+    if (item.PR) numbers.add(item.PR);
+    const r = runs[item.Source];
+    const candidateOn = nomination(item, item.IssueLabel, item.PRLabel);
+    if (r) r.candidateOn = candidateOn;
+    rows.push({
+      ...item,
+      Title: item.Issue || item.PR ? item.Title : runTitle(item.Title),
+      key: r && item.Source,
+      candidateOn,
+      tag: runTag(item),
+      running: r && !item.Dirty ? r.Attempts.some(active) : item.Tasks.some(active),
+      count: item.Tasks.reduce((sum, t) => sum + t.Count, 0) || r?.Attempts.length || 0,
+    });
+  }
+  const saved = new Set(vals(db.Current));
+  if (s.scope === "saved") for (const set of vals(db.Sets)) for (const c of set.Cases) saved.add(c.Source);
+  for (const key of saved) {
+    const r = runs[key];
+    if (
+      !r.Attempts.length ||
+      numbers.has(r.Issue) ||
+      numbers.has(r.PR) ||
+      r.Attempts.some((a) => seen.has(a.Task))
+    )
+      continue;
+    if (
+      s.scope === "factory" &&
+      db.Feed &&
+      !r.spans.some((a) => a.stage !== outside || a.mappedBy || a.Attribution === "id")
+    )
+      continue;
+    if (secs(db.Feed?.Checked) > 0 && s.scope !== "saved" && !db.Feed.Warning) {
+      r.candidateOn = nomination(r, nominees.has(r.Issue), nominees.has(r.PR));
+    }
+    rows.push({
+      ...r,
+      key,
+      Title: r.Source.Title,
+      Updated: r.Attempts.at(-1).created_at,
+      count: r.Attempts.length,
+      running: r.Attempts.some(active),
+      saved: true,
+    });
+  }
+  return rows.sort((a, b) => secs(b.Updated) - secs(a.Updated));
+}
+
 function prepare() {
   ref = db.Revisions[0];
   s.base ??= defaultBase();
   ({ stages, edges, order } = workflow(ref));
   // Prefer the reference. A name absent there can identify a stage only
   // when the other revisions agree, never a route in this reference.
-  const workers = new Map();
+  const workers = new Map(),
+    slugs = new Map();
   for (const rev of db.Revisions) {
     for (const automation of rev.Automations || []) {
       const { Name } = automation,
         stage = nodeID(automation);
+      if (!slugs.has(automation.Slug)) slugs.set(automation.Slug, { stage, rev, automation });
       const prior = workers.get(Name);
       if (prior?.rev === ref && rev !== ref) continue;
       if (!prior) workers.set(Name, { stage, rev, automation });
@@ -198,19 +271,11 @@ function prepare() {
   }
   runs = db.Sources;
   cases = {};
-  runOrder = vals(db.Current)
-    .filter((n) => runs[n].Attempts.length)
-    .sort((a, b) => secs(runs[b].Source.created_at) - secs(runs[a].Source.created_at));
   const candidateLabel = ref.MissionControl.CandidateLabel.toLowerCase();
   const nominated = (doc) => doc?.Labels?.some((label) => label.Name.toLowerCase() === candidateLabel);
   for (const [n, r] of Object.entries(runs)) {
-    r.tag = r.Issue ? `#${r.Issue}` : r.PR ? `PR #${r.PR}` : `Task ${esc(r.ID.slice(5, 13))}`;
-    r.candidateOn = [
-      r.Issue && nominated(r.Source) && `issue #${r.Issue}`,
-      r.PR && nominated(r.Pull) && `PR #${r.PR}`,
-    ]
-      .filter(Boolean)
-      .join(" and ");
+    r.tag = runTag(r);
+    r.candidateOn = nomination(r, nominated(r.Source), nominated(r.Pull));
     if (!r.Attempts.length) continue;
     r.start = Math.min(secs(r.Source.created_at), ...r.Attempts.map((a) => secs(a.created_at)));
     r.duration = Math.max(
@@ -219,7 +284,8 @@ function prepare() {
     );
     cases[n + ".all"] = { n, name: "Full run" };
     r.spans = r.Attempts.map((a, i) => {
-      const worker = workers.get(a.Automation);
+      const worker =
+        a.Attribution === "other" ? null : a.Slug ? slugs.get(a.Slug) : workers.get(a.Automation);
       const stage = worker?.stage && stages[worker.stage] ? worker.stage : outside;
       const from = secs(a.created_at),
         to = secs(a.completed_at),
@@ -250,7 +316,12 @@ function prepare() {
     }
     r.reportIDs = r.spans.filter((a) => a.Report).map((a) => a.id);
   }
-  if (!runOrder.some((n) => runs[n].candidateOn)) s.candidatesOnly = false;
+  activity = activityRows();
+  runOrder = activity
+    .filter((row) => !row.Dirty)
+    .map((row) => row.key)
+    .filter(Boolean);
+  if (!activity.some((row) => row.candidateOn) && s.filter === "candidates") s.filter = "all";
   covered.clear();
   if (!stages[s.stage] && !edges[s.stage] && s.stage !== outside)
     s.stage = order.find((k) => matches(k).length) || order[0] || outside;
@@ -301,7 +372,9 @@ function grade(id) {
 }
 // Retain the timeline, but only surface each automation's latest attempt.
 function latestSessions(r) {
-  return r.spans.filter((a, i) => !r.spans.slice(i + 1).some((b) => b.Automation === a.Automation));
+  return r.spans.filter(
+    (a, i) => !r.spans.slice(i + 1).some((b) => (b.Slug || b.Automation) === (a.Slug || a.Automation)),
+  );
 }
 function runStatus(r) {
   const latest = latestSessions(r);
@@ -426,6 +499,6 @@ function tray() {
 }
 function cli(action) {
   const quote = (x) => (/^[\w./-]+$/.test(x) ? x : "'" + x.replaceAll("'", "'\\''") + "'");
-  const dir = db.FactoryDir && action !== "capture" ? " --factory-dir " + quote(db.FactoryDir) : "";
+  const dir = db.FactoryDir ? " --factory-dir " + quote(db.FactoryDir) : "";
   return `gh factory ${action} -R ${quote(db.QualifiedRepo)} --data-dir ${quote(db.DataDir)}${dir}`;
 }

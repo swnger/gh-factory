@@ -64,7 +64,8 @@ func open(dir string) (*sql.DB, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS library(repo TEXT PRIMARY KEY, version INTEGER NOT NULL, data BLOB NOT NULL);
+	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS live(scope TEXT NOT NULL, id TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY(scope,id));
+	CREATE TABLE IF NOT EXISTS library(repo TEXT PRIMARY KEY, version INTEGER NOT NULL, data BLOB NOT NULL);
 	CREATE TABLE IF NOT EXISTS snapshots(repo TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY(repo,kind,id))`)
 	if err != nil {
 		db.Close()

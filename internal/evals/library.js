@@ -187,7 +187,7 @@ function evalsView() {
         ? btn("save", `Create set from ${plural(s.picks.length, "case")}`, "btn primary")
         : runOrder.length
           ? btn("stage:" + encodeURIComponent(startStage()), "Select sessions", "btn primary")
-          : btn("go:home", "Capture a run", "btn primary"),
+          : btn("go:home", "Browse runs", "btn primary"),
     }) +
     sec(
       "Eval sets",

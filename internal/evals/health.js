@@ -64,6 +64,9 @@ function missingSteps(a, later) {
     const node = stages[edge.from],
       next = stages[edge.to];
     if (edge.target) {
+      // GitHub lists completion-triggered tasks independently, without a
+      // parent ID. Their absence from a discovered group is not a gap.
+      if (a.Attribution) continue;
       if (edge.target.Enabled === false || !edge.rules.some((t) => t.event === "automation_completed"))
         continue;
     } else {
@@ -88,14 +91,21 @@ function missingSteps(a, later) {
   return missing;
 }
 
+const failedState = (state) =>
+  ["failed", "cancelled", "canceled", "timed_out", "error", "crashed", "stopped"].includes(state);
 function sessionHealth(r, i) {
   const a = r.spans[i];
   const state = stageName((a.State || "unknown").replaceAll("_", " "));
-  const failed = ["failed", "cancelled", "canceled", "timed_out", "error", "crashed", "stopped"].includes(
-    a.State,
-  );
+  const failed = failedState(a.State);
   const findings = [];
   if (failed) findings.push({ summary: state, detail: "GitHub reported this session state.", tab: "Inputs" });
+  if (a.State === "waiting_for_user")
+    findings.push({
+      label: "Waiting for input",
+      summary: "Waiting for input",
+      detail: "GitHub reports that this session needs a response.",
+      tab: "Inputs",
+    });
   const errors = a.Log ? toolErrors(a.Log) : [];
   if (errors.length)
     findings.push({

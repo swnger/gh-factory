@@ -160,7 +160,12 @@ button.node{display:grid;align-content:center;gap:1px;padding:10px 14px;backgrou
 .strip i{position:absolute;top:0;bottom:0;border-radius:3px;background:var(--half);box-shadow:0 0 0 1px var(--paper)}
 .strip i.good{background:var(--good)}.strip i.bad{background:var(--bad)}.strip i.wait{background:var(--wait)}
 .run .status{width:150px;justify-content:flex-start}
-.capture{display:grid;gap:16px}.capture .row .field{flex:1 1 160px}
+.pill.active .dot{background:var(--accent)}
+.run .strip:empty{visibility:hidden}
+.run .sub{white-space:normal;line-height:1.65}
+.home .seg{flex-wrap:wrap}
+.home .seg button{padding:5px 10px}
+@media(max-width:380px){.home .seg button{padding:5px 7px;font-size:12px}}
 .cmd{display:flex;gap:8px;align-items:center;background:var(--wash);border:1px solid var(--line);border-radius:8px;padding:6px 6px 6px 12px}.cmd code{flex:1}
 
 /* Run timeline */

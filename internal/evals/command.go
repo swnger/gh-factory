@@ -26,6 +26,8 @@ import (
 	"github.com/swnger/gh-factory/internal/githubapi"
 )
 
+var validID = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]*$`)
+
 // Commands returns the Mission Control commands: control serves the UI,
 // capture records runs from GitHub, and evals lists and grades frozen sets.
 func Commands(target func(string) (githubapi.Repo, error)) []*cobra.Command {
@@ -164,9 +166,8 @@ func Commands(target func(string) (githubapi.Repo, error)) []*cobra.Command {
 		if cmd.Flags().Changed("issue") && issue <= 0 || cmd.Flags().Changed("pr") && (pr <= 0 || pr == issue) || issue == 0 && pr == 0 && len(tasks) == 0 {
 			return errors.New("supply --candidates, --issue, --pr or --task; use different positive numbers for issue and PR")
 		}
-		valid := regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 		for _, id := range tasks {
-			if !valid.MatchString(id) {
+			if !validID.MatchString(id) {
 				return errors.New("supply a task ID, not a URL, for --task")
 			}
 		}
@@ -272,6 +273,7 @@ func serve(ctx context.Context, out io.Writer, db *sql.DB, repo githubapi.Repo, 
 
 func handler(db *sql.DB, repo githubapi.Repo, dir, factoryDir, addr string, revs []Revision) http.Handler {
 	files := http.FileServerFS(uiFiles)
+	live := newLiveStore(db, repo, revs)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
@@ -281,7 +283,7 @@ func handler(db *sql.DB, repo githubapi.Repo, dir, factoryDir, addr string, revs
 			http.Error(w, "local access only", 403)
 			return
 		}
-		if r.URL.Path != "/api" {
+		if r.URL.Path != "/api" && r.URL.Path != "/live" {
 			files.ServeHTTP(w, r)
 			return
 		}
@@ -289,12 +291,16 @@ func handler(db *sql.DB, repo githubapi.Repo, dir, factoryDir, addr string, revs
 			http.Error(w, "local requests only", 403)
 			return
 		}
+		if r.URL.Path == "/live" {
+			live.serve(w, r)
+			return
+		}
 		l, err := load(db, repo.String())
 		if err != nil {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		var id, summary string
+		var id string
 		if r.Method == "POST" {
 			var req struct {
 				Version                int
@@ -310,11 +316,19 @@ func handler(db *sql.DB, repo githubapi.Repo, dir, factoryDir, addr string, revs
 				http.Error(w, stale.Error(), 409)
 				return
 			}
-			changed := true
 			switch req.Action {
-			case "sync":
-				summary, changed, err = l.syncCandidates(r.Context(), repo, revs[0].MissionControl.CandidateLabel, false)
 			case "freeze":
+				// Promote only the exact snapshots selected in this tab.
+				for _, c := range req.Set.Cases {
+					if _, ok := l.Sources[c.Source]; !ok {
+						run, err := live.source(c.Source)
+						if err != nil {
+							http.Error(w, stale.Error(), 409)
+							return
+						}
+						l.Sources[c.Source] = run
+					}
+				}
 				id, err = l.freeze(req.Set, req.StudyID)
 			case "study":
 				id, err = l.organize(req.Study)
@@ -327,16 +341,30 @@ func handler(db *sql.DB, repo githubapi.Repo, dir, factoryDir, addr string, revs
 				http.Error(w, err.Error(), 400)
 				return
 			}
-			if changed {
-				if err = l.save(db); err != nil {
-					http.Error(w, err.Error(), 409)
-					return
-				}
-				l.Version++
+			if err = l.save(db); err != nil {
+				http.Error(w, err.Error(), 409)
+				return
 			}
+			l.Version++
 		} else if r.Method != "GET" {
 			http.Error(w, "method not allowed", 405)
 			return
+		}
+		index, err := live.index()
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		for _, row := range index.Feed.Rows {
+			if row.Source == "" {
+				continue
+			}
+			run, err := live.source(row.Source)
+			if err != nil {
+				row.Source = ""
+				continue
+			}
+			l.Sources[row.Source] = run
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(struct {
@@ -346,7 +374,7 @@ func handler(db *sql.DB, repo githubapi.Repo, dir, factoryDir, addr string, revs
 			DataDir       string
 			FactoryDir    string
 			ID            string
-			Sync          string `json:",omitempty"`
-		}{l, repo.Qualified(), revs, dir, factoryDir, id, summary})
+			Feed          feed
+		}{l, repo.Qualified(), revs, dir, factoryDir, id, index.Feed})
 	})
 }

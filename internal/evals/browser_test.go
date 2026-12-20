@@ -21,6 +21,7 @@ func TestBrowser(t *testing.T) {
 		t.Skip("run npm ci and npx playwright install chromium in the repository root for browser tests")
 	}
 	fakeGitHub(t)
+	t.Setenv("TEST_LIVE", "yes")
 	dir := t.TempDir()
 	db, err := open(dir)
 	if err != nil {
@@ -88,6 +89,9 @@ func TestBrowser(t *testing.T) {
 			t.Fatal(err)
 		}
 		revs = append(revs, rev)
+	}
+	if err := os.WriteFile("reference-factory/.copilot-factory.lock.json", []byte(`{"version":1,"repository":"a/b","automations":{"issue-triage":"alpha","verify":"gamma"}}`), 0600); err != nil {
+		t.Fatal(err)
 	}
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {

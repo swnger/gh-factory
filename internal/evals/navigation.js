@@ -112,6 +112,101 @@ async function request(body) {
   prepare();
   return db.ID;
 }
+
+// Serialize reads per tab. A click takes priority over the next background
+// inspection, and background updates never replace an in-progress form.
+let pending,
+  nextRefresh = 0;
+function watching() {
+  return (
+    !document.hidden &&
+    !live.paused &&
+    !root.inert &&
+    !s.picks.length &&
+    (s.page === "home" || s.page === "trace")
+  );
+}
+async function readLive(Action, ID) {
+  live.busy = ID || Action;
+  if (Action === "refresh") nextRefresh = Date.now() + 60000;
+  if (byId("liveStatus")) byId("liveStatus").textContent = liveStatus();
+  try {
+    const res = await fetch("/live", {
+      method: "POST",
+      headers: { "X-Factory": "local", "Content-Type": "application/json" },
+      body: JSON.stringify({ Action, ID }),
+    });
+    if (!res.ok) throw Error((await res.text()).trim());
+    const { Feed, Sources } = await res.json();
+    const previous = cases[s.id];
+    const follow =
+      s.scope !== "saved" && previous && db.Feed.Rows?.[runs[previous.n].ID]?.Source === previous.n;
+    const keep = new Set([
+      ...vals(db.Current),
+      ...vals(db.Sets).flatMap((set) => set.Cases.map((c) => c.Source)),
+      ...vals(Feed.Rows || {}).map((r) => r.Source),
+    ]);
+    if (previous && s.page === "trace") keep.add(previous.n);
+    for (const id of s.picks) keep.add(cases[id].n);
+    for (const key of keys(db.Sources)) if (!keep.has(key)) delete db.Sources[key];
+    Object.assign(db.Sources, Sources);
+    db.Feed = Feed;
+    if (Action !== "inspect") live.error = "";
+    if (follow && s.page === "trace" && !s.picks.length) {
+      const key = Feed.Rows?.[runs[previous.n].ID]?.Source;
+      const i = runs[key]?.Attempts.findIndex((a) => a.ID === previous.ID);
+      if (i >= 0) s.id = key + "." + i;
+    }
+    prepare();
+    return Feed.Rows?.[ID]?.Source;
+  } catch (err) {
+    live.error = `${ID ? "Could not inspect this run" : "Refresh failed"}: ${err.message}`;
+    if (/rate limit/i.test(err.message)) nextRefresh = Date.now() + 300000;
+  } finally {
+    live.busy = "";
+  }
+}
+function repaint() {
+  const focus = document.activeElement.dataset.do;
+  const opened = [...root.querySelectorAll("details[open]")].map(
+    (d) => d.querySelector("summary").textContent,
+  );
+  const scroll = root.querySelector(".dcontent pre")?.scrollTop;
+  render(true);
+  for (const d of root.querySelectorAll("details"))
+    if (opened.includes(d.querySelector("summary").textContent)) d.open = true;
+  if (scroll && root.querySelector(".dcontent pre")) root.querySelector(".dcontent pre").scrollTop = scroll;
+  if (focus) root.querySelector(`[data-do="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
+}
+async function poll(includeRecent = false) {
+  if (!watching() || pending || !db || !db.Feed) return;
+  const refresh = Date.now() >= nextRefresh;
+  const read = async (action, id) => {
+    pending = readLive(action, id);
+    await pending;
+    pending = null;
+    if (watching()) repaint();
+  };
+  if (refresh) await read("refresh");
+  if (live.error && /rate limit|Refresh failed/i.test(live.error)) return;
+  const recent = activity.filter((r) => !r.saved && (!r.Other || r.key));
+  const inspect = recent.filter(
+    (r, i) => r.running || ((refresh || includeRecent) && (r.Dirty || (i < 10 && !r.key))),
+  );
+  inspect.sort((a, b) => Number(b.running) - Number(a.running));
+  for (const row of inspect) {
+    if (!watching() || pending || /rate limit/i.test(live.error)) break;
+    await read("inspect", row.ID);
+  }
+}
+
+async function manual(action, id) {
+  if (pending) await pending;
+  live.error = "";
+  const row = db.Feed.Rows?.[id];
+  if (action === "inspect" && row && !row.Dirty && runs[row.Source]) return row.Source;
+  return readLive(action, id);
+}
 const checked = (kind) => [...root.querySelectorAll(`input[name=${kind}]:checked`)].map((x) => x.value);
 // Click actions, named by each control's data-do="action:value:index".
 // An action changes state and the click handler renders once afterwards.
@@ -157,13 +252,41 @@ const actions = {
     s[side === "0" ? "base" : "target"] = +index;
     s.pair = null;
   },
-  capture() {
-    s.capture = !s.capture;
+  scope(value) {
+    s.scope = value;
+    s.filter = "all";
+    prepare();
+  },
+  filter(value) {
+    s.filter = s.filter === value ? "all" : value;
   },
   allIssues: () => (s.allIssues = !s.allIssues),
-  candidates() {
-    s.candidatesOnly = !s.candidatesOnly;
+  async openRun(value) {
+    const id = decodeURIComponent(value);
+    const key = (await manual("inspect", id)) || db.Feed.Rows?.[id]?.Source;
+    if (runs[key]) go("trace", { id: key + ".0", detail: "Result" });
+    else if (!live.error)
+      s.notice = "GitHub hasn’t published a session yet. This run will refresh automatically.";
   },
+  async clearCache() {
+    if (
+      !confirm(
+        "Clear cached tasks and session logs? Saved recordings and eval sets will stay. Refresh will pause until you resume or reopen Mission Control.",
+      )
+    )
+      return;
+    await manual("clear");
+    live.paused = !live.error;
+  },
+  async refresh() {
+    live.paused = false;
+    if (pending) await pending;
+    await request();
+    await manual("refresh");
+    if (!live.error) setTimeout(() => poll(true), 0);
+  },
+  older: () => manual("older"),
+  archive: () => manual("archive"),
 
   importCase: () => pick([s.id]),
   pickRun: () => pick(runs[cases[s.id].n].reportIDs),
@@ -186,18 +309,6 @@ const actions = {
   },
   async reload() {
     await request();
-    if (!runOrder.length && !vals(db.Current).some((n) => runs[n].candidateOn))
-      s.notice = "No runs yet. Check that capture finished in the selected directory.";
-    s.capture = false;
-  },
-  async sync(_, __, button) {
-    db.Sync = "";
-    button.textContent = "Syncing…";
-    byId("syncResult").innerHTML = note(
-      `Reading issues and PRs labeled <code>${esc(ref.MissionControl.CandidateLabel)}</code> from GitHub…`,
-    );
-    await request({ Action: "sync" });
-    s.capture = false;
   },
   async freeze() {
     const Cases = s.picks.map((id, i) => ({
@@ -240,7 +351,17 @@ root.onclick = async (e) => {
   const page = s.page,
     label = button.innerHTML;
   // Block input while the server saves or grades.
-  root.inert = ["freeze", "grade", "store", "reload", "sync"].includes(act);
+  root.inert = [
+    "freeze",
+    "grade",
+    "store",
+    "reload",
+    "refresh",
+    "openRun",
+    "clearCache",
+    "archive",
+    "older",
+  ].includes(act);
   try {
     if ((await actions[act](v, index, button)) === false) return;
     root.inert = false;
@@ -254,11 +375,6 @@ root.onclick = async (e) => {
       root.querySelector(reveal[act])?.scrollIntoView({ block: "start" });
     else if (act === "pair") root.querySelector(".pairdetail")?.scrollIntoView({ block: "nearest" });
   } catch (err) {
-    if (act === "sync" && byId("syncResult")) {
-      button.innerHTML = label;
-      byId("syncResult").innerHTML = note(`Sync failed: ${esc(err.message)}`, "alert");
-      return;
-    }
     if (act === "grade") button.innerHTML = label;
     alert(err.message);
   } finally {
@@ -281,25 +397,8 @@ root.onchange = (e) => {
   const control = x.id ? byId(x.id) : root.querySelector(`[data-pick="${x.dataset.pick}"]`);
   control?.focus({ preventScroll: true });
 };
-root.oninput = ({ target }) => {
+root.oninput = () => {
   if (s.page === "save") updateReady();
-  if (!["issue", "pr", "tasks", "logs"].includes(target.id)) return;
-  const [issue, pr, tasks] = ["issue", "pr", "tasks"].map((id) => byId(id).value.trim());
-  const valid = /^[1-9]\d*$/;
-  const ids = tasks.split(/\s+/).filter(Boolean);
-  const ok =
-    (issue || pr || tasks) &&
-    (!issue || valid.test(issue)) &&
-    (!pr || (valid.test(pr) && pr !== issue)) &&
-    ids.every((id) => /^[\w-]+$/.test(id));
-  const args = [issue && "--issue " + issue, pr && "--pr " + pr, ...ids.map((id) => "--task " + id)];
-  if (byId("logs").checked) args.push("--logs");
-  byId("command").textContent =
-    cli("capture") + " " + (ok ? args.filter(Boolean).join(" ") : "--issue NUMBER");
-  root.querySelector('[data-do="copy"]').disabled = !ok;
-  byId("feedback").textContent = ok
-    ? "Run the command in a terminal, then reload."
-    : "Use distinct positive numbers without # or task IDs without URLs.";
 };
 function openLocation() {
   if (!db) return;
@@ -310,6 +409,13 @@ function openLocation() {
 window.addEventListener("hashchange", openLocation);
 window.addEventListener("DOMContentLoaded", () =>
   request()
-    .then(openLocation)
+    .then(() => {
+      openLocation();
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) poll();
+      });
+      setInterval(poll, 15000);
+      return poll();
+    })
     .catch((err) => (root.textContent = err.message)),
 );
