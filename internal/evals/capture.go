@@ -14,6 +14,8 @@ import (
 	"github.com/swnger/gh-factory/internal/githubapi"
 )
 
+type Label struct{ Name string }
+
 type Document struct {
 	ID          int64
 	Title, Body string
@@ -21,6 +23,7 @@ type Document struct {
 	Created     time.Time `json:"created_at"`
 	Updated     time.Time `json:"updated_at"`
 	User        struct{ Login string }
+	Labels      []Label `json:",omitempty"`
 }
 
 type Attempt struct {
@@ -139,8 +142,36 @@ func (r *Run) linkReports() {
 	}
 }
 
+func listTasks(ctx context.Context, repo githubapi.Repo) ([]task, error) {
+	var batches []struct{ Tasks []task }
+	if err := get(ctx, repo.Hostname(), "agents/repos/"+repo.FullName()+"/tasks?per_page=100", &batches, true); err != nil {
+		return nil, err
+	}
+	var tasks []task
+	for _, batch := range batches {
+		tasks = append(tasks, batch.Tasks...)
+	}
+	return tasks, nil
+}
+
 func capture(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool, tasks ...string) (Run, error) {
-	r := Run{Repo: repo.String(), Issue: issue, PR: pr, ID: strconv.Itoa(issue), Captured: time.Now().UTC()}
+	var listed []task
+	if issue > 0 || pr > 0 {
+		var err error
+		listed, err = listTasks(ctx, repo)
+		if err != nil {
+			return Run{}, err
+		}
+	}
+	r, err := record(ctx, repo, issue, pr, logs, listed, tasks)
+	if err == nil && len(r.Attempts) == 0 {
+		return r, fmt.Errorf("no matching sessions; supply --task ID for an unnumbered task. Existing history unchanged")
+	}
+	return r, err
+}
+
+func record(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool, listed []task, tasks []string) (Run, error) {
+	r := Run{Repo: repo.String(), Issue: issue, PR: pr, ID: strconv.Itoa(issue), Captured: time.Now().UTC(), Attempts: []Attempt{}}
 	host := repo.Hostname()
 	rest := "repos/" + repo.FullName() + "/"
 	web := "https://" + repo.Qualified()
@@ -189,19 +220,13 @@ func capture(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool,
 	var ids []string
 	labels := map[string]string{}
 	if issue > 0 || pr > 0 {
-		var batches []struct{ Tasks []task }
-		if err := get(ctx, host, path+"?per_page=100", &batches, true); err != nil {
-			return r, err
-		}
-		for _, batch := range batches {
-			for _, t := range batch.Tasks {
-				if label := r.match(t); label != "" {
-					ids = append(ids, t.ID)
-					labels[t.ID] = label
-				}
+		for _, t := range listed {
+			if label := r.match(t); label != "" && labels[t.ID] == "" {
+				ids = append(ids, t.ID)
+				labels[t.ID] = label
 			}
 		}
-		r.Warnings = append(r.Warnings, "Automatic matching includes only numbered tasks. Associations are supplied at capture.")
+		r.Warnings = append(r.Warnings, "Automatic task matching includes only numbered tasks. Supply --task for other sessions.")
 	}
 	// A schedule or completion trigger has no issue number. Only include those
 	// tasks by explicit ID, never by proximity to a numbered session.
@@ -246,11 +271,13 @@ func capture(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool,
 			r.Attempts = append(r.Attempts, a)
 		}
 	}
-	if len(r.Attempts) == 0 {
-		return r, fmt.Errorf("no matching sessions; supply --task ID for an unnumbered task. Existing history unchanged")
-	}
-	slices.SortFunc(r.Attempts, func(a, b Attempt) int { return a.Start.Compare(b.Start) })
-	if issue == 0 && pr == 0 {
+	slices.SortFunc(r.Attempts, func(a, b Attempt) int {
+		if d := a.Start.Compare(b.Start); d != 0 {
+			return d
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	if issue == 0 && pr == 0 && len(r.Attempts) > 0 {
 		r.ID = "task:" + tasks[0]
 		r.Source = Document{Title: r.Attempts[0].Trigger, Created: r.Attempts[0].Start}
 	}

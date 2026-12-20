@@ -11,6 +11,37 @@ import (
 func main() {
 	args := os.Args[1:]
 	host := os.Getenv("TEST_GH_HOST")
+	if len(args) == 14 && strings.Join(args[:10], " ") == "api --hostname "+host+" graphql --paginate --slurp -f owner=a -f repo=b" {
+		query := args[13]
+		if !strings.HasPrefix(query, "query=query(") || !strings.Contains(query, "label(name:$label)") || !strings.Contains(query, "after:$endCursor") || !strings.Contains(query, "includeClosedPrs:true") {
+			os.Exit(1)
+		}
+		const page = `{"data":{"repository":{"label":{"items":{"nodes":[%s]}}}}}`
+		const pair = `{"number":%d,"links":{"nodes":[{"number":%d,"repository":{"nameWithOwner":"A/B"},"back":{"nodes":[{"number":%d,"repository":{"nameWithOwner":"a/b"}}]}}]}}`
+		var rows []string
+		if os.Getenv("TEST_SYNC") == "removed" {
+			fmt.Println(`[{"data":{"repository":{"label":null}}}]`)
+			return
+		}
+		switch {
+		case strings.Contains(query, "items: issues(") && strings.Contains(query, "states:[OPEN,CLOSED]"):
+			if args[11] == "label=eval: candidate" {
+				rows = append(rows, fmt.Sprintf(page, fmt.Sprintf(pair, 7, 8, 7)))
+				rows = append(rows, fmt.Sprintf(page, `{"number":9,"links":{"nodes":[{"number":8,"repository":{"nameWithOwner":"a/elsewhere"}}]}}`))
+			}
+		case strings.Contains(query, "items: pullRequests(") && strings.Contains(query, "states:[OPEN,CLOSED,MERGED]"):
+			if args[11] == "label=save for review" || os.Getenv("TEST_SYNC") == "both" {
+				rows = append(rows, fmt.Sprintf(page, fmt.Sprintf(pair, 8, 7, 8)))
+			}
+		default:
+			os.Exit(1)
+		}
+		if len(rows) == 0 {
+			rows = append(rows, fmt.Sprintf(page, ""))
+		}
+		fmt.Println("[" + strings.Join(rows, ",") + "]")
+		return
+	}
 	if len(args) == 6 && args[0] == "agent-task" && args[1] == "view" && strings.Join(args[3:], " ") == "--log -R "+host+"/a/b" {
 		fmt.Print(host + ":" + args[2])
 		return
@@ -20,13 +51,24 @@ func main() {
 	}
 	switch strings.Join(args[7:], " ") {
 	case "repos/a/b/issues/7":
-		fmt.Printf(`{"html_url":"https://%s/a/b/issues/7","title":"Check invoice totals","created_at":"2025-01-01T00:00:00Z"}`, host)
+		fmt.Printf(`{"html_url":"https://%s/a/b/issues/7","title":"Check invoice totals","created_at":"2025-01-01T00:00:00Z","labels":[{"name":"bug"},{"name":"eval: candidate"}]}`, host)
 	case "repos/a/b/issues/8":
 		fmt.Printf(`{"html_url":"https://%s/a/b/pull/8"}`, host)
+	case "repos/a/b/issues/9":
+		if os.Getenv("TEST_SYNC") == "fail" {
+			os.Exit(1)
+		}
+		fmt.Printf(`{"html_url":"https://%s/a/b/issues/9","title":"Clarify the refund policy","created_at":"2025-01-03T00:00:00Z","labels":[{"name":"eval: candidate"}]}`, host)
+	case "repos/a/b/issues/9/comments?per_page=100 --paginate --slurp", "repos/a/b/issues/9/events?per_page=100 --paginate --slurp":
+		fmt.Println(`[[]]`)
 	case "repos/a/b/issues/7/comments?per_page=100 --paginate --slurp":
 		fmt.Printf(`[[],[{"id":22,"html_url":"https://%s/a/b/issues/7#issuecomment-22","user":{"login":"Copilot"},"created_at":"2025-01-01T00:01:00Z","updated_at":"2025-01-01T00:01:00Z","body":"bug: check rounding when adding invoice lines."}]]`, host)
 	case "repos/a/b/pulls/8":
-		fmt.Printf(`{"id":8000000008,"html_url":"https://%s/a/b/pull/8"}`, host)
+		extra := ""
+		if os.Getenv("TEST_SYNC") == "both" {
+			extra = `,{"name":"eval: candidate"}`
+		}
+		fmt.Printf(`{"id":8000000008,"html_url":"https://%s/a/b/pull/8","labels":[{"name":"save for review"}%s]}`, host, extra)
 	case "repos/a/b/pulls/8/commits?per_page=100 --paginate --slurp":
 		fmt.Println(`[[{"sha":"0123456789abcdef0123456789abcdef01234567"}]]`)
 	case "repos/a/b/issues/8/comments?per_page=100 --paginate --slurp":
@@ -34,6 +76,13 @@ func main() {
 	case "repos/a/b/issues/7/events?per_page=100 --paginate --slurp", "repos/a/b/issues/8/events?per_page=100 --paginate --slurp":
 		fmt.Println(`[[]]`)
 	case "agents/repos/a/b/tasks?per_page=100 --paginate --slurp":
+		if path := os.Getenv("TEST_TASK_LIST"); path != "" {
+			f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+			if err != nil {
+				os.Exit(1)
+			}
+			f.Close()
+		}
 		fmt.Println(`[{"tasks":[
 			{"id":"other","name":"Running automation \"Factory / Triage\" for issue #70"},
 			{"id":"wrong-pull","name":"Running automation \"Factory / Verification\" for updated pull request #8","artifacts":[{"type":"pull","data":{"id":8}}]},

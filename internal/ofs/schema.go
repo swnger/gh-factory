@@ -65,6 +65,30 @@ func validate(name string, v any) error {
 	return s[name].Validate(v)
 }
 
+// MissionControl is local metadata. Both validation and the historical
+// revision reader decode it without adding anything to worker settings.
+type MissionControl struct {
+	CandidateLabel string `yaml:"candidate_label"`
+}
+
+func (m *MissionControl) UnmarshalYAML(node *yaml.Node) error {
+	var fields map[string]any
+	if err := node.Decode(&fields); err != nil {
+		return fmt.Errorf("x-mission-control: %w", err)
+	}
+	for key, value := range fields {
+		if key != "candidate_label" {
+			return fmt.Errorf("x-mission-control: unknown setting %q", key)
+		}
+		label, ok := value.(string)
+		if !ok || strings.TrimSpace(label) == "" {
+			return fmt.Errorf("x-mission-control.candidate_label: expected a nonblank label name")
+		}
+		m.CandidateLabel = strings.TrimSpace(label)
+	}
+	return nil
+}
+
 // Validate the JSON data model, then decode the same node so that ordered
 // mappings retain their source order. The upstream schemas leave extensions open.
 func decode(data []byte, kind string, dst any) error {

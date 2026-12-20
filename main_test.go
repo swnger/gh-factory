@@ -76,7 +76,8 @@ func TestControlCommands(t *testing.T) {
 
 func TestInvalidCaptureLeavesNoHistory(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	for _, flags := range [][]string{nil, {"--issue", "0"}, {"--issue", "7", "--pr", "7"}, {"--issue", "7", "--pr", "-1"}, {"--issue", "7", "--pr", "0"}} {
+	for _, flags := range [][]string{nil, {"--issue", "0"}, {"--issue", "7", "--pr", "7"}, {"--issue", "7", "--pr", "-1"}, {"--issue", "7", "--pr", "0"},
+		{"--candidates", "--issue", "7"}, {"--candidates", "--pr", "8"}, {"--candidates", "--task", "follow"}} {
 		dir := filepath.Join(t.TempDir(), "history")
 		args := []string{"capture", "-R", "a/b", "--data-dir", dir}
 		if _, err := cli(t, append(args, flags...)...); err == nil || !strings.Contains(err.Error(), "--issue") {

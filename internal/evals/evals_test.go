@@ -17,13 +17,20 @@ import (
 	"github.com/swnger/gh-factory/internal/githubapi"
 )
 
-func TestCaptureReadOnly(t *testing.T) {
+func fakeGitHub(t *testing.T) {
+	t.Helper()
 	dir := t.TempDir()
 	if out, err := exec.Command("go", "build", "-o", dir, "testdata/gh.go").CombinedOutput(); err != nil {
 		t.Fatalf("build fixture: %v: %s", err, out)
 	}
-	t.Setenv("PATH", dir)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("TEST_GH_HOST", "github.com")
+	t.Setenv("TEST_SYNC", "")
+	t.Setenv("TEST_TASK_LIST", "")
+}
+
+func TestCaptureReadOnly(t *testing.T) {
+	fakeGitHub(t)
 	repo := githubapi.Repo{Owner: "a", Name: "b"}
 	r, err := capture(t.Context(), repo, 7, 0, false)
 	if err != nil {
@@ -95,6 +102,9 @@ func TestCaptureReadOnly(t *testing.T) {
 			run := view.Sources[view.Current["7"]]
 			if view.Repo != key || view.QualifiedRepo != host+"/a/b" || len(view.Sources) != 1 || run.Repo != key || len(run.Attempts) != 2 || len(run.Warnings) != 1 {
 				t.Fatalf("wrong history for %s: %+v", key, view)
+			}
+			if len(run.Source.Labels) != 2 || run.Source.Labels[1].Name != "eval: candidate" || len(run.Pull.Labels) != 1 || run.Pull.Labels[0].Name != "save for review" {
+				t.Fatalf("lost issue or PR labels: %+v, %+v", run.Source.Labels, run.Pull.Labels)
 			}
 			pr := run.Attempts[1]
 			if pr.Log != host+":pr-attempt" || pr.Report == nil || pr.Report.URL != "https://"+host+"/a/b/pull/8#issuecomment-23" {

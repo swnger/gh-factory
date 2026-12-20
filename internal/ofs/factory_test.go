@@ -198,6 +198,10 @@ func replace(t *testing.T, dir, path, old, next string) {
 
 func TestCompilerDiagnostics(t *testing.T) {
 	for _, test := range []struct{ path, old, new, want string }{
+		{"factory.yaml", "workerDefaults:", "x-mission-control: {candidate_label: 'eval: example'}\nworkerDefaults:", ""},
+		{"factory.yaml", "workerDefaults:", "x-mission-control: {candidate_label: ' '}\nworkerDefaults:", "candidate_label"},
+		{"factory.yaml", "workerDefaults:", "x-mission-control: {candidate_label: false}\nworkerDefaults:", "candidate_label"},
+		{"factory.yaml", "workerDefaults:", "x-mission-control: {candidate_lable: example}\nworkerDefaults:", "candidate_lable"},
 		{"factory.yaml", "workerDefaults:", "defaults:", "workerDefaults"},
 		{"factory.yaml", "worker: foreman", "worker: triage", "blueprint.worker"},
 		{"factory.yaml", "to: triage", "to: end", "start.to"},

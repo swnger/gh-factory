@@ -37,6 +37,32 @@ async function saveSet(page, name, checks = "Review") {
   await page.waitForSelector(`h1:text-is("${name}")`);
 }
 
+test("the factory's candidate label filters runs without changing attention or grading", async () => {
+  for (const [triage, label, origin, title] of [
+    [false, "eval: candidate", "PR #20", "Format elapsed time"],
+    [true, "save for review", "issue #17", "Update the getting started guide"],
+  ]) {
+    const page = await open("", triage ? 390 : 1160, triage);
+    const filter = page.getByRole("button", { name: "Eval candidates 1" });
+    assert.equal(await page.locator(".run").count(), 3);
+    assert.equal(await page.locator(".run .candidate").count(), 1);
+    assert.equal(await page.locator(".issue, .tray").count(), 0);
+    await filter.click();
+    assert.equal(await filter.getAttribute("aria-pressed"), "true");
+    assert.deepEqual(await page.locator(".run .title").allTextContents(), [title]);
+    assert.match(await page.locator(".run .status").innerText(), /Sessions complete/);
+    await page.locator(".run").click();
+    assert.equal((await page.locator(".lede .candidate").innerText()).trim(), `${label} on ${origin}`);
+    await page.goBack();
+    assert.equal(await filter.getAttribute("aria-pressed"), "true");
+    await filter.click();
+    assert.equal(await page.locator(".run").count(), 3);
+    await page.locator('[data-do="capture"]').click();
+    assert.equal(await page.locator(".capture p code").innerText(), label);
+    assert.deepEqual(page.problems, []);
+  }
+});
+
 test("repo-triage maps the actual dependency and treats a summary-only session as complete", async () => {
   const page = await open("", 320, true);
   assert.equal(await page.locator("h1").innerText(), "Repo Triage Factory");
@@ -230,4 +256,30 @@ test("pages use the bundled Geist faces and only the three type weights", async 
   );
   for (const face of ["Geist 400", "Geist 500", "Geist 600", "Geist Mono 400"])
     assert.ok(loaded.includes(face), `${face} did not load: ${loaded}`);
+});
+
+test("sync reads labeled pairs and keeps unmatched candidates out of runs", async () => {
+  const page = await open("", 1160);
+  const button = page.getByRole("button", { name: "Sync candidates" });
+  await button.click();
+  await page.locator("#syncResult", { hasText: "2 new" }).waitFor({ timeout: 5000 });
+  assert.match(await page.locator("#syncResult").innerText(), /1 without sessions/);
+  assert.equal(await page.locator(".run").count(), 4);
+  assert.equal(await page.locator(".run .candidate").count(), 1);
+  assert.match(await page.locator(".run", { hasText: "Check invoice totals" }).innerText(), /#7 · PR #8/);
+  assert.equal(
+    await page.getByRole("link", { name: "Issue #9" }).getAttribute("href"),
+    "https://github.com/a/b/issues/9",
+  );
+  await page.setViewportSize({ width: 390, height: 800 });
+  await button.click();
+  await page.locator("#syncResult", { hasText: "2 unchanged" }).waitFor({ timeout: 5000 });
+  await page.reload();
+  await page.getByRole("link", { name: "Issue #9" }).waitFor();
+  await page.route("**/api", (route) => route.fulfill({ status: 400, body: "Check GitHub access" }));
+  await button.click();
+  await page.locator("#syncResult", { hasText: "Sync failed" }).waitFor();
+  assert.ok(await button.isEnabled());
+  assert.equal(await page.locator(".run").count(), 4);
+  assert.deepEqual(page.problems, []);
 });

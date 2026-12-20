@@ -198,10 +198,12 @@ func saveSnapshots[T any](tx *sql.Tx, repo, kind string, records map[string]T) e
 	return nil
 }
 
-func (l Library) capture(r Run) {
-	key := digest(r)
-	l.Current[r.ID] = key
-	l.Sources[key] = r
+func (l Library) capture(runs ...Run) {
+	for _, r := range runs {
+		key := digest(r)
+		l.Current[r.ID] = key
+		l.Sources[key] = r
+	}
 	keep := map[string]bool{}
 	for _, id := range l.Current {
 		keep[id] = true

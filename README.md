@@ -76,6 +76,9 @@ printed URL to inspect sessions, freeze cases, grade reports offline with Vally
 and compare revisions. Run `gh factory capture` with `--issue NUMBER`,
 `--pr NUMBER`, `--task ID` or a combination, then reload the UI. Use
 `-R [HOST/]OWNER/REPO` on both commands to read history from a different repository.
+To [flag an eval candidate](docs/evals.md#flag-an-eval-candidate-on-github),
+label the issue or PR `eval: candidate`, then choose **Sync candidates**
+or run `gh factory capture --candidates`. You can change the label in `factory.yaml`.
 The [eval guide](docs/evals.md) walks through the review pair, local SQLite
 storage and the comparison contract. Eval commands never enable automations.
 
@@ -284,7 +287,7 @@ flowchart TB
 
   cli -- "push source and skills" --> repo
   cli -- "plan · apply · pull · delete" --> auto
-  evals -- "evals capture reads tasks" --> auto
+  evals -- "capture and candidate sync read tasks" --> auto
   repo -- "issue, PR and label events" --> auto
   auto -- "one session per run" --> runtime
   runtime -- "comments · labels<br/>commits · draft PR" --> repo
@@ -293,8 +296,8 @@ flowchart TB
 
 `gh factory` compiles and checks the factory offline. `plan`, `apply`,
 `pull` and `delete` call the agent automations API with your `gh` login.
-`evals` serves a loopback UI and stores cases in local SQLite. Only
-`evals capture` reads from GitHub. Commit and push the source and the
+`control` serves a loopback UI and stores cases in local SQLite. Only
+`capture` and **Sync candidates** read from GitHub for evals. Commit and push the source and the
 generated skills yourself.
 
 GitHub stores the automation definitions outside Git. A repository event or

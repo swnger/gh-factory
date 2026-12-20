@@ -69,6 +69,8 @@ h3{font-size:13.5px}
 .lede>*{display:inline-flex;align-items:center;gap:5px}
 .lede svg{width:13px;height:13px}
 .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#syncResult:empty{display:none}
+#syncResult{overflow-wrap:anywhere}
 
 /* Controls */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:36px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--paper);font-size:13.5px;white-space:nowrap}
@@ -115,6 +117,8 @@ details[open]>summary:before{transform:rotate(45deg)}
 .item .main{flex:1;display:grid;gap:1px}
 .item .title{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item .sub{font-size:12.5px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.candidate{color:var(--linkInk);overflow-wrap:anywhere}
+.candidate svg.i,.chip svg.i{width:13px;height:13px;vertical-align:-2px}
 .item .status{display:flex;align-items:center;gap:10px;flex:none}
 .chev{color:var(--half);width:15px;height:15px}
 .empty{padding:28px 24px;color:var(--sub);display:grid;gap:10px;justify-items:start}
@@ -283,6 +287,7 @@ button.item.run,.att .open{display:grid;grid-template-columns:1fr 15px;gap:6px 1
 .detail{padding:16px}
 }
 @media(max-width:440px){
+.home .actions .btn{padding:0 9px;gap:5px;font-size:13px}
 .tray .wide,.tray .btn svg{display:none}.tray .btn.sm{padding:0 9px}
 .scale span:nth-child(even){display:none}
 .timeline{--who:118px;--dur:46px}

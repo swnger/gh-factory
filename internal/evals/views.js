@@ -1,6 +1,7 @@
 function captureGuide(first) {
   return card(
-    `<div class="capture"><div class="stack tight"><h2>${first ? "Capture your first run" : "Capture a run"}</h2><p class="muted">Enter an issue, a pull request or both. For scheduled runs and other tasks without a number, enter the GitHub task ID.</p></div>
+    `<div class="capture"><div class="stack tight"><h2>${first ? "Capture your first run" : "Capture a run"}</h2><p class="muted">Enter an issue, a pull request or both. For scheduled runs and other tasks without a number, enter the GitHub task ID.</p>
+    <p class="muted">Or label an issue or PR <code>${esc(ref.MissionControl.CandidateLabel)}</code> on GitHub and choose Sync candidates.</p></div>
     <div class="row wrap"><label class="field">Issue<input id="issue" inputmode="numeric" placeholder="19"></label>
     <label class="field">Pull request<input id="pr" inputmode="numeric" placeholder="20"></label>
     <label class="field">Task IDs<input id="tasks" placeholder="Separate with spaces"></label></div>
@@ -14,15 +15,47 @@ function captureGuide(first) {
 function overview() {
   const map = layout();
   const sessions = runOrder.reduce((n, k) => n + runs[k].spans.length, 0);
-  const title = head(esc(ref.Name), {
-    sub: runOrder.length
-      ? `<span>${plural(runOrder.length, "run")}</span><span>${plural(sessions, "session")}</span><span>Definition <code>${ref.SHA.slice(0, 7)}</code></span>`
-      : "No runs captured yet",
-    actions: runOrder.length
-      ? btn("capture", ic("plus") + "Capture run", "btn", `aria-expanded="${!!s.capture}"`)
-      : "",
-  });
-  if (!runOrder.length) return title + captureGuide(true) + map;
+  const label = esc(ref.MissionControl.CandidateLabel);
+  const pending = vals(db.Current)
+    .map((n) => runs[n])
+    .filter((r) => !r.Attempts.length && r.candidateOn);
+  const unmatched = pending.length
+    ? sec(
+        "Candidates without sessions",
+        card(
+          pending
+            .map((r) => {
+              const links = [
+                r.Issue && link("issues/" + r.Issue, `Issue #${r.Issue}`),
+                r.PR && link("pull/" + r.PR, `PR #${r.PR}`),
+              ].filter(Boolean);
+              return `<div class="item"><span class="main"><span class="title">${esc(r.Source.Title)}</span><span class="row wrap sm">${links.join("")}</span></span></div>`;
+            })
+            .join(""),
+        ) +
+          `<p class="muted sm">No matching sessions found. Sync again later or capture a specific task by ID.</p>`,
+        "",
+        pending.length,
+      )
+    : "";
+  const title =
+    head(esc(ref.Name), {
+      sub: runOrder.length
+        ? `<span>${plural(runOrder.length, "run")}</span><span>${plural(sessions, "session")}</span><span>Definition <code>${ref.SHA.slice(0, 7)}</code></span>`
+        : "No runs captured yet",
+      actions:
+        btn(
+          "sync",
+          ic("again") + "Sync candidates",
+          "btn",
+          `title="Read issues and PRs labeled ${label} from GitHub"`,
+        ) +
+        (runOrder.length
+          ? btn("capture", ic("plus") + "Capture run", "btn", `aria-expanded="${!!s.capture}"`)
+          : ""),
+    }) +
+    `<div id="syncResult" role="status">${db.Sync ? note(`<code>${label}</code> · ${esc(db.Sync)}`, "check") : ""}</div>`;
+  if (!runOrder.length) return title + unmatched + captureGuide(true) + map;
   const extra = matches(outside).length;
   const issues = problems();
   const attention = issues.length
@@ -46,16 +79,19 @@ function overview() {
         issues.length,
       )
     : "";
+  const candidates = runOrder.filter((n) => runs[n].candidateOn);
+  const visible = s.candidatesOnly ? candidates : runOrder;
   const runList = sec(
     "Runs",
     card(
-      runOrder
+      visible
         .map((n) => {
           const r = runs[n],
             [tone, label] = runStatus(r);
           const meta = [
             r.tag,
             r.PR && r.Issue ? `PR #${r.PR}` : "",
+            r.candidateOn && `<span class="candidate">${ic("tag")} Eval candidate</span>`,
             day(r.Source.created_at),
             r.spans.every((a) => a.to > 0) ? elapsed(r.duration) : "",
           ].filter(Boolean);
@@ -69,20 +105,28 @@ function overview() {
             "attempt:" + n + ".0",
             `<span class="main"><span class="title">${esc(r.Source.Title)}</span><span class="sub">${meta.join(" · ")}</span></span><span class="strip" aria-hidden="true">${strip}</span><span class="status">${signal(tone, label)}</span>${chevron()}`,
             "item run",
-            `aria-label="Open run ${r.tag}: ${esc(r.Source.Title)}, ${label}"`,
+            `aria-label="Open run ${r.tag}: ${esc(r.Source.Title)}, ${label}${r.candidateOn ? ", eval candidate" : ""}"`,
           );
         })
         .join(""),
     ),
-    "",
-    runOrder.length,
+    candidates.length
+      ? btn(
+          "candidates",
+          `${ic("tag")} Eval candidates <span class="n">${candidates.length}</span>`,
+          "chip",
+          `aria-pressed="${!!s.candidatesOnly}"`,
+        )
+      : "",
+    visible.length,
   );
   return (
     title +
     (s.capture ? captureGuide(false) : "") +
     `<section class="sec">${map}${extra ? `<div class="maphint">${btn("stage:" + outside, `${plural(extra, "session")} not mapped to this definition ${ic("right")}`, "link")}</div>` : ""}</section>` +
     attention +
-    runList
+    runList +
+    unmatched
   );
 }
 function sessionPick(a, label) {
@@ -210,6 +254,8 @@ function trace() {
       signal(tone, label),
       r.Issue ? link("issues/" + r.Issue, r.tag) : "",
       r.PR ? link("pull/" + r.PR, "PR #" + r.PR) : "",
+      r.candidateOn &&
+        `<span class="candidate">${ic("tag")} ${esc(ref.MissionControl.CandidateLabel)} on ${r.candidateOn}</span>`,
       `<span>${day(r.Source.created_at)} · ${r.Source.created_at.slice(11, 16)} UTC</span>`,
       r.spans.every((x) => x.to > 0) ? `<span>${elapsed(r.duration)}</span>` : "",
       credits ? `<span>${credits}</span>` : "",

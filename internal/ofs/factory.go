@@ -91,15 +91,16 @@ type repository struct {
 	Deferred       bool   `yaml:"deferred,omitempty"`
 }
 type manifest struct {
-	Version     string `yaml:"schemaVersion"`
-	Name        string
-	Description string       `yaml:"description,omitempty"`
-	Repos       []repository `yaml:"repositories"`
-	Forges      []string     `yaml:"codeForges,omitempty"`
-	Defaults    layer        `yaml:"workerDefaults"`
-	Blueprint   *scope       `yaml:"blueprint,omitempty"`
-	Hooks       []hookSource `yaml:"hooks,omitempty"`
-	Copilot     struct {
+	Version        string `yaml:"schemaVersion"`
+	Name           string
+	Description    string         `yaml:"description,omitempty"`
+	Repos          []repository   `yaml:"repositories"`
+	Forges         []string       `yaml:"codeForges,omitempty"`
+	Defaults       layer          `yaml:"workerDefaults"`
+	Blueprint      *scope         `yaml:"blueprint,omitempty"`
+	Hooks          []hookSource   `yaml:"hooks,omitempty"`
+	MissionControl MissionControl `yaml:"x-mission-control,omitempty"`
+	Copilot        struct {
 		Host  string               `yaml:"host,omitempty"`
 		Type  string               `yaml:"type"`
 		Group *githubapi.GroupSpec `yaml:"group,omitempty"`

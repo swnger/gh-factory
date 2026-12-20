@@ -86,12 +86,13 @@ func (b *Blueprint) scope(node *yaml.Node, parent string) error {
 }
 
 type Revision struct {
-	SHA       string `yaml:"-"`
-	Directory string `yaml:"-"`
-	Summary   string `yaml:"-"`
-	Name      string
-	Blueprint Blueprint
-	Defaults  struct {
+	SHA            string `yaml:"-"`
+	Directory      string `yaml:"-"`
+	Summary        string `yaml:"-"`
+	Name           string
+	Blueprint      Blueprint
+	MissionControl ofs.MissionControl `yaml:"x-mission-control"`
+	Defaults       struct {
 		Copilot toolSettings `yaml:"x-copilot"`
 	} `yaml:"workerDefaults" json:"-"`
 	Automations []Automation      `yaml:"-"`
@@ -100,6 +101,7 @@ type Revision struct {
 
 func revision(ctx context.Context, ref, dir string) (Revision, error) {
 	r := Revision{Files: map[string]string{}}
+	r.MissionControl.CandidateLabel = "eval: candidate"
 	b, err := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "--end-of-options", ref+"^{commit}").Output()
 	if err != nil {
 		return r, fmt.Errorf("cannot resolve local commit %q. Run inside the factory's Git checkout and check that the commit exists", ref)

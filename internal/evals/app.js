@@ -6,6 +6,7 @@ const root = document.getElementById("app"),
     check: '<path d="m4 12 5 5L20 6"/>',
     x: '<path d="M6 6l12 12M6 18 18 6"/>',
     plus: '<path d="M5 12h14m-7-7v14"/>',
+    tag: '<path d="M3 3h9l9 9-9 9-9-9Z"/><circle cx="8" cy="8" r="1.3"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.2"/>',
     alert: '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4m0 3v.2"/>',
     again: '<path d="M3 4v6h6M4 10a8.5 8.5 0 1 1 .7 6"/>',
@@ -197,11 +198,20 @@ function prepare() {
   }
   runs = db.Sources;
   cases = {};
-  runOrder = vals(db.Current).sort(
-    (a, b) => secs(runs[b].Source.created_at) - secs(runs[a].Source.created_at),
-  );
+  runOrder = vals(db.Current)
+    .filter((n) => runs[n].Attempts.length)
+    .sort((a, b) => secs(runs[b].Source.created_at) - secs(runs[a].Source.created_at));
+  const candidateLabel = ref.MissionControl.CandidateLabel.toLowerCase();
+  const nominated = (doc) => doc?.Labels?.some((label) => label.Name.toLowerCase() === candidateLabel);
   for (const [n, r] of Object.entries(runs)) {
     r.tag = r.Issue ? `#${r.Issue}` : r.PR ? `PR #${r.PR}` : `Task ${esc(r.ID.slice(5, 13))}`;
+    r.candidateOn = [
+      r.Issue && nominated(r.Source) && `issue #${r.Issue}`,
+      r.PR && nominated(r.Pull) && `PR #${r.PR}`,
+    ]
+      .filter(Boolean)
+      .join(" and ");
+    if (!r.Attempts.length) continue;
     r.start = Math.min(secs(r.Source.created_at), ...r.Attempts.map((a) => secs(a.created_at)));
     r.duration = Math.max(
       1,
@@ -240,6 +250,7 @@ function prepare() {
     }
     r.reportIDs = r.spans.filter((a) => a.Report).map((a) => a.id);
   }
+  if (!runOrder.some((n) => runs[n].candidateOn)) s.candidatesOnly = false;
   covered.clear();
   if (!stages[s.stage] && !edges[s.stage] && s.stage !== outside)
     s.stage = order.find((k) => matches(k).length) || order[0] || outside;

@@ -20,6 +20,7 @@ func TestBrowser(t *testing.T) {
 	if err := probe.Run(); err != nil {
 		t.Skip("run npm ci and npx playwright install chromium in the repository root for browser tests")
 	}
+	fakeGitHub(t)
 	dir := t.TempDir()
 	db, err := open(dir)
 	if err != nil {
@@ -41,16 +42,19 @@ func TestBrowser(t *testing.T) {
 	}
 	// Issue 19 recovers through an autofix; issue 18 never leaves a report.
 	const sha = "abc1234567890123456789012345678901234567"
-	l.capture(Run{ID: "19", Issue: 19, PR: 20, Source: Document{Title: "Format elapsed time", Created: start}, Commits: []json.RawMessage{json.RawMessage(`{"sha":"` + sha + `"}`)}, Attempts: []Attempt{
-		session("r1", "Factory / Review", "for new pull request #20", 1, "Head SHA: `"+sha+"`\nReview: CHANGES REQUESTED"),
-		session("f1", "Factory / Autofix", "for pull request #20", 4, "Fixed the scope"),
-		session("r2", "Factory / Review", "for updated pull request #20", 7, "Review: NO BLOCKERS"),
-	}})
+	l.capture(Run{ID: "19", Issue: 19, PR: 20,
+		Source:  Document{Title: "Format elapsed time", Created: start, Labels: []Label{{Name: "eval:candidate"}}},
+		Pull:    Document{Labels: []Label{{Name: "Eval: Candidate"}}},
+		Commits: []json.RawMessage{json.RawMessage(`{"sha":"` + sha + `"}`)}, Attempts: []Attempt{
+			session("r1", "Factory / Review", "for new pull request #20", 1, "Head SHA: `"+sha+"`\nReview: CHANGES REQUESTED"),
+			session("f1", "Factory / Autofix", "for pull request #20", 4, "Fixed the scope"),
+			session("r2", "Factory / Review", "for updated pull request #20", 7, "Review: NO BLOCKERS"),
+		}})
 	l.capture(Run{ID: "18", Issue: 18, Source: Document{Title: "Build a calculator", Created: start}, Attempts: []Attempt{
 		session("i1", "Factory / Implementation", "for issue #18", 1, ""),
 		session("i2", "Factory / Implementation", "for issue #18", 4, ""),
 	}})
-	l.capture(Run{ID: "17", Issue: 17, Source: Document{Title: "Update the getting started guide", Created: start}, Attempts: []Attempt{
+	l.capture(Run{ID: "17", Issue: 17, Source: Document{Title: "Update the getting started guide", Created: start, Labels: []Label{{Name: "save for review"}}}, Attempts: []Attempt{
 		session("classify", "Issue Triage", "for new issue #17", 1, "docs: add setup instructions"),
 		session("follow", "PR Follow-up", "automation_completed", 4, ""),
 	}})
@@ -66,6 +70,16 @@ func TestBrowser(t *testing.T) {
 	for _, example := range []string{"reference-factory", "repo-triage"} {
 		if err := os.CopyFS(example, os.DirFS(filepath.Join(here, "../../examples", example))); err != nil {
 			t.Fatal(err)
+		}
+		if example == "repo-triage" {
+			path := filepath.Join(example, "factory.yaml")
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, append(data, "\nx-mission-control:\n  candidate_label: save for review\n"...), 0600); err != nil {
+				t.Fatal(err)
+			}
 		}
 		git("add", example)
 		git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--no-gpg-sign", "-qm", example)

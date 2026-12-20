@@ -157,8 +157,13 @@ const actions = {
     s[side === "0" ? "base" : "target"] = +index;
     s.pair = null;
   },
-  capture: () => (s.capture = !s.capture),
+  capture() {
+    s.capture = !s.capture;
+  },
   allIssues: () => (s.allIssues = !s.allIssues),
+  candidates() {
+    s.candidatesOnly = !s.candidatesOnly;
+  },
 
   importCase: () => pick([s.id]),
   pickRun: () => pick(runs[cases[s.id].n].reportIDs),
@@ -181,10 +186,17 @@ const actions = {
   },
   async reload() {
     await request();
-    if (!runOrder.length) {
-      byId("feedback").textContent = "No runs yet. Check that capture finished in the directory above.";
-      return false;
-    }
+    if (!runOrder.length && !vals(db.Current).some((n) => runs[n].candidateOn))
+      s.notice = "No runs yet. Check that capture finished in the selected directory.";
+    s.capture = false;
+  },
+  async sync(_, __, button) {
+    db.Sync = "";
+    button.textContent = "Syncing…";
+    byId("syncResult").innerHTML = note(
+      `Reading issues and PRs labeled <code>${esc(ref.MissionControl.CandidateLabel)}</code> from GitHub…`,
+    );
+    await request({ Action: "sync" });
     s.capture = false;
   },
   async freeze() {
@@ -228,7 +240,7 @@ root.onclick = async (e) => {
   const page = s.page,
     label = button.innerHTML;
   // Block input while the server saves or grades.
-  root.inert = ["freeze", "grade", "store", "reload"].includes(act);
+  root.inert = ["freeze", "grade", "store", "reload", "sync"].includes(act);
   try {
     if ((await actions[act](v, index, button)) === false) return;
     root.inert = false;
@@ -242,6 +254,11 @@ root.onclick = async (e) => {
       root.querySelector(reveal[act])?.scrollIntoView({ block: "start" });
     else if (act === "pair") root.querySelector(".pairdetail")?.scrollIntoView({ block: "nearest" });
   } catch (err) {
+    if (act === "sync" && byId("syncResult")) {
+      button.innerHTML = label;
+      byId("syncResult").innerHTML = note(`Sync failed: ${esc(err.message)}`, "alert");
+      return;
+    }
     if (act === "grade") button.innerHTML = label;
     alert(err.message);
   } finally {

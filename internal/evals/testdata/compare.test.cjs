@@ -67,6 +67,7 @@ function history(automations) {
     Revisions: [
       {
         SHA: "current",
+        MissionControl: { CandidateLabel: "eval: candidate" },
         Files: {},
         Blueprint: { Stages: { review: { to: [{ stage: "remediate" }] }, remediate: {} } },
         Automations: [
@@ -119,16 +120,36 @@ test("trace links and copied commands stay on the selected host", () => {
 test("standalone PRs and scheduled tasks never link to a fictitious issue", () => {
   const db = history(["Daily"]);
   const run = db.Sources.source;
-  Object.assign(run, { Issue: 0, PR: 8, ID: "pr:8" });
+  Object.assign(run, { Issue: 0, PR: 8, ID: "pr:8", Pull: { Labels: [{ Name: "eval: candidate" }] } });
+  run.Source = { ...run.Source, ...run.Pull };
   context.prepare();
   context.restorePage("#trace?id=source.0&tab=History");
   assert.match(context.trace(), /pull\/8/);
+  assert.equal(run.candidateOn, "PR #8");
   assert.doesNotMatch(context.trace(), /issues\/0|>Issue</);
   Object.assign(run, { PR: 0, ID: "task:daily" });
   context.prepare();
   assert.match(context.overview(), /Task daily/);
+  assert.doesNotMatch(context.overview(), /Eval candidate/);
   assert.doesNotMatch(context.trace(), /issues\/|pull\/|>Comments</);
   context.restorePage("");
+});
+
+test("a labeled pair counts once and an older snapshot cannot keep the filter active", () => {
+  const db = history(["Review"]);
+  const run = db.Sources.source;
+  run.PR = 8;
+  run.Source.Labels = [{ Name: "eval: candidate" }];
+  run.Pull = { Labels: run.Source.Labels };
+  context.prepare();
+  assert.equal(run.candidateOn, "issue #1 and PR #8");
+  assert.match(context.overview(), /Eval candidates <span class="n">1<\/span>/);
+  vm.runInContext("actions.candidates()", context);
+  db.Current[1] = "new";
+  db.Sources.new = { ...run, Source: { Title: "Recaptured", created_at: "2025-01-01" }, Pull: {} };
+  context.prepare();
+  assert.doesNotMatch(context.overview(), /Eval candidate/);
+  assert.match(context.overview(), /Recaptured/);
 });
 
 test("only grades of the recording count; direct supersedes trace even on failure", () => {

@@ -3,8 +3,8 @@
 Run `gh factory control` to start Mission Control, the local UI. Open the URL it prints to
 inspect historical sessions, save immutable inputs and check recorded outputs.
 
-Only `gh factory capture` contacts GitHub. It reads with your existing
-`gh` login. No eval command deploys a factory, changes an issue, runs a
+Only `gh factory capture` and **Sync candidates** contact GitHub. Both read
+with your existing `gh` login. No eval command deploys a factory, changes an issue, runs a
 worker or invokes a model judge.
 
 ## Inspect an issue with a review and a re-review
@@ -88,6 +88,43 @@ errors stay ungraded. Each session shows its latest grade once its result
 comment passes or fails. A grade of the session alone takes priority over a
 full-run grade. Imported outputs appear in experiments and revision
 comparisons, but never fill gaps in the original recording.
+
+## Flag an eval candidate on GitHub
+
+Add the `eval: candidate` label to an issue or PR. In Mission Control, choose
+**Overview → Sync candidates**. Or run this from the factory checkout, then
+reload Mission Control:
+
+```sh
+gh factory capture --candidates -R OWNER/REPO
+```
+
+Sync reads open and closed issues and PRs, including merged PRs. It pairs an
+issue and PR when GitHub reports a unique closing link in both directions in
+the same repository. A pair counts once, even if both carry the label.
+For ambiguous links, capture the pair yourself with `--issue` and `--pr`.
+Sync keeps recorded pairs, explicitly included tasks and existing logs.
+Only the CLI's `--logs` option fetches new private session logs.
+
+Under **Runs**, choose **Eval candidates** to filter the list. Candidates
+without matching sessions appear separately with links to GitHub. A label
+doesn't affect **Needs attention**, create a case or assign a grade.
+Sync again after changing labels or when new sessions arrive. Removing a label
+clears the nomination on the next sync and keeps the recording and frozen cases.
+Browsing and reloading history never start a sync.
+
+To use a different label, commit this top-level setting in `factory.yaml`
+and restart Mission Control:
+
+```yaml
+x-mission-control:
+  candidate_label: "save for review"
+```
+
+The first `--ref` (HEAD by default) supplies the label name. Matching ignores
+case but keeps internal spaces. For CLI sync, pass the same `--factory-dir` and
+first `--ref` as `control`. Manual capture still reads only the labels on the
+issue or PR you specify. Neither operation creates labels.
 
 ## What the recording proves
 
