@@ -76,7 +76,7 @@ printed URL to browse GitHub tasks, inspect sessions, freeze cases, grade report
 offline with Vally and compare revisions. Mission Control automatically reads
 recent factory runs and caches their logs locally. **All agent tasks** also
 shows other work in the repository. Use `-R [HOST/]OWNER/REPO` to select the
-history repository. `gh factory capture` remains available for explicit archives.
+history repository. Save an eval set to keep its evidence across refreshes.
 To [flag an eval candidate](docs/evals.md#flag-an-eval-candidate-on-github),
 label the issue or PR `eval: candidate`. The next refresh picks it up.
 You can change the label in `factory.yaml`.
@@ -297,9 +297,8 @@ flowchart TB
 
 `gh factory` compiles and checks the factory offline. `plan`, `apply`,
 `pull` and `delete` call the agent automations API with your `gh` login.
-`control` serves a loopback UI and stores cases in local SQLite. Both
-`control` and `capture` read from GitHub for evals. Commit and push the source and the
-generated skills yourself.
+`control` reads runs from GitHub, serves a loopback UI and stores cases in
+local SQLite. Commit and push the source and the generated skills yourself.
 
 GitHub stores the automation definitions outside Git. A repository event or
 schedule fires a trigger, and GitHub applies its filters. Each run starts a

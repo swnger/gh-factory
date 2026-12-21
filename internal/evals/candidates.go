@@ -7,7 +7,6 @@ import (
 	"maps"
 	"os/exec"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/swnger/gh-factory/internal/githubapi"
@@ -111,7 +110,6 @@ func discover(ctx context.Context, repo githubapi.Repo, label string) (map[int]s
 }
 
 // An existing issue/PR recording takes precedence over inferred grouping.
-// Never replace a recorded pair with a different PR during a bulk sync.
 func (l Library) candidateGroups(found map[int]subject) []subject {
 	paired := map[int]bool{}
 	var groups []subject
@@ -139,110 +137,4 @@ func (l Library) candidateGroups(found map[int]subject) []subject {
 		paired[s.issue], paired[s.pr] = true, true
 	}
 	return groups
-}
-
-func (l Library) syncCandidates(ctx context.Context, repo githubapi.Repo, label string, logs bool) (string, bool, error) {
-	found, err := discover(ctx, repo, label)
-	if err != nil {
-		return "", false, err
-	}
-	groups := l.candidateGroups(found)
-	var listed []task
-	if len(groups) > 0 {
-		listed, err = listTasks(ctx, repo)
-		if err != nil {
-			return "", false, err
-		}
-	}
-	matches := func(v Label) bool { return strings.EqualFold(v.Name, label) }
-	nominated := func(r Run) bool {
-		return slices.ContainsFunc(r.Source.Labels, matches) || slices.ContainsFunc(r.Pull.Labels, matches)
-	}
-	refreshed := map[string]bool{}
-	var changes []Run
-	var merged []string
-	var added, updated, removed, empty int
-	for _, s := range groups {
-		issueID, prID := strconv.Itoa(s.issue), "pr:"+strconv.Itoa(s.pr)
-		// Reuse explicit task associations and private logs even when this
-		// sync doesn't request logs. A PR may previously have stood alone.
-		var tasks []string
-		prior := map[string]string{}
-		for _, id := range []string{issueID, prID} {
-			for _, a := range l.Sources[l.Current[id]].Attempts {
-				if a.Task != "" {
-					tasks = append(tasks, a.Task)
-				}
-				prior[a.ID] = a.Log
-			}
-		}
-		r, err := record(ctx, repo, s.issue, s.pr, logs, listed, tasks)
-		if err != nil {
-			return "", false, err
-		}
-		if !nominated(r) {
-			return "", false, fmt.Errorf("candidate labels changed during discovery; sync again")
-		}
-		refreshed[r.ID] = true
-		for i, a := range r.Attempts {
-			if a.Log == "" {
-				r.Attempts[i].Log = prior[a.ID]
-			}
-			delete(prior, a.ID)
-		}
-		if len(prior) > 0 {
-			return "", false, fmt.Errorf("missing previously captured sessions for %s; history unchanged", r.ID)
-		}
-		if len(r.Attempts) == 0 {
-			empty++
-		}
-		if s.issue != 0 && s.pr != 0 && l.Current[prID] != "" {
-			merged = append(merged, prID)
-			refreshed[prID] = true
-			updated++
-		} else if key := l.Current[r.ID]; key != "" {
-			comparison := r
-			comparison.Captured = l.Sources[key].Captured
-			if digest(comparison) == key {
-				continue
-			}
-			updated++
-		} else {
-			added++
-		}
-		changes = append(changes, r)
-	}
-	// A removed nomination changes only the label, never the recorded
-	// sessions. Copy the slices so frozen cases keep their original labels.
-	for _, key := range l.Current {
-		r := l.Sources[key]
-		if refreshed[r.ID] || !nominated(r) {
-			continue
-		}
-		r.Source.Labels = slices.DeleteFunc(slices.Clone(r.Source.Labels), matches)
-		r.Pull.Labels = slices.DeleteFunc(slices.Clone(r.Pull.Labels), matches)
-		changes = append(changes, r)
-		removed++
-	}
-	if err := ctx.Err(); err != nil {
-		return "", false, err
-	}
-	if len(changes) > 0 {
-		for _, id := range merged {
-			delete(l.Current, id)
-		}
-		l.capture(changes...)
-	}
-	count := fmt.Sprintf("%d candidates", len(groups))
-	if len(groups) == 1 {
-		count = "1 candidate"
-	}
-	result := fmt.Sprintf("%s · %d new · %d updated · %d unchanged", count, added, updated, len(groups)-added-updated)
-	if removed > 0 {
-		result += fmt.Sprintf(" · %d no longer labeled", removed)
-	}
-	if empty > 0 {
-		result += fmt.Sprintf(" · %d without sessions", empty)
-	}
-	return result, len(changes) > 0, nil
 }

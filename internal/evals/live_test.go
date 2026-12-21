@@ -110,6 +110,17 @@ func TestLiveTriage(t *testing.T) {
 	if !update("archive", "").Feed.Archived {
 		t.Fatal("missing archived history")
 	}
+	t.Run("custom label on the PR only", func(t *testing.T) {
+		t.Setenv("TEST_SYNC", "")
+		custom := rev
+		custom.MissionControl.CandidateLabel = "save for review"
+		other := newLiveStore(db, repo, []Revision{custom, rev})
+		result, err := other.update(t.Context(), liveRequest{Action: "refresh"})
+		pair := result.Feed.Rows["7"]
+		if err != nil || pair == nil || pair.PR != 8 || !pair.PRLabel || pair.IssueLabel || result.Feed.Rows["9"] != nil {
+			t.Fatalf("wrong candidate for custom label: %+v, %v", pair, err)
+		}
+	})
 	t.Setenv("TEST_LIVE", "limit")
 	for range 2 {
 		if _, err = s.update(t.Context(), liveRequest{"refresh", ""}); err == nil || !strings.Contains(err.Error(), "rate limit") {

@@ -117,6 +117,10 @@ test("repo-triage links a recording gap to the route and a shell error to its lo
     json.Revisions.reverse();
     const run = json.Sources[runs[17]];
     run.Attempts.pop();
+    run.Warnings = [
+      "Automatic task matching includes only numbered tasks. Supply --task for other sessions.",
+      "Events unavailable for #17",
+    ];
     json.Sources[runs[18]].Attempts[1].Log =
       "Bash: Run tests\n$ npm test\n  <shellId: test completed with exit code 1>";
     await route.fulfill({ response: res, json });
@@ -124,7 +128,11 @@ test("repo-triage links a recording gap to the route and a shell error to its lo
   await page.reload();
   await page.getByRole("button", { name: "Saved", exact: true }).click();
   await page.getByRole("button", { name: /No subsequent PR Follow-up session recorded/ }).click();
-  assert.match(await page.locator(".dcontent").innerText(), /outside this capture/);
+  assert.match(await page.locator(".dcontent").innerText(), /All agent tasks/);
+  await page.getByText("Session notes", { exact: true }).click();
+  const text = await page.locator("body").innerText();
+  assert.match(text, /Events unavailable for #17/);
+  assert.doesNotMatch(text, /--task/);
   await page.getByRole("button", { name: "View route" }).click();
   assert.match(await page.locator("h1").innerText(), /Issue Triage → PR Follow-up/);
   await page.locator('[data-do="go:home"]').first().click();

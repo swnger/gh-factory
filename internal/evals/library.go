@@ -122,8 +122,7 @@ func load(db *sql.DB, repo string) (Library, error) {
 
 var stale = errors.New("history changed; reload before saving")
 
-// Compare and swap after slow captures or grading, never holding a write lock
-// while waiting for GitHub, Vally or a second browser tab.
+// Compare and swap after grading without holding a write lock while waiting for Vally.
 func (l Library) save(db *sql.DB) error {
 	l.Version++
 	// Only links and study edits change. Large evidence and Vally records are
@@ -177,13 +176,6 @@ func saveSnapshots[T any](tx *sql.Tx, repo, kind string, records map[string]T) e
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	for id := range existing {
-		if _, ok := records[id]; !ok {
-			if _, err := tx.Exec(`DELETE FROM snapshots WHERE repo=? AND kind=? AND id=?`, repo, kind, id); err != nil {
-				return err
-			}
-		}
-	}
 	for id, record := range records {
 		if existing[id] {
 			continue
@@ -197,28 +189,6 @@ func saveSnapshots[T any](tx *sql.Tx, repo, kind string, records map[string]T) e
 		}
 	}
 	return nil
-}
-
-func (l Library) capture(runs ...Run) {
-	for _, r := range runs {
-		key := digest(r)
-		l.Current[r.ID] = key
-		l.Sources[key] = r
-	}
-	keep := map[string]bool{}
-	for _, id := range l.Current {
-		keep[id] = true
-	}
-	for _, s := range l.Sets {
-		for _, c := range s.Cases {
-			keep[c.Source] = true
-		}
-	}
-	for id := range l.Sources {
-		if !keep[id] {
-			delete(l.Sources, id)
-		}
-	}
 }
 
 func (l Library) freeze(s Set, study string) (string, error) {

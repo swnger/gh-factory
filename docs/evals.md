@@ -3,11 +3,11 @@
 Run `gh factory control` to start Mission Control, the local UI. Open the URL it prints to
 inspect historical sessions, save immutable inputs and check recorded outputs.
 
-Mission Control and `gh factory capture` read GitHub with your existing
+Mission Control reads GitHub with your existing
 `gh` login. No eval command deploys a factory, changes an issue, runs a
 worker or invokes a model judge.
 
-## Browse without capturing first
+## Browse runs
 
 Open **Overview**. **Factory runs** uses the selected factory directory’s
 `.copilot-factory.lock.json` from the working checkout to ask GitHub which
@@ -15,7 +15,7 @@ tasks each automation created. The lock must match the chosen repository
 and host. For automations without IDs, a unique automation display name in
 the loaded definitions can suggest a match. These rows say **Inferred by
 name**. GitHub permits duplicate names. Choose **All agent tasks** to see
-other visible tasks, or **Saved** to see CLI recordings and frozen evidence.
+other visible tasks, or **Saved** to see frozen evidence and older recordings.
 
 The list groups numbered automation triggers by issue or PR, joining a pair
 only on a reciprocal, unique closing link or a recorded association. A label
@@ -49,7 +49,7 @@ gh factory control -R "$repo"
 ```
 
 For Enterprise Cloud, set `repo=octocorp.ghe.com/acme/payments` and use it
-on **every** command that reads history: `control`, `capture`, `evals` and
+on **every** command that reads history: `control`, `evals` and
 `evals grade`. You can
 also use `GH_HOST=octocorp.ghe.com` with `-R acme/payments`. Evals follow
 the [CLI repository selection rules](../README.md#choose-a-github-host)
@@ -95,7 +95,7 @@ The following example uses the review automation in this project's factory:
    opens the pinned session. Choose **Edit in a copy** to change
    checks. Studies link existing
    sets and experiments, so one recording can answer several questions.
-5. In a run, choose **Grade the whole run as one case** to freeze all captured
+5. In a run, choose **Grade the whole run as one case** to freeze all recorded
    sessions as one case. For
    example, require `Factory revision` and `Review: NO BLOCKERS` on separate
    lines. A full-run grade checks the result comments together in session-start order.
@@ -118,18 +118,11 @@ comparisons, but never fill gaps in the original recording.
 ## Flag an eval candidate on GitHub
 
 Add the `eval: candidate` label to an issue or PR. Wait for the next refresh
-or choose **Refresh**. To archive labeled items from the CLI, run:
-
-```sh
-gh factory capture --candidates -R OWNER/REPO
-```
-
-Sync reads open and closed issues and PRs, including merged PRs. It pairs an
+or choose **Refresh**. Mission Control checks open and closed issues and PRs,
+including merged PRs. It pairs an
 issue and PR when GitHub reports a unique closing link in both directions in
 the same repository. A pair counts once, even if both carry the label.
-For ambiguous links, capture the pair yourself with `--issue` and `--pr`.
-Sync keeps recorded pairs, explicitly included tasks and existing logs.
-CLI archives include new session logs only with `--logs`.
+Ambiguous links stay separate unless an older recording already pairs them.
 
 Under **Runs**, choose **Eval candidates** to filter the list. Candidates
 without matching sessions in the loaded history appear separately with links
@@ -146,22 +139,14 @@ x-mission-control:
 ```
 
 The first `--ref` (HEAD by default) supplies the label name. Matching ignores
-case but keeps internal spaces. For CLI sync, pass the same `--factory-dir` and
-first `--ref` as `control`. Manual capture still reads only the labels on the
-issue or PR you specify. Neither operation creates labels.
+case but keeps internal spaces. Mission Control never creates labels.
 
 ## What the recording proves
-
-`capture` matches numbered automation task titles to `--issue`, `--pr` or both.
-Use `--task ID` for a manual, scheduled or completion-triggered task. Repeat it
-to group tasks, or combine it with a number, for example
-`gh factory capture --issue 17 --task FOLLOW_UP_ID`. You supply the association.
-Factory never groups unnumbered tasks by timing alone.
 
 The **Result** tab links a comment when exactly one nonblank, unedited Copilot
 comment on the triggering issue or PR falls inside the session and matches
 only that session. No heading is required. Look under **History → Comments**
-for the full captured conversation. Previously saved recordings keep their
+for the recorded conversation. Previously saved recordings keep their
 original links. A completed session without a linked comment still counts as
 complete. For example, repo-triage's PR Follow-up writes only a task summary.
 
@@ -183,12 +168,12 @@ Earlier attempts stay on the timeline. Open a flag to inspect its evidence:
 
 - GitHub reported a failed, stopped, cancelled or timed-out session.
 - GitHub says the session is waiting for input.
-- A captured log shows a nonzero shell exit or a tool result with `isError: true`.
+- A session log shows a nonzero shell exit or a tool result with `isError: true`.
   A successful retry of the same shell command clears that signal. Some commands
   use nonzero exits for expected results. Without a session log this check is unavailable.
 - A completed session has no recorded follow-up for an enabled completion trigger
   or an unconditional, ungated route to another automated stage. Work may have
-  happened inline or outside the capture. Live discovery skips the completion
+  happened inline or outside the recording. Live discovery skips the completion
   trigger check because GitHub doesn't identify the parent task in its listing.
 - A completed task resumed in another session. This doesn't identify who
   requested it. Agents can use personal accounts, so comment authors and text
@@ -203,7 +188,7 @@ in saved sets and apply only to recorded or imported outputs.
 
 Mission Control caches inspected logs automatically. **Clear local cache**
 removes this factory’s cached activity and logs and pauses refresh in that tab.
-It preserves CLI recordings, frozen cases and experiments. Choose **Refresh**
+It preserves older recordings, frozen cases and experiments. Choose **Refresh**
 or reopen the UI to resume. Logs, prompts, comments, grades and imported traces can
 contain private information. The CLI creates `history.sqlite` under
 `$XDG_DATA_HOME/gh-factory/evals/owner/repo` for GitHub.com or
@@ -215,10 +200,7 @@ Keep it outside Git. The browser runs on IPv4 loopback only; do not forward
 its port. The local app loads the selected repository's whole history into
 memory. Use a trusted machine and close the UI before copying the directory.
 
-Repeat `capture` with the same issue, standalone PR or first standalone task ID
-to refresh the current view, then reload the browser. Include the associated
-tasks, PR and log flags again if needed. Frozen snapshots
-survive refreshes. A stale tab must reload before writing. Each grade makes
+Frozen snapshots survive refreshes. A stale tab must reload before writing. Each grade makes
 a new experiment. The SQLite library keeps Factory's manifests and Vally's
 JSON results directly, independent of a running Vally server. To regrade
 offline or inspect the manifests (stdout may contain private data):

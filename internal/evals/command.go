@@ -16,7 +16,6 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -26,16 +25,12 @@ import (
 	"github.com/swnger/gh-factory/internal/githubapi"
 )
 
-var validID = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]*$`)
-
-// Commands returns the Mission Control commands: control serves the UI,
-// capture records runs from GitHub, and evals lists and grades frozen sets.
+// Commands returns control for browsing runs and evals for listing and grading frozen sets.
 func Commands(target func(string) (githubapi.Repo, error)) []*cobra.Command {
 	var repo, dir, outputs, factoryDir string
-	var issue, pr, port int
-	var logs, asJSON, candidates bool
-	var candidateRef string
-	var refs, tasks []string
+	var port int
+	var asJSON bool
+	var refs []string
 	run := func(cmd *cobra.Command, args []string) error {
 		targetRepo, err := target(repo)
 		if err != nil {
@@ -60,49 +55,20 @@ func Commands(target func(string) (githubapi.Repo, error)) []*cobra.Command {
 			return err
 		}
 		defer db.Close()
-		l, err := load(db, name)
-		if err != nil {
-			return err
-		}
 		ctx := cmd.Context()
 		out := cmd.OutOrStdout()
-		switch cmd.Name() {
-		case "control":
+		if cmd.Name() == "control" {
 			dir, err = filepath.Abs(dir)
 			if err != nil {
 				return err
 			}
 			return serve(ctx, out, db, targetRepo, dir, factoryDir, port, refs)
-		case "capture":
-			if candidates {
-				ref, err := revision(ctx, candidateRef, factoryDir)
-				if err != nil {
-					return err
-				}
-				summary, changed, err := l.syncCandidates(ctx, targetRepo, ref.MissionControl.CandidateLabel, logs)
-				if err != nil {
-					return err
-				}
-				if changed {
-					if err := l.save(db); err != nil {
-						return err
-					}
-				}
-				fmt.Fprintln(out, summary)
-				return nil
-			}
-			r, err := capture(ctx, targetRepo, issue, pr, logs, tasks...)
-			if err != nil {
-				return err
-			}
-			l.capture(r)
-			if err = l.save(db); err != nil {
-				return err
-			}
-			fmt.Fprintf(out, "Captured %d sessions in %s\n", len(r.Attempts), dir)
-			for _, w := range r.Warnings {
-				fmt.Fprintln(cmd.ErrOrStderr(), w)
-			}
+		}
+		l, err := load(db, name)
+		if err != nil {
+			return err
+		}
+		switch cmd.Name() {
 		case "evals":
 			if asJSON {
 				return json.NewEncoder(out).Encode(l.Sets)
@@ -152,33 +118,6 @@ func Commands(target func(string) (githubapi.Repo, error)) []*cobra.Command {
 	control := shared(&cobra.Command{Use: "control", Short: "Open Mission Control, the local UI for factory runs and evals", Args: cobra.NoArgs, RunE: run})
 	control.Flags().IntVar(&port, "port", 0, "Loopback port (default: automatic)")
 	control.Flags().StringArrayVar(&refs, "ref", nil, "Local factory commit, reference first (repeatable)")
-	c := shared(&cobra.Command{Use: "capture", Short: "Record factory sessions or sync labeled eval candidates", Args: cobra.NoArgs, RunE: run})
-	c.PreRunE = func(cmd *cobra.Command, _ []string) error {
-		if candidates {
-			if cmd.Flags().Changed("issue") || cmd.Flags().Changed("pr") || len(tasks) > 0 {
-				return errors.New("use --candidates without --issue, --pr or --task")
-			}
-			return nil
-		}
-		if cmd.Flags().Changed("ref") || cmd.Flags().Changed("factory-dir") {
-			return errors.New("--ref and --factory-dir require --candidates")
-		}
-		if cmd.Flags().Changed("issue") && issue <= 0 || cmd.Flags().Changed("pr") && (pr <= 0 || pr == issue) || issue == 0 && pr == 0 && len(tasks) == 0 {
-			return errors.New("supply --candidates, --issue, --pr or --task; use different positive numbers for issue and PR")
-		}
-		for _, id := range tasks {
-			if !validID.MatchString(id) {
-				return errors.New("supply a task ID, not a URL, for --task")
-			}
-		}
-		return nil
-	}
-	c.Flags().IntVar(&issue, "issue", 0, "Issue number")
-	c.Flags().IntVar(&pr, "pr", 0, "Pull request number")
-	c.Flags().StringArrayVar(&tasks, "task", nil, "Include a GitHub task by ID (repeatable)")
-	c.Flags().BoolVar(&candidates, "candidates", false, "Sync issues and PRs with the factory's eval candidate label")
-	c.Flags().StringVar(&candidateRef, "ref", "HEAD", "Local factory commit for --candidates")
-	c.Flags().BoolVar(&logs, "logs", false, "Also save private rendered session logs")
 	sets := shared(&cobra.Command{Use: "evals", Short: "List frozen eval sets", Args: cobra.NoArgs, RunE: run})
 	sets.Flags().BoolVar(&asJSON, "json", false, "Print the set manifests as JSON")
 	grade := &cobra.Command{Use: "grade [SET-ID]", Short: "Grade a frozen set offline with Vally", RunE: run, Args: func(_ *cobra.Command, args []string) error {
@@ -188,11 +127,11 @@ func Commands(target func(string) (githubapi.Repo, error)) []*cobra.Command {
 		return nil
 	}}
 	grade.Flags().StringVar(&outputs, "outputs", "", "Grade recorded revision outputs from a JSON file instead")
-	for _, cmd := range []*cobra.Command{control, c, grade} {
+	for _, cmd := range []*cobra.Command{control, grade} {
 		cmd.Flags().StringVar(&factoryDir, "factory-dir", "", "Factory directory relative to the Git root")
 	}
 	sets.AddCommand(grade)
-	return []*cobra.Command{control, c, sets}
+	return []*cobra.Command{control, sets}
 }
 
 func listSets(out io.Writer, sets map[string]Set) error {

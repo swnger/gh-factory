@@ -394,10 +394,14 @@ function trace() {
   )
     .map((x) => tab("detail", x, x, s.detail))
     .join("")}</div><div class="dcontent">${content[s.detail]}</div></aside>`;
-  const warnings = (r.Warnings || []).length
+  // Older recordings include instructions for the retired CLI alongside real warnings.
+  const notes = (r.Warnings || []).filter(
+    (w) => !w.startsWith("Automatic task matching includes only numbered tasks."),
+  );
+  const warnings = notes.length
     ? disclosure(
         "Session notes",
-        `<p class="sm">${esc(r.Warnings.join(" "))} Ticks mark when Copilot posted each result comment.</p>`,
+        `<p class="sm">${esc(notes.join(" "))} Ticks mark when Copilot posted each result comment.</p>`,
       )
     : "";
   return title + `<div class="split card">${timeline}${panel}</div>` + warnings;

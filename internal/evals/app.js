@@ -86,7 +86,7 @@ function full(n, yes) {
   s.picks = s.picks.filter((x) => cases[x].n !== n);
   if (yes) s.picks.push(n + ".all");
 }
-// A recapture replaces unpinned runs, so drop selections that no longer exist.
+// A refresh can replace unpinned runs, so drop selections that no longer exist.
 function reconcile() {
   const keep = (list = []) => list.filter((id) => Object.hasOwn(cases, id));
   const gone = s.picks.length - keep(s.picks).length;

@@ -82,6 +82,7 @@ func pages[T any](ctx context.Context, host, path string) ([]T, error) {
 	return slices.Concat(data...), nil
 }
 
+var validID = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]*$`)
 var triggered = regexp.MustCompile(`^Running automation "(.+)" for (?:new comment on |new |updated )?(issue|pull request) #([0-9]+)$`)
 var taskName = regexp.MustCompile(`^Running automation "(.+?)"(?: |$)`)
 
@@ -144,35 +145,7 @@ func (r *Run) linkReports() {
 	}
 }
 
-func listTasks(ctx context.Context, repo githubapi.Repo) ([]task, error) {
-	var batches []struct{ Tasks []task }
-	if err := get(ctx, repo.Hostname(), "agents/repos/"+repo.FullName()+"/tasks?per_page=100", &batches, true); err != nil {
-		return nil, err
-	}
-	var tasks []task
-	for _, batch := range batches {
-		tasks = append(tasks, batch.Tasks...)
-	}
-	return tasks, nil
-}
-
-func capture(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool, tasks ...string) (Run, error) {
-	var listed []task
-	if issue > 0 || pr > 0 {
-		var err error
-		listed, err = listTasks(ctx, repo)
-		if err != nil {
-			return Run{}, err
-		}
-	}
-	r, err := record(ctx, repo, issue, pr, logs, listed, tasks)
-	if err == nil && len(r.Attempts) == 0 {
-		return r, fmt.Errorf("no matching sessions; supply --task ID for an unnumbered task. Existing history unchanged")
-	}
-	return r, err
-}
-
-func record(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool, listed []task, tasks []string) (Run, error) {
+func record(ctx context.Context, repo githubapi.Repo, issue, pr int, ids []string) (Run, error) {
 	r := Run{Repo: repo.String(), Issue: issue, PR: pr, ID: strconv.Itoa(issue), Captured: time.Now().UTC(), Attempts: []Attempt{}}
 	host := repo.Hostname()
 	rest := "repos/" + repo.FullName() + "/"
@@ -182,7 +155,7 @@ func record(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool, 
 			return r, err
 		}
 		if !strings.EqualFold(r.Source.URL, web+"/issues/"+strconv.Itoa(issue)) {
-			return r, fmt.Errorf("expected an issue in %s for --issue %d", repo, issue)
+			return r, fmt.Errorf("expected issue #%d in %s", issue, repo)
 		}
 	}
 	if pr > 0 {
@@ -191,7 +164,7 @@ func record(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool, 
 			return r, err
 		}
 		if !strings.EqualFold(r.Pull.URL, web+"/pull/"+strconv.Itoa(pr)) {
-			return r, fmt.Errorf("expected a pull request in %s for --pr %d", repo, pr)
+			return r, fmt.Errorf("expected pull request #%d in %s", pr, repo)
 		}
 		if issue == 0 {
 			r.ID, r.Source = "pr:"+strconv.Itoa(pr), r.Pull
@@ -224,28 +197,10 @@ func record(ctx context.Context, repo githubapi.Repo, issue, pr int, logs bool, 
 		}
 		r.Events = append(r.Events, events...)
 	}
-	var ids []string
-	labels := map[string]string{}
-	if listed != nil {
-		for _, t := range listed {
-			if label := r.match(t); label != "" && labels[t.ID] == "" {
-				ids = append(ids, t.ID)
-				labels[t.ID] = label
-			}
-		}
-		r.Warnings = append(r.Warnings, "Automatic task matching includes only numbered tasks. Supply --task for other sessions.")
-	}
-	// A schedule or completion trigger has no issue number. Only include those
-	// tasks by explicit ID, never by proximity to a numbered session.
-	for _, id := range tasks {
-		if !slices.Contains(ids, id) {
-			ids = append(ids, id)
-		}
-	}
-	return r.readSessions(ctx, repo, ids, labels, logs)
+	return r.readSessions(ctx, repo, ids)
 }
 
-func (r Run) readSessions(ctx context.Context, repo githubapi.Repo, ids []string, labels map[string]string, logs bool) (Run, error) {
+func (r Run) readSessions(ctx context.Context, repo githubapi.Repo, ids []string) (Run, error) {
 	path := "agents/repos/" + repo.FullName() + "/tasks"
 	seen := map[string]bool{}
 	for i, a := range r.Attempts {
@@ -258,7 +213,7 @@ func (r Run) readSessions(ctx context.Context, repo githubapi.Repo, ids []string
 			return r, err
 		}
 		label := r.match(detail)
-		if detail.ID != id || len(detail.Sessions) != detail.Count || labels[id] != "" && labels[id] != label {
+		if detail.ID != id || len(detail.Sessions) != detail.Count {
 			return r, fmt.Errorf("incomplete task %s", id)
 		}
 		if label == "" {
@@ -276,16 +231,14 @@ func (r Run) readSessions(ctx context.Context, repo githubapi.Repo, ids []string
 			}
 			seen[a.ID] = true
 			a.Task, a.Trigger, a.Automation = id, detail.Name, label
-			if logs {
-				b, err := exec.CommandContext(ctx, "gh", "agent-task", "view", a.ID, "--log", "-R", repo.Qualified()).Output()
-				if rateLimited(err) {
-					return r, err
-				}
-				if err != nil {
-					r.Warnings = append(r.Warnings, "No log for "+a.ID)
-				} else {
-					a.Log = string(b)
-				}
+			b, err := exec.CommandContext(ctx, "gh", "agent-task", "view", a.ID, "--log", "-R", repo.Qualified()).Output()
+			if rateLimited(err) {
+				return r, err
+			}
+			if err != nil {
+				r.Warnings = append(r.Warnings, "No log for "+a.ID)
+			} else {
+				a.Log = string(b)
 			}
 			r.Attempts = append(r.Attempts, a)
 		}

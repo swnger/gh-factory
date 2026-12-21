@@ -243,8 +243,7 @@ func taskSubject(name string) subject {
 	return subject{pr: n}
 }
 
-// Resolve ordinary (unlabeled) issue/PR pairs with the same reciprocal link
-// rule as candidate sync. A task title alone never establishes a closing link.
+// Apply the same reciprocal link rule to labeled and unlabeled issues and PRs.
 func (s *liveStore) links(ctx context.Context, numbers map[int]subject) (map[int]string, error) {
 	titles := map[int]string{}
 	for batch := range slices.Chunk(slices.Sorted(maps.Keys(numbers)), 40) {
@@ -380,7 +379,7 @@ func (s *liveStore) refresh(ctx context.Context, index *liveIndex, l Library, ac
 		}
 		f.Rows[id] = row
 	}
-	// Preserve explicit CLI associations for tasks without numbered triggers.
+	// Preserve associations from older recordings for tasks without numbered triggers.
 	assigned := map[string]*liveRow{}
 	for _, key := range l.Current {
 		r := l.Sources[key]
@@ -454,9 +453,9 @@ func (s *liveStore) inspect(ctx context.Context, row *liveRow) (Run, error) {
 		// polls. Do not re-download the issue history or completed tasks.
 		r.Attempts = slices.DeleteFunc(r.Attempts, func(a Attempt) bool { return slices.Contains(running, a.Task) })
 		r.Warnings = slices.DeleteFunc(r.Warnings, func(w string) bool { return strings.HasPrefix(w, "No log for ") })
-		r, err = r.readSessions(ctx, s.repo, running, nil, true)
+		r, err = r.readSessions(ctx, s.repo, running)
 	} else {
-		r, err = record(ctx, s.repo, row.Issue, row.PR, true, nil, ids)
+		r, err = record(ctx, s.repo, row.Issue, row.PR, ids)
 	}
 	if err != nil {
 		return r, err

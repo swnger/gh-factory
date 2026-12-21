@@ -83,8 +83,8 @@ function missingSteps(a, later) {
       label: "Recording gap",
       summary: `No subsequent ${edge.target ? esc(edge.target.Name) : next.name} session recorded`,
       detail: edge.target
-        ? "The definition includes a completion trigger. The follow-up may be outside this capture. Include its task ID with --task."
-        : "The definition routes directly to this stage. Check for inline work or a partial capture before assuming it was skipped.",
+        ? "The definition includes a completion trigger. Look for a separate follow-up under All agent tasks."
+        : "The definition routes directly to this stage. Check for inline work or incomplete history before assuming it was skipped.",
       route,
     });
   }

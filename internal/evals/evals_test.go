@@ -26,20 +26,25 @@ func fakeGitHub(t *testing.T) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("TEST_GH_HOST", "github.com")
 	t.Setenv("TEST_SYNC", "")
-	t.Setenv("TEST_TASK_LIST", "")
 }
 
-func TestCaptureReadOnly(t *testing.T) {
+func (l Library) seed(r Run) {
+	key := digest(r)
+	l.Current[r.ID] = key
+	l.Sources[key] = r
+}
+
+func TestReadSessionEvidence(t *testing.T) {
 	fakeGitHub(t)
 	repo := githubapi.Repo{Owner: "a", Name: "b"}
-	r, err := capture(t.Context(), repo, 7, 0, false)
+	r, err := record(t.Context(), repo, 7, 0, []string{"task"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(r.Attempts) != 1 || r.Attempts[0].Prompt != "original trigger" || r.Attempts[0].Report == nil || r.Attempts[0].Report.ID != 22 {
-		t.Fatalf("wrong capture: %+v", r)
+		t.Fatalf("wrong issue evidence: %+v", r)
 	}
-	r, err = capture(t.Context(), repo, 7, 8, false)
+	r, err = record(t.Context(), repo, 7, 8, []string{"verify", "task"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,39 +55,52 @@ func TestCaptureReadOnly(t *testing.T) {
 	if a.Task != "verify" || a.Automation != "Factory / Verification" || a.Report == nil || a.Report.ID != 23 {
 		t.Fatalf("wrong PR verification report: %+v", a)
 	}
-	if _, err := capture(t.Context(), repo, 8, 0, false); err == nil || !strings.Contains(err.Error(), "expected an issue") {
+	if _, err := record(t.Context(), repo, 8, 0, nil); err == nil || !strings.Contains(err.Error(), "expected issue") {
 		t.Fatalf("PR supplied as the issue: %v", err)
 	}
-	r, err = capture(t.Context(), repo, 0, 8, false)
+	r, err = record(t.Context(), repo, 0, 8, []string{"verify"})
 	if err != nil || r.ID != "pr:8" || r.Source.URL != r.Pull.URL || len(r.Attempts) != 1 || r.Attempts[0].Report == nil {
 		t.Fatalf("PR without issue: %+v, %v", r, err)
 	}
-	r, err = capture(t.Context(), repo, 0, 0, false, "follow")
+	r, err = record(t.Context(), repo, 0, 0, []string{"follow"})
 	if err != nil || r.ID != "task:follow" || len(r.Attempts) != 1 || r.Attempts[0].Automation != "PR Follow-up" || r.Source.Created != r.Attempts[0].Start {
 		t.Fatalf("standalone task: %+v, %v", r, err)
 	}
-	r, err = capture(t.Context(), repo, 7, 0, false, "task", "follow")
+	r, err = record(t.Context(), repo, 7, 0, []string{"task", "follow"})
 	if err != nil || len(r.Attempts) != 2 || r.Attempts[1].State != "completed" || r.Attempts[1].Report != nil {
 		t.Fatalf("explicit follow-up: %+v, %v", r, err)
 	}
-	if _, err := capture(t.Context(), repo, 7, 0, false, "verify"); err == nil {
+	if _, err := record(t.Context(), repo, 7, 0, []string{"verify"}); err == nil {
 		t.Fatal("included a task from an unrelated PR")
 	}
 
 	t.Run("same issue and session IDs in a shared database", func(t *testing.T) {
 		history := t.TempDir()
 		t.Setenv("GH_HOST", "other.ghe.com")
-		for _, host := range []string{"github.com", "octo.ghe.com"} {
-			t.Setenv("TEST_GH_HOST", host)
-			if err := commands("capture", "--issue", "7", "--pr", "8", "--logs", "-R", host+"/A/B", "--data-dir", history).Execute(); err != nil {
-				t.Fatal(err)
-			}
-		}
 		db, err := open(history)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer db.Close()
+		for _, host := range []string{"github.com", "octo.ghe.com"} {
+			t.Setenv("TEST_GH_HOST", host)
+			selected, err := githubapi.ParseRepo(host + "/a/b")
+			if err != nil {
+				t.Fatal(err)
+			}
+			run, err := record(t.Context(), selected, 7, 8, []string{"task", "verify"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			l, err := load(db, selected.String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			l.seed(run)
+			if err := l.save(db); err != nil {
+				t.Fatal(err)
+			}
+		}
 		for key, host := range map[string]string{"a/b": "github.com", "octo.ghe.com/a/b": "octo.ghe.com"} {
 			selected, err := githubapi.ParseRepo(host + "/a/b")
 			if err != nil {
@@ -100,7 +118,7 @@ func TestCaptureReadOnly(t *testing.T) {
 				t.Fatal(err)
 			}
 			run := view.Sources[view.Current["7"]]
-			if view.Repo != key || view.QualifiedRepo != host+"/a/b" || len(view.Sources) != 1 || run.Repo != key || len(run.Attempts) != 2 || len(run.Warnings) != 1 {
+			if view.Repo != key || view.QualifiedRepo != host+"/a/b" || len(view.Sources) != 1 || run.Repo != key || len(run.Attempts) != 2 || len(run.Warnings) != 0 {
 				t.Fatalf("wrong history for %s: %+v", key, view)
 			}
 			if len(run.Source.Labels) != 2 || run.Source.Labels[1].Name != "eval: candidate" || len(run.Pull.Labels) != 1 || run.Pull.Labels[0].Name != "save for review" {
@@ -187,7 +205,7 @@ func TestFrozenLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := Run{ID: "7", Attempts: []Attempt{{ID: "one", Report: &Document{Body: "old"}}, {ID: "two", Report: &Document{Body: "second"}}}}
-	l.capture(r)
+	l.seed(r)
 	source := l.Current["7"]
 	study, err := l.organize(Study{Name: "scope"})
 	if err != nil {
@@ -218,7 +236,7 @@ func TestFrozenLibrary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l.capture(Run{ID: "7", Attempts: []Attempt{{ID: "one", Report: &Document{Body: "new"}}}})
+	l.seed(Run{ID: "7", Attempts: []Attempt{{ID: "one", Report: &Document{Body: "new"}}}})
 	if err := l.save(db); err != nil {
 		t.Fatal(err)
 	}
@@ -329,7 +347,7 @@ func TestVallyRecording(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l.capture(Run{ID: "7", Attempts: []Attempt{{ID: "good", Report: &Document{Body: "Review: clean"}}, {ID: "bad", Report: &Document{Body: "Review: blocked"}}, {ID: "gap"}}})
+	l.seed(Run{ID: "7", Attempts: []Attempt{{ID: "good", Report: &Document{Body: "Review: clean"}}, {ID: "bad", Report: &Document{Body: "Review: blocked"}}, {ID: "gap"}}})
 	set := Set{Name: "text"}
 	for _, id := range []string{"good", "bad", "gap"} {
 		set.Cases = append(set.Cases, Case{Source: l.Current["7"], Session: id, Checks: []string{"Review: clean", "!blocked"}})
@@ -423,7 +441,7 @@ func TestRevision(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		l.capture(Run{ID: "7", Attempts: []Attempt{{ID: "missing-report"}}})
+		l.seed(Run{ID: "7", Attempts: []Attempt{{ID: "missing-report"}}})
 		set, err := l.freeze(Set{Name: "verdict", Cases: []Case{{Source: l.Current["7"], Session: "missing-report", Checks: []string{"clean"}}}}, "")
 		if err != nil {
 			t.Fatal(err)
