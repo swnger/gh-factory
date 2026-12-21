@@ -277,6 +277,9 @@ function prepare() {
     r.tag = runTag(r);
     r.candidateOn = nomination(r, nominated(r.Source), nominated(r.Pull));
     if (!r.Attempts.length) continue;
+    r.credits = r.Attempts.every((a) => a.Usage?.Type === "ai_credits" && Number.isFinite(a.Usage.Amount))
+      ? (r.Attempts.reduce((sum, a) => sum + a.Usage.Amount, 0) / 1e9).toFixed(2) + " AI credits"
+      : "";
     r.start = Math.min(secs(r.Source.created_at), ...r.Attempts.map((a) => secs(a.created_at)));
     r.duration = Math.max(
       1,

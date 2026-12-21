@@ -123,6 +123,7 @@ function overview() {
             visible
               .map((r) => {
                 const [tone, label] = activityStatus(r);
+                const credits = !r.Dirty && runs[r.key]?.credits;
                 const meta = [
                   r.tag,
                   r.PR && r.Issue ? `PR #${r.PR}` : "",
@@ -145,9 +146,9 @@ function overview() {
                   .join("");
                 return btn(
                   openRow(r),
-                  `<span class="main"><span class="title">${esc(r.Title)}</span><span class="sub">${meta.join(" · ")}</span></span><span class="strip" aria-hidden="true">${strip}</span><span class="status">${signal(tone, label)}</span>${chevron()}`,
+                  `<span class="main"><span class="title">${esc(r.Title)}</span><span class="sub">${meta.join(" · ")}</span></span><span class="strip" aria-hidden="true">${strip}</span><span class="status">${signal(tone, label)}${credits ? `<span class="cost">${credits}</span>` : ""}</span>${chevron()}`,
                   "item run",
-                  `aria-label="Open run ${r.tag}: ${esc(r.Title)}, ${label}${r.candidateOn ? ", eval candidate" : ""}"`,
+                  `aria-label="Open run ${r.tag}: ${esc(r.Title)}, ${label}${credits ? ", " + credits : ""}${r.candidateOn ? ", eval candidate" : ""}"`,
                 );
               })
               .join(""),
@@ -287,9 +288,6 @@ function trace() {
       .map((i) => Math.floor((i * r.duration) / 4))
       .filter((t, i, list) => !i || t !== list[i - 1]);
   const tickLabel = (t) => (r.duration < 240 ? `${t}s` : `${Math.round(t / 60)}m`);
-  const credits = r.spans.every((x) => x.Usage?.Type === "ai_credits")
-    ? (r.spans.reduce((v, x) => v + x.Usage.Amount, 0) / 1e9).toFixed(1) + " AI credits"
-    : "";
   const [tone, label] = activityStatus({ key: a.n });
   const models = [...new Set(r.spans.map((x) => x.Model).filter(Boolean))].map((m) => m.replace(/^.*:/, ""));
   const title = head(esc(r.Issue || r.PR ? r.Source.Title : runTitle(r.Source.Title)), {
@@ -305,7 +303,7 @@ function trace() {
         : "",
       `<span>${day(r.Source.created_at)} · ${r.Source.created_at.slice(11, 16)} UTC</span>`,
       r.spans.every((x) => x.to > 0) ? `<span>${elapsed(r.duration)}</span>` : "",
-      credits ? `<span>${credits}</span>` : "",
+      r.credits ? `<span>${r.credits}</span>` : "",
       models.length ? `<span>${esc(models.join(", "))}</span>` : "",
     ].join(""),
   });

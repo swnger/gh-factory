@@ -97,6 +97,23 @@ function history(automations) {
   return fixture;
 }
 
+test("overview and trace total all sessions including retries, but never show a partial cost", () => {
+  const run = history(["Review", "Autofix", "Review"]).Sources.source;
+  for (const [i, Amount] of [1_234_000_000, 500_000_000, 2_004_000_000].entries())
+    run.Attempts[i].Usage = { Type: "ai_credits", Amount };
+  context.prepare();
+  context.restorePage("#trace?id=source.2");
+  assert.match(context.overview(), /class="cost">3\.74 AI credits/);
+  assert.match(context.trace(), /3\.74 AI credits/);
+  for (const usage of [null, { Type: "ai_credits" }, { Type: "tokens", Amount: 100 }]) {
+    run.Attempts[1].Usage = usage;
+    context.prepare();
+    assert.doesNotMatch(context.overview(), /AI credits/);
+    assert.doesNotMatch(context.trace(), /AI credits/);
+  }
+  context.restorePage("");
+});
+
 test("trace links and copied commands stay on the selected host", () => {
   for (const host of ["github.com", "octo.ghe.com"]) {
     const db = history(["Review"]);
