@@ -84,7 +84,9 @@ function form(page, state) {
   Object.assign(s, state);
   s.page = page;
 }
+let mapObserver;
 function render(restoring = false) {
+  mapObserver?.disconnect();
   const body = views[s.page]();
   root.innerHTML =
     nav() +
@@ -100,6 +102,12 @@ function render(restoring = false) {
   }
   if (byId("pickAll")) byId("pickAll").indeterminate = !byId("pickAll").checked && available().some(selected);
   if (s.page === "save") updateReady();
+  const map = root.querySelector(".map");
+  if (map) {
+    drawRoutes(map);
+    mapObserver = new ResizeObserver(() => drawRoutes(map));
+    mapObserver.observe(map.parentElement);
+  }
 }
 async function request(body) {
   const res = await fetch("/api", {
@@ -213,6 +221,9 @@ const checked = (kind) => [...root.querySelectorAll(`input[name=${kind}]:checked
 // Actions that only update the current page in place return false.
 const actions = {
   go: (page) => go(page),
+  standalone() {
+    s.standalone = !s.standalone;
+  },
   stage: (k) => go("stage", { stage: decodeURIComponent(k) }),
   attempt: (id) => go("trace", { id: id.replace(/\.all$/, ".0"), detail: "Result" }),
   set: (id) => go("set", { set: id }),

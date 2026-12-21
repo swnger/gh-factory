@@ -421,7 +421,7 @@ function problems() {
 function layout() {
   const open = problems();
   function node(k) {
-    const { name, entries, definition, automations, parent } = stages[k];
+    const { name, entries, automations, parent } = stages[k];
     const ids = matches(k),
       tones = ids.map((id) => cases[id].tone);
     const flags = open.filter((p) => p.stage === k);
@@ -438,47 +438,124 @@ function layout() {
           ? stageName(triggers[0].replaceAll("_", " ")) +
             (triggers.length > 1 ? ` +${triggers.length - 1}` : "")
           : "";
-    const button = btn(
+    const entry = [parent && stages[parent].name, caption].filter(Boolean).join(" · ");
+    return btn(
       "stage:" + encodeURIComponent(k),
-      `<span class="stageName">${name}${flag}</span><small>${ids.length ? plural(ids.length, "session") : "No sessions"}</small><span class="ticks">${tones
+      `<span><span class="stageName">${name}${flag}</span>${entry ? `<small class="entry">${entry}</small>` : ""}</span><span><small>${ids.length ? plural(ids.length, "session") : "No sessions"}</small><span class="ticks">${tones
         .slice(0, 12)
         .map((t) => `<i class="${t}"></i>`)
-        .join("")}</span>`,
+        .join("")}</span></span>`,
       "node " + (ids.length ? "live" : "skipped"),
-      `aria-label="${name}, ${plural(ids.length, "session")}${flags.length ? `, ${flags.length} ${flags.length === 1 ? "needs" : "need"} attention` : ""}"`,
+      `title="${esc(triggers.join(", "))}" aria-label="${name}, ${plural(ids.length, "session")}${flags.length ? `, ${flags.length} ${flags.length === 1 ? "needs" : "need"} attention` : ""}"`,
     );
-    const routes = Object.entries(edges)
-      .filter(([, e]) => (e.target ? e.to === k : e.from === k))
-      .map(([id, e]) => {
-        const label = e.target ? `From ${stages[e.from].name}` : `→ ${stages[e.to].name}`;
-        const seen = linked(id);
-        return btn(
-          "stage:" + encodeURIComponent(id),
-          label,
-          "edge" + (seen ? " used" : ""),
-          `aria-label="${e.name}" title="${seen ? "Consecutive sessions in a recording" : "Declared route"}"`,
-        );
-      });
-    if (transitions(definition?.to).some((x) => x.stage === "end"))
-      routes.push('<span class="edge">End</span>');
-    const entry = [parent && stages[parent].name, caption].filter(Boolean).join(" · ");
-    return `<div class="branch"><span class="entry" title="${esc(triggers.join(", "))}">${entry}</span>${button}<div class="paths">${routes.join("")}</div></div>`;
   }
-  const grid = (list) => `<div class="map">${list.map(node).join("")}</div>`;
-  const primary = order.filter((k) => stages[k].definition);
-  const standalone = order.filter((k) => !stages[k].definition);
   if (!order.length) return empty("No stages or automations declared at this revision.");
+  const primary = order.filter((k) => stages[k].definition);
+  const extra = primary.length ? order.length - primary.length : 0;
+  const shown = extra && !s.standalone ? primary : order;
+  const routes = Object.entries(edges).flatMap(([id, e]) => {
+    const from = shown.indexOf(e.from),
+      to = shown.indexOf(e.to);
+    if (from < 0 || to < 0) return [];
+    const used = linked(id);
+    return btn(
+      "stage:" + encodeURIComponent(id),
+      `<svg aria-hidden="true"><path class="wire" marker-end="url(#arrow${+used})"/><path class="hit"/></svg>`,
+      "edge" + (used ? " used" : ""),
+      `data-from="${from}" data-to="${to}" aria-label="${e.name}" title="${e.name}"`,
+    );
+  });
+  const markers = ["var(--sub)", "var(--wire)"]
+    .map(
+      (color, i) =>
+        `<marker id="arrow${i}" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path fill="${color}" d="M0 0 8 4 0 8Z"/></marker>`,
+    )
+    .join("");
   return card(
-    grid(primary.length ? primary : standalone) +
-      (primary.length && standalone.length
-        ? disclosure(
-            `Standalone automations <span class="n">${standalone.length}</span>`,
-            grid(standalone),
+    `<div class="map" role="group" aria-label="Workflow"><svg width="0" height="0" aria-hidden="true"><defs>${markers}</defs></svg>${shown.map(node).join("")}${routes.join("")}</div>` +
+      (routes.length
+        ? `<div class="legend"><span>Consecutive sessions</span><span>Other routes</span></div>`
+        : "") +
+      (extra
+        ? btn(
             "standalone",
+            `${ic("right")} Standalone automations <span class="n">${extra}</span>`,
+            "standalone",
+            `aria-expanded="${!!s.standalone}"`,
           )
         : ""),
     "mapwrap",
   );
+}
+
+// Use the same routing along either axis. Adjacent stages share a straight
+// connector. Longer branches and return paths run on opposite sides.
+function drawRoutes(map) {
+  const nodes = [...map.querySelectorAll(".node")];
+  const lanes = [[], []],
+    straight = new Set();
+  const routes = [...map.querySelectorAll(".edge")]
+    .map((button) => {
+      const from = +button.dataset.from,
+        to = +button.dataset.to;
+      return { button, from, to, length: Math.abs(to - from) };
+    })
+    .sort((a, b) => a.length - b.length);
+  for (const route of routes) {
+    const { from, to } = route;
+    const side = from < to ? 0 : 1;
+    const first = Math.min(from, to),
+      last = Math.max(from, to);
+    if (last - first === 1 && !straight.has(first)) {
+      straight.add(first);
+      continue;
+    }
+    let lane = 0;
+    while (lanes[side][lane]?.some(([a, b]) => a <= last && first <= b)) lane++;
+    (lanes[side][lane] ??= []).push([first, last]);
+    route.side = side;
+    route.lane = lane;
+  }
+  const width = map.parentElement.clientWidth;
+  const vertical = width < nodes.length * 164;
+  const [before, after] = lanes.map((l) => (l.length ? Math.min(22 + 16 * l.length, width / 4) : 18));
+  map.classList.toggle("vertical", vertical);
+  map.style.padding = vertical ? `16px ${after}px 16px ${before}px` : `${before}px 20px ${after}px`;
+  const boxes = nodes.map((node) => {
+    const { offsetLeft: x, offsetTop: y, offsetWidth: w, offsetHeight: h } = node;
+    return vertical ? { start: y, size: h, low: x, high: x + w } : { start: x, size: w, low: y, high: y + h };
+  });
+  for (const { button, from, to, side, lane } of routes) {
+    const a = boxes[from],
+      b = boxes[to];
+    let x, y, path;
+    // Center the keyboard/touch target on the connector; the rest of the
+    // stroke is also clickable, without covering nodes inside a loop.
+    const point = (u, v) => (vertical ? `${v - y} ${u - x}` : `${u - x} ${v - y}`);
+    if (lane == null) {
+      const start = from < to ? a.start + a.size : a.start;
+      const end = from < to ? b.start : b.start + b.size;
+      x = (start + end) / 2;
+      y = (a.low + a.high) / 2;
+      path = `M${point(start, y)} L${point(end, y)}`;
+    } else {
+      const sign = side ? 1 : -1;
+      const base = side ? a.high : a.low;
+      const margin = side ? after : before;
+      const count = lanes[side].length;
+      const distance = count === 1 ? 24 : 16 + ((margin - 30) * lane) / (count - 1);
+      const shift = (lane + 1) / (3 * (count + 1));
+      const start = a.start + a.size * (0.5 - shift);
+      const end = b.start + b.size * (0.5 + shift);
+      const radius = Math.sign(end - start) * 8;
+      x = (start + end) / 2;
+      y = base + sign * distance;
+      path = `M${point(start, base)} L${point(start, y - sign * 8)} Q${point(start, y)} ${point(start + radius, y)} L${point(end - radius, y)} Q${point(end, y)} ${point(end, y - sign * 8)} L${point(end, base)}`;
+    }
+    button.style.left = `${vertical ? y : x}px`;
+    button.style.top = `${vertical ? x : y}px`;
+    for (const line of button.querySelectorAll("path")) line.setAttribute("d", path);
+  }
 }
 function nav() {
   const area =

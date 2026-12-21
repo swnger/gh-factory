@@ -91,6 +91,34 @@ test("repo-triage maps the actual dependency and treats a summary-only session a
   assert.deepEqual(page.problems, []);
 });
 
+test("branch and return arrows open their routes on a phone and after resizing", async () => {
+  const page = await open("", 320);
+  const branch = "Triage → Implement",
+    loop = "Remediate → Review";
+  for (const [width, name] of [
+    [320, branch],
+    [320, loop],
+    [1280, branch],
+  ]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.waitForFunction((vertical) => {
+      const [a, b] = document.querySelectorAll(".node");
+      return a && b && (vertical ? a.offsetTop < b.offsetTop : a.offsetLeft < b.offsetLeft);
+    }, width === 320);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const edge = page.getByRole("button", { name, exact: true });
+    const point = await edge.locator(".wire").evaluate((path) => {
+      const p = path.getPointAtLength(path.getTotalLength() * 0.3).matrixTransform(path.getScreenCTM());
+      return { x: p.x, y: p.y };
+    });
+    await page.mouse.click(point.x, point.y);
+    assert.equal(await page.locator("h1").innerText(), name);
+    await page.goBack();
+    await edge.waitFor();
+  }
+  assert.deepEqual(page.problems, []);
+});
+
 test("review comments are evidence beside independent checks, never a default grade", async () => {
   const page = await open();
   assert.ok(await page.getByRole("button", { name: "Implement → Review" }).isVisible());
