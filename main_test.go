@@ -1,6 +1,8 @@
 package main
 
 import (
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -154,6 +156,38 @@ func TestEvalsDefaultDirectories(t *testing.T) {
 		}
 		if _, err := os.Stat(filepath.Join(base, "gh-factory", "evals", key, "history.sqlite")); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+type transport func(*http.Request) (*http.Response, error)
+
+func (fn transport) RoundTrip(req *http.Request) (*http.Response, error) { return fn(req) }
+
+func TestPublicRepositorySetup(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("GH_CONFIG_DIR", t.TempDir())
+	t.Setenv("GH_TOKEN", "fixture")
+	original := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = original })
+	requests := 0
+	http.DefaultTransport = transport(func(req *http.Request) (*http.Response, error) {
+		requests++
+		if req.Method != "GET" || req.URL.String() != "https://api.github.com/repos/example/demo" {
+			t.Fatalf("unexpected request: %s %s", req.Method, req.URL)
+		}
+		return &http.Response{StatusCode: 200, Request: req, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"visibility":"public"}`))}, nil
+	})
+	for _, args := range [][]string{{"init", "-R", "github.com/example/demo"}, {"validate"}, {"build", "--check"}} {
+		if _, err := cli(t, args...); err != nil || requests != 0 {
+			t.Fatalf("%v: %d requests, %v", args, requests, err)
+		}
+	}
+	for _, args := range [][]string{{"validate", "--live"}, {"plan"}, {"apply"}} {
+		requests = 0
+		_, err := cli(t, args...)
+		if requests != 1 || err == nil || !strings.Contains(err.Error(), "example/demo is public") || !strings.Contains(err.Error(), "private or internal") || !strings.Contains(err.Error(), "validate") {
+			t.Errorf("%v: expected visibility warning after one read, got %d requests, %v", args, requests, err)
 		}
 	}
 }

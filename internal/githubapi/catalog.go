@@ -26,6 +26,25 @@ type Catalog struct {
 	Tools, WildcardServers, Events map[string]bool
 }
 
+func NewForSetup(ctx context.Context, repo Repo) (*Client, error) {
+	c, err := New(repo)
+	if err != nil {
+		return nil, err
+	}
+	var meta struct{ Visibility string }
+	if err := c.do(ctx, "GET", "repos/"+repo.FullName(), nil, &meta); err != nil {
+		return nil, fmt.Errorf("cannot check visibility for %s; check repository access: %w", repo, err)
+	}
+	switch meta.Visibility {
+	case "private", "internal":
+		return c, nil
+	case "public":
+		return nil, fmt.Errorf("warning: %s is public. Copilot automations require a private or internal repository. Choose one in factory.yaml or run gh factory validate without --live to check locally", repo)
+	default:
+		return nil, fmt.Errorf("cannot check visibility for %s: GitHub returned %q", repo, meta.Visibility)
+	}
+}
+
 func (c *Client) Catalog(ctx context.Context) (*Catalog, error) {
 	catalog := &Catalog{
 		Tools:           map[string]bool{},

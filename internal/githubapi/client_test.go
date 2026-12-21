@@ -22,7 +22,7 @@ func TestCloudAPIHost(t *testing.T) {
 	t.Setenv("GH_HOST", "other.ghe.com")
 	original := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = original })
-	for _, host := range []string{"github.com", "octo.ghe.com"} {
+	for host, visibility := range map[string]string{"github.com": "private", "octo.ghe.com": "internal"} {
 		repo, err := ParseRepo(host + "/a/b")
 		if err != nil {
 			t.Fatal(err)
@@ -34,6 +34,8 @@ func TestCloudAPIHost(t *testing.T) {
 			var body string
 			res := &http.Response{StatusCode: 200, Request: req, Header: http.Header{}}
 			switch req.Method + " " + req.URL.Path {
+			case "GET /repos/a/b":
+				body = `{"visibility":"` + visibility + `"}`
 			case "GET /repos/a/b/copilot/cloud-agent/configuration":
 				body = `{"is_automations_enabled":true}`
 			case "GET /agents/repos/a/b/automations/configuration":
@@ -51,7 +53,7 @@ func TestCloudAPIHost(t *testing.T) {
 			res.Body = io.NopCloser(strings.NewReader(body))
 			return res, nil
 		})
-		client, err := New(repo)
+		client, err := NewForSetup(t.Context(), repo)
 		if err != nil {
 			t.Fatal(err)
 		}

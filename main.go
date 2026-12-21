@@ -177,7 +177,7 @@ func command() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		client, err := githubapi.New(f.Repo)
+		client, err := githubapi.NewForSetup(cmd.Context(), f.Repo)
 		if err != nil {
 			return fmt.Errorf("live availability: %w", err)
 		}
@@ -323,7 +323,7 @@ func runReconcile(cmd *cobra.Command, dir string, apply, groups bool) (err error
 	if err != nil {
 		return err
 	}
-	api, err := githubapi.New(f.Repo)
+	api, err := githubapi.NewForSetup(cmd.Context(), f.Repo)
 	if err != nil {
 		return err
 	}

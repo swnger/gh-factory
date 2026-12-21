@@ -1,5 +1,50 @@
 # <img src="docs/logo.svg" alt="" width="32" height="32"> gh-factory
 
+`gh factory` turns a workflow you keep in Git into GitHub Copilot automations.
+The example takes an issue from triage to a pull request, with human approval
+before implementation. **You can generate and inspect the prompts and skills
+locally without a GitHub login, a Copilot plan or a paid run.**
+
+## Try it offline
+
+From the root of this source checkout, use Go 1.25 or later and Git.
+The first build may need to download Go dependencies. Everything after the
+build works offline. The example repository name is a placeholder.
+
+```sh
+demo=$(mktemp -d)
+go build -o "$demo/gh-factory" .
+cd "$demo"
+git init -q
+./gh-factory init -R github.com/example/demo
+./gh-factory validate
+./gh-factory build --check
+ls .copilot-factory/prompts
+```
+
+Expect `Live availability — unchecked` and current generated files. Read the
+prompts alongside `.github/skills/` in the temporary checkout. No agents run.
+Return to the source checkout with `cd -` before installing the extension.
+
+## Can I run this on GitHub?
+
+**Public repositories cannot run Copilot automations.** Choose a private or
+internal repository with write access. GitHub also excludes repositories
+owned by [managed user accounts](https://docs.github.com/en/enterprise-cloud@latest/copilot/concepts/agents/cloud-agent/about-automation-rationale-and-approvals).
+You need Copilot Pro, Pro+, Max, Business or Enterprise. Enable Copilot cloud
+agent and allow automations for the repository. For Business or Enterprise,
+an administrator must enable the cloud agent policy. Organizations must also
+allow organization-billed cloud agent usage for shared automations.
+
+**Live runs can cost money.** The reference factory enables seven shared
+automations when you apply it. Each run uses GitHub AI Credits and GitHub
+Actions minutes. GitHub bills credits to the repository owner for shared
+automations and to the creator for personal ones. The repository owner pays
+for Actions minutes in both cases. Review [GitHub's eligibility and billing rules](https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/about-automations)
+and [check the live repository](#check-the-live-repository) before applying.
+
+## How it works
+
 `gh factory` compiles an [Open Factory Spec (OFS) 0.2.0](https://github.com/warpdotdev/open-factory-spec/blob/131a6e04ef01c287967a0470a55a9cf48b05b907/SPEC.md)
 factory for GitHub Copilot. The reference factory produces cloud automation
 definitions and four skills: [Foreman](.github/skills/foreman/SKILL.md),
@@ -198,8 +243,9 @@ gh factory plan
 ```
 
 Validation reports OFS validity, target support and live availability
-separately. Live validation checks repository policy, trigger names and tool
-IDs. It cannot prove model access, filter behavior, approval identity or
+separately. Live validation, plan and apply check repository visibility first.
+Live validation also checks repository policy, trigger names and tool IDs.
+It cannot prove plan eligibility, model access, filter behavior, approval identity or
 client integration. See the [verification record](docs/verification.md).
 
 The plan compares compiled definitions with GitHub. For a Blueprint it also
