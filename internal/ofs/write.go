@@ -152,10 +152,6 @@ func Init(dir string, repo githubapi.Repo, template fs.FS) (*Factory, error) {
 			if err != nil {
 				return err
 			}
-			// Only existing lockfiles need the retired verification automation.
-			if path == automationPath("verify") {
-				return nil
-			}
 			if d.IsDir() {
 				return nil
 			}

@@ -586,8 +586,15 @@ func TestCompiledBlueprintPlan(t *testing.T) {
 			}},
 		}}},
 	}}
+	if _, err := Build(t.Context(), api, f, l, Options{}); err == nil || !strings.Contains(err.Error(), `locked automation "verify"`) || len(api.writes) != 0 {
+		t.Fatalf("must not silently drop the locked verifier: %v", err)
+	}
+	if err := Delete(t.Context(), api, dir, l, "verify"); err != nil {
+		t.Fatal(err)
+	}
+	api.writes = nil
 	plan, err := Build(t.Context(), api, f, l, Options{})
-	if err != nil || len(plan.Changes) != 8 || !slices.Contains(plan.Changes, "update automation: verify") || !slices.Contains(plan.Changes, "update automation: remediate") || len(api.writes) != 0 {
+	if err != nil || len(plan.Changes) != 7 || !slices.Contains(plan.Changes, "update automation: remediate") || len(api.writes) != 0 {
 		t.Fatalf("initial plan %v %v", plan, err)
 	}
 	if err := plan.Apply(t.Context(), dir); err != nil {
@@ -597,8 +604,8 @@ func TestCompiledBlueprintPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.Automations["verify"] != "legacy" || api.autos["legacy"].Enabled {
-		t.Fatal("upgrade must disable the locked verifier in place")
+	if l.Automations["verify"] != "" {
+		t.Fatal("apply recreated the retired verifier")
 	}
 	trigger := api.autos["writer"].Triggers["pull_request_labeled"]
 	if l.Automations["remediate"] != "writer" || !reflect.DeepEqual(trigger["labels"], []any{"factory:autofix"}) || trigger["allow_copilot_triggers"] != true {

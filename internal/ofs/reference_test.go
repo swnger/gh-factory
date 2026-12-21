@@ -18,17 +18,11 @@ func TestRepositoryFactory(t *testing.T) {
 	if f.Type != "shared" || f.Repo.String() != "swnger/gh-factory" {
 		t.Fatalf("unexpected factory target %s (%s)", f.Repo, f.Type)
 	}
-	stages := []string{"implement", "observer", "pr-observer", "remediate", "review", "spec", "triage", "verify"}
+	stages := []string{"implement", "observer", "pr-observer", "remediate", "review", "spec", "triage"}
 	if !slices.Equal(f.Slugs(), stages) {
 		t.Fatalf("check factory stages and observer coverage: %v", f.Slugs())
 	}
 	for slug, a := range f.Automations {
-		if slug == "verify" {
-			if a.Enabled || len(a.Triggers) != 0 || len(a.Tools) != 0 {
-				t.Error("retired verifier must have no events or tools")
-			}
-			continue
-		}
 		if !a.Enabled || !a.ActorWrite || a.History {
 			t.Errorf("%s: check enabled, actor and session settings", slug)
 		}

@@ -83,8 +83,16 @@ For upgrades, finish pending revisions first and create any missing labels.
 On open PRs, match past automatic pushes to their `Factory revision` reports
 and add the corresponding numbered labels in order before enabling Autofix.
 The existing `remediate` ID becomes **Factory / Autofix**. The old
-`factory:revise` label no longer starts work. Keep the disabled `verify`
-definition for existing lockfiles. New installations omit it.
+`factory:revise` label no longer starts work.
+
+**Review now handles verification.** If your lockfile still lists `verify`,
+`plan` and `apply` stop when its local definition is missing. To keep the
+old automation, retain its disabled definition. To remove it, first confirm
+the repository and saved ID and get approval to delete the automation and
+its data. Then run `gh factory delete verify --yes` for the default factory
+or `gh factory delete verify DIR --yes` for a custom directory. Remove any
+remaining `automations/verify/` directory and rebuild before you apply again.
+Commit the updated lockfile with the factory.
 
 Before enabling writes, test both sources of the same label with a read-only
 listener in an isolated repository. Check delivery and whether GitHub exposes
