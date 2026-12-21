@@ -153,9 +153,8 @@ by adding, combining or omitting sections.
    for a verified human request on the current head and follows only that
    request if present. Otherwise it needs a current, unhandled factory report
    and an unused round. Check for a fresh review after each fix. In the
-   sandbox, GitHub started Review on the next maintainer push but skipped
-   both automatic pushes. If no report covers the new head, leave the PR
-   in draft for a maintainer. If the final review still finds blockers,
+   sandbox, GitHub started Review after three of five automatic pushes.
+   If no report covers the new head, leave the PR in draft for a maintainer. If the final review still finds blockers,
    it adds `factory:needs-human` and explains
    what remains. A maintainer can clear that label after resolving the issue.
    To request a manual revision, wait until no writer is active and the

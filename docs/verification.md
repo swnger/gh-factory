@@ -1,5 +1,22 @@
 # Reference factory verification
 
+## Review after an automatic fix
+
+GitHub started Review after three of five Autofix pushes in the private
+sandbox. Copilot triggers were enabled each time. We do not know why the
+other two pushes started no run.
+
+| Draft PR | Date | Autofix pushes | Reviews started by GitHub |
+|---|---|---|---|
+| #20 | 13 December 2026 | 1 | 1 |
+| #23 | 19 December 2026 | 1 | 1 |
+| #25 | 20 December 2026 | 2 | 0 |
+| #28 | 20 December 2026, after #25 | 1 | 1 |
+
+On #20, #23 and #28, the Review run started about five seconds after the push
+and reported on the new commit. On #25, Review started only after the next
+test push. Check that a review covers the newest commit before you merge.
+
 ## Private sandbox checks on 20 December 2026
 
 On issue #24 and draft PR #25, `gpt-6.2-sol` at low effort used 153.0 AI
@@ -151,7 +168,7 @@ Record the links to the issue, runs, PR and reports for each test.
 | Approval | Untested | Check actor identity, label filters and model access. Reject stale decisions and manual requests for publication. |
 | Draft review | Partial | A clean draft received both verdicts and no request. Check an incomplete report separately. |
 | Label delivery | Untested | Use a read-only listener first. Compare human and Copilot label events on the same PR. Check report authorship and human request author permissions independently of the labeler. |
-| Automatic revision | Partial | Both fixes and label changes worked. Fresh review after an automatic push did not. Check stale and duplicate events, a repeated defect and a missing marker. |
+| Automatic revision | Partial | Fixes and label changes worked. A fresh review started after [three of five automatic pushes](#review-after-an-automatic-fix). Check stale and duplicate events, a repeated defect and a missing marker. |
 | Round limit | Passed on PR #25 | After both rounds, a blocker led to `factory:needs-human` and no third request. A clean review did not escalate. State labels started no sessions. |
 | Manual recovery | Untested | With a qualifying report and a fresh verified human request, confirm only the requested change lands. Repeat after both rounds and confirm the markers stay unchanged. A stale request, unverified comment or label alone must not override the limit. |
 | Failure | Untested | Check the observer summary for the last confirmed write. Confirm no automatic retry. |

@@ -52,7 +52,7 @@ For Enterprise Cloud, set `repo=octocorp.ghe.com/acme/payments` and use it
 on **every** command that reads history: `control`, `evals` and
 `evals grade`. You can
 also use `GH_HOST=octocorp.ghe.com` with `-R acme/payments`. Evals follow
-the [CLI repository selection rules](../README.md#choose-a-github-host)
+the [CLI repository selection rules](operations.md#choose-a-github-host)
 independently of the blueprint's deployment host. The UI includes the host
 in copied commands, even for GitHub.com.
 

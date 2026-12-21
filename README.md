@@ -1,372 +1,355 @@
 # <img src="docs/logo.svg" alt="" width="32" height="32"> gh-factory
 
-`gh factory` turns a workflow you keep in Git into GitHub Copilot automations.
-The example takes an issue from triage to a pull request, with human approval
-before implementation. **You can generate and inspect the prompts and skills
-locally without a GitHub login, a Copilot plan or a paid run.**
+`gh factory` turns a workflow in your Git repository into GitHub Copilot
+automations. You write the workflow in YAML and Markdown. Copilot does the
+work on GitHub. People approve the work and merge it.
 
-## Try it offline
+This repository includes a complete example, the **reference factory**. It
+takes an issue to a reviewed pull request (PR):
 
-From the root of this source checkout, use Go 1.25 or later and Git.
-The first build may need to download Go dependencies. Everything after the
-build works offline. The example repository name is a placeholder.
+1. **You** open an issue.
+2. **Copilot** proposes a change.
+3. **You** approve the proposal.
+4. **Copilot** writes the code and opens a draft PR.
+5. **Copilot** reviews and tests the PR in a separate session.
+6. **You** merge the PR.
 
-```sh
-demo=$(mktemp -d)
-go build -o "$demo/gh-factory" .
-cd "$demo"
-git init -q
-./gh-factory init -R github.com/example/demo
-./gh-factory validate
-./gh-factory build --check
-ls .copilot-factory/prompts
-```
+You can install the tool and read everything it would send to Copilot at no
+cost. Agents run only after you deploy to a private or internal repository.
 
-Expect `Live availability — unchecked` and current generated files. Read the
-prompts alongside `.github/skills/` in the temporary checkout. No agents run.
-Return to the source checkout with `cd -` before installing the extension.
+This project is a proof of concept.
 
-## Can I run this on GitHub?
+## Install
 
-**Public repositories cannot run Copilot automations.** Choose a private or
-internal repository with write access. GitHub also excludes repositories
-owned by [managed user accounts](https://docs.github.com/en/enterprise-cloud@latest/copilot/concepts/agents/cloud-agent/about-automation-rationale-and-approvals).
-You need Copilot Pro, Pro+, Max, Business or Enterprise. Enable Copilot cloud
-agent and allow automations for the repository. For Business or Enterprise,
-an administrator must enable the cloud agent policy. Organizations must also
-allow organization-billed cloud agent usage for shared automations.
-
-**Live runs can cost money.** The reference factory enables seven shared
-automations when you apply it. Each run uses GitHub AI Credits and GitHub
-Actions minutes. GitHub bills credits to the repository owner for shared
-automations and to the creator for personal ones. The repository owner pays
-for Actions minutes in both cases. Review [GitHub's eligibility and billing rules](https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/about-automations)
-and [check the live repository](#check-the-live-repository) before applying.
-
-## How it works
-
-`gh factory` compiles an [Open Factory Spec (OFS) 0.2.0](https://github.com/warpdotdev/open-factory-spec/blob/131a6e04ef01c287967a0470a55a9cf48b05b907/SPEC.md)
-factory for GitHub Copilot. The reference factory produces cloud automation
-definitions and four skills: [Foreman](.github/skills/foreman/SKILL.md),
-[GitHub artifacts](.github/skills/github-artifacts/SKILL.md),
-[GitHub reactions](.github/skills/github-reactions/SKILL.md) and
-[technical writing](.github/skills/technical-writing/SKILL.md).
-
-This project is a proof of concept. The GitHub Copilot execution profile
-uses GitHub events to start separate sessions. Issues and pull requests (PRs)
-hold the decisions and evidence. The profile does not implement the full
-OFS runtime. Read the [profile and limits](docs/copilot-profile.md) before use.
-
-## Design for the next generation of models
-
-**Standardize how agents collaborate. Give them freedom in how they think.**
-
-The factory defines who can act, what needs human approval and what evidence
-the next agent needs. Agents use the issue, the code and the conversation
-to decide how to solve the problem. For example, a small fix can go straight
-from triage to approval. A change with several viable designs may need a
-proposal that explains the tradeoffs.
-
-As models improve, they should be able to make better choices without a
-change to the workflow. Before adding a rule, ask whether a more capable
-model would still need it.
-
-## Install the extension
-
-Use Go 1.25 or later and the GitHub CLI. Run these commands in this clone.
+You need Git, [Go](https://go.dev/dl/) 1.25 or later and the
+[GitHub CLI](https://cli.github.com/) (`gh`).
 
 ```sh
+git clone https://github.com/swnger/gh-factory.git
+cd gh-factory
 go build .
 gh extension install .
 ```
 
-## Choose a GitHub host
+`gh` runs the program from this folder. Keep the folder and its name.
+To update, run `git pull` and `go build .` in it.
 
-GitHub.com is the default. For GitHub Enterprise Cloud with data residency,
-use your tenant's **web hostname**, such as `octocorp.ghe.com`. Sign in before
-making live requests. `init` works without a login.
+## Try it without starting an agent
+
+Stay in the `gh-factory` folder. Check the reference factory:
 
 ```sh
-gh auth login --hostname octocorp.ghe.com
-gh factory init -R octocorp.ghe.com/acme/payments
-gh factory validate
+gh factory validate examples/reference-factory
 ```
 
-`init`, `pull` and `evals` use `-R [HOST/]OWNER/REPO` first, then
-[`GH_REPO`](https://cli.github.com/manual/gh_help_environment), then the Git
-fetch remote (`origin` preferred). A remote supplies its own host, including
-SSH remotes like `octocorp@octocorp.ghe.com:acme/payments.git`. For a bare
-`OWNER/REPO`, set `GH_HOST=octocorp.ghe.com` to change the default. Use
-`-R github.com/acme/payments` to override it for one command.
+You see this result:
 
-`init` and `pull` save the tenant in `factory.yaml` under `x-copilot.host`.
-`validate`, `plan`, `apply` and `delete` use that file regardless of shell
-settings. Existing factories without a host still target GitHub.com. Keep a
-separate directory per target: a lockfile from another host will be rejected.
+```text
+OFS validity — passed
+Target support — passed for swnger/gh-factory (7 automations)
+Generated files — current
+Live availability — unchecked
+```
 
-For `octocorp.ghe.com`, web links use `https://octocorp.ghe.com` and
-[REST requests](https://docs.github.com/en/enterprise-cloud@latest/admin/data-residency/about-github-enterprise-cloud-with-data-residency#api-access)
-use `https://api.octocorp.ghe.com`. GitHub Enterprise Server is unsupported.
-GitHub CLI uses `GH_TOKEN` or `GITHUB_TOKEN` ahead of stored logins on both
-cloud hosts. Unset those variables when switching between stored accounts.
-Offline tests verify routing, not whether your tenant offers Copilot
-automations or agent tasks. Check `gh factory validate --live` before deployment.
+The command changes no files and needs no GitHub login or Copilot plan. You
+have nothing to clean up. Now read what the factory contains:
 
-## Browse and evaluate runs
+- [`factory.yaml`](examples/reference-factory/factory.yaml) defines the
+  stages, the approvals and the AI model.
+- [`prompts/triage.md`](examples/reference-factory/prompts/triage.md) is the
+  exact text that Copilot gets when an issue opens. Each automation has one
+  prompt file.
+- [`.github/skills/`](.github/skills/) contains instructions that Copilot
+  loads when it needs them.
 
-Run `gh factory control` in a checkout with a committed factory to start
-Mission Control, the local UI. Use `--factory-dir examples/repo-triage` to
-inspect the smaller example, which has automations and no blueprint. Open the
-printed URL to browse GitHub tasks, inspect sessions, freeze cases, grade reports
-offline with Vally and compare revisions. Mission Control automatically reads
-recent factory runs and caches their logs locally. **All agent tasks** also
-shows other work in the repository. Use `-R [HOST/]OWNER/REPO` to select the
-history repository. Save an eval set to keep its evidence across refreshes.
-To [flag an eval candidate](docs/evals.md#flag-an-eval-candidate-on-github),
-label the issue or PR `eval: candidate`. The next refresh picks it up.
-You can change the label in `factory.yaml`.
-The [eval guide](docs/evals.md) walks through the review pair, local SQLite
-storage and the comparison contract. Eval commands never enable automations.
+## How the reference factory works
 
-## Start a factory
+Seven automations do the work. Each one starts a separate Copilot session,
+called a **run**. Runs share no memory. They read and write their decisions
+on the issue and the PR.
 
-Run these commands in a new target repository. Use a local Git checkout
-with a GitHub remote. If Git cannot identify the repository, use
-`gh factory init -R OWNER/REPO`.
+| Automation | Starts when | Result |
+| --- | --- | --- |
+| Triage | An issue opens | An answer, a question or a proposed change |
+| Specification | Someone adds `factory:needs-spec` to the issue | A plan for a change that needs more thought |
+| Implementation | A person adds `factory:ready` to the issue | A draft PR |
+| Review | Copilot opens a PR, or its PR gets a new commit | Review and test results |
+| Autofix | Someone adds `factory:autofix` to the PR | One fix, pushed to the same PR |
+| Observer | Each day at 07:15 UTC, or when one of the first three fails | A report on stopped or failed work |
+| PR failures | Review or Autofix fails | A report with the next safe step |
+
+These automations ignore events from people who do not have write access.
+
+Triage and Specification can ask a question on the issue. Reply in your own
+words. Your reply starts the next run.
+
+Triage can request Specification, and Review can request Autofix. Review can
+request two automatic fixes for each PR. If problems remain, it adds
+`factory:needs-human`.
+
+You can also ask Copilot for help. The **Foreman** skill tells it how to file
+work, check progress and find the decisions that wait for you.
+
+### What people decide
+
+**The factory does not let Copilot approve its own proposal. No automation has a
+tool to merge.**
+
+1. **Approve the proposal.** Read the latest proposal on the issue. Then add
+   `factory:ready`. This label approves that proposal and the document
+   versions it lists. The automation accepts the label from any person with
+   write access and ignores it from Copilot. Agree who in your team can add it.
+2. **Request a change, if necessary.** Describe the change in a PR comment.
+   Then add `factory:autofix`. This also works after the two automatic fixes.
+3. **Merge the PR.** First make sure that the review covers the newest commit
+   and shows `NO BLOCKERS` and `PASS`. Then check CI and open conversations.
+   The PR stays a draft until you mark it as ready. By default, GitHub runs CI
+   on a Copilot PR only
+   [after a person with write access approves it](https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/about-automations#security-and-safety).
+
+**Do not merge a commit that has no review.** An automatic fix does not always
+start a new review. In our
+[live tests](docs/verification.md#review-after-an-automatic-fix), GitHub
+started a review after three of five automatic fixes.
+
+Prompts guide Copilot, but they do not enforce rules. Use branch protection
+to require reviews and CI checks.
+
+## Before you go live
+
+### Requirements
+
+- **A private or internal repository.** GitHub does not run Copilot
+  automations in public repositories.
+- **Write access** to that repository.
+- **A paid Copilot plan:** Pro, Pro+, Max, Business or Enterprise.
+- **Permission to run.** The repository must allow Copilot cloud agent and
+  automations. For Business and Enterprise, an administrator must enable
+  Copilot cloud agent. An organization must also allow cloud agent use that
+  is billed to the organization.
+
+Personal repositories of
+[managed user accounts](https://docs.github.com/en/enterprise-cloud@latest/admin/managing-iam/understanding-iam-for-enterprises/abilities-and-restrictions-of-managed-user-accounts#github-copilot)
+cannot run Copilot cloud agent. GitHub Enterprise Server is not supported.
+For GitHub Enterprise Cloud with data residency, see
+[Choose a GitHub host](docs/operations.md#choose-a-github-host).
+
+### Costs
+
+**Each run uses GitHub AI Credits and GitHub Actions minutes.** The reference
+factory uses *shared* automations, so the repository owner pays for both.
+
+- A small change uses at least three runs: Triage, Implementation and Review.
+- The Observer runs each day, even when there is no work.
+- Review also starts for Copilot PRs that the factory did not create.
+
+One live test used 153 AI Credits for 14 runs at low reasoning effort. The
+reference factory uses high effort, so your cost can be different.
+
+`gh factory` cannot set a spending limit, because GitHub's API for automations
+has no field for it. Set
+[AI credit limits](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/create-automations#setting-ai-credits-limits)
+for each automation on GitHub. See also
+[GitHub's rules for access and billing](https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/about-automations).
+
+## Go live
+
+Use a private test repository first. Repeat these steps in your real
+repository when the test is successful. Runs in the test repository also
+cost money.
+
+**Of these commands, only `gh factory apply` can enable paid runs.** Steps 1 to 5
+start no agents.
+
+### 1. Create the factory
+
+Go to the checkout of your target repository. Then run:
 
 ```sh
 gh factory init
-gh factory validate
-gh factory build --check
 ```
 
-`init` installs the editable [reference factory](examples/reference-factory)
-in `.copilot-factory` by default and the skills in `.github/skills/`.
-It refuses an existing factory directory or a conflicting skill and leaves
-unrelated skills alone. All three commands work offline. No GitHub settings change.
+This command creates `.copilot-factory/` and adds four skills to
+`.github/skills/`. It does not replace your files. If the checkout has no
+GitHub remote, add `-R OWNER/REPO`.
 
-`init` and `build` write skills to the root of the Git checkout containing the
-factory. Outside Git, they use the factory directory's parent. To preview
-skill changes elsewhere, run `gh factory build --skills-dir preview/skills`.
+To undo this step, delete `.copilot-factory/` and the skill folders that
+`init` added. `git status --short -uall` shows the new files.
 
-1. Check the target repository and model in `factory.yaml`.
-2. Edit the workers, procedures, gates, events and tool lists.
-3. Build the prompts, skills and hooks, and read their diff.
-4. Commit the source and generated files together.
+### 2. Adapt it to your repository
+
+Check the repository and the model in `.copilot-factory/factory.yaml`. Edit
+the instructions in `workers/` and `stages/`. Check the tools that each file
+in `automations/` allows. For the first deployment, also set
+`enabled: false` in each `automation.md`.
+
+Then generate the prompts and skills again, and check them:
 
 ```sh
 gh factory build
-gh factory build --check
+gh factory validate
 ```
 
-The compiler adds no text to a prompt. `build` writes each
-automation's prompt to `prompts/<slug>.md` in the factory directory,
-exactly as apply sends it. The command owns that folder and removes the
-files of deleted automations. `validate` warns when any generated file is
-out of date. `plan` warns and `apply` refuses when a written prompt differs
-from the source.
+Read the changes in `prompts/`. Copilot gets exactly this text.
 
-`build` writes one folder per skill in `.github/skills/`, where
-Copilot offers it to every session in the repository by its description.
-`foreman/SKILL.md` contains only the Foreman worker's description and
-instructions under the generated skill name. The reference Foreman reads
-`factory.yaml` and the relevant `automations/<slug>/automation.md` directly
-from the factory directory. Changing a trigger alone requires no skill update.
+### 3. Prepare GitHub
 
-Each folder in `skills/` of the factory directory is copied whole as a shared
-skill. Shared skills never go into a prompt, because a session loads a
-skill only when it seems relevant. Put rules a worker must always follow
-in its worker file.
+1. Create the labels with the commands in the
+   [setup guide](examples/reference-factory/README.md#prepare-the-repository).
+   `init` also puts this guide in `.copilot-factory/README.md`.
+2. Protect the default branch. Require reviews and CI checks.
+3. Commit `.copilot-factory/` and `.github/skills/`. Merge them into the
+   default branch so that Copilot can find the skills.
 
-The generator marks each `SKILL.md` it writes and manages only marked
-folders. It removes marked folders and files whose source is gone. It
-refuses to write into an unmarked folder with a generated name, and it
-refuses symbolic links. Handwritten skills with other names stay
-unchanged. See the [original example](docs/handwritten-foreman/SKILL.md).
-`--check` reports missing, stale or unexpected files. It makes no changes.
+### 4. Check the live repository
 
-Factory-level `hooks` in `factory.yaml` name directories of Copilot hook
-files. `gh factory build` combines them, in the listed order, into
-`.github/hooks/gh-factory.json` in the factory's repository, where Copilot
-cloud agent runs them in every session. Commit the generated file to the
-default branch: Copilot loads hooks only from there. See
-[the profile](docs/copilot-profile.md#add-hooks) for the format and limits.
-
-To use another directory, give the same directory to each command.
+Sign in. Then run two checks that read from GitHub and change nothing there:
 
 ```sh
-gh factory init ./factory -R acme/payments
-gh factory validate ./factory
-gh factory build ./factory
-```
-
-## Follow the reference workflow
-
-Open one issue or ask the Foreman to find existing work first.
-The generated `AGENTS.md` calls for simplified technical English in all
-communication, including issue and PR comments and generated documents.
-Workers use 👀 only while working on a request. Read the latest comment
-for results or questions. Reactions never approve work.
-
-Triage can answer a question, propose a small change directly or ask Spec
-to help with a decision. Spec chooses which issue artifacts will help:
-a problem statement (PRD), a design proposal (RFC), a record of an architecture
-decision (ADR) or none. A writer can answer a question on the issue in their
-own words. A maintainer adds `factory:ready` once to approve the proposal
-and the exact versions it includes. Editing a document or replying to a
-question never starts implementation.
-
-The implementation worker links the draft PR to the issue and records
-the proposal, branch and commit in an issue comment. An independent reviewer
-listens for draft creation and pushes. Check for both review and verification
-verdicts on the latest commit, especially after an automatic fix.
-It can link detailed evidence in a PR artifact for that commit.
-For confirmed defects within scope it requests `factory:autofix`. The same
-implementation worker revises the PR in a fresh session. Two numbered labels
-track automatic rounds per PR. If the review still finds blockers after both
-rounds, it adds `factory:needs-human`. A verified maintainer's request on
-the current PR head takes priority, even after the limit. Only `factory:autofix`
-starts a revision. A person decides when to merge. Two read-only observers
-report failures.
-
-The [setup guide](examples/reference-factory/README.md) gives the labels,
-permissions and checks. The [smaller example](examples/repo-triage)
-uses worker targets and excludes issues that Copilot creates.
-
-## Check the live repository
-
-Authenticate with GitHub. Run these read operations before any deployment.
-
-```sh
+gh auth login
 gh factory validate --live
 gh factory plan
 ```
 
-Validation reports OFS validity, target support and live availability
-separately. Live validation, plan and apply check repository visibility first.
-Live validation also checks repository policy, trigger names and tool IDs.
-It cannot prove plan eligibility, model access, filter behavior, approval identity or
-client integration. See the [verification record](docs/verification.md).
+`validate --live` checks the repository policy, the events and the tools.
+It cannot check your Copilot plan or your access to the model. `plan` lists
+each change that `apply` will make.
 
-The plan compares compiled definitions with GitHub. For a Blueprint it also
-previews **How this factory works** in the root `AGENTS.md` of the Git
-checkout containing the factory. Write the overview in `factory.yaml`'s
-`description` and the stage summaries in `outputs`. The CLI renders these
-alongside the enabled triggers, worker assignments and a Mermaid diagram of
-handoffs. It calls no model. Worker-only imports leave this file alone.
+### 5. Deploy with all automations off
 
-## Manage automation IDs
+Make sure that `enabled: false` is set in each `automation.md`. **`apply`
+does not ask you to confirm.**
 
-**The reference factory enables seven shared automations, including an
-automatic PR writer. Deployment can cause charges.** The checked-in factory
-also keeps `verify` disabled for existing lockfiles. New factories omit it.
-Test the label handoff without push access in an isolated repository first.
-Use `gh factory apply` only after approval. After preflight, apply updates
-the local `AGENTS.md` block before writing to GitHub. It preserves text
-outside the markers. Review and commit the file to the default branch so
-Copilot can read it. The map describes the intended setup, even if a later
-GitHub write fails. It does not prove which automations are running.
+```sh
+gh factory apply
+```
 
-Commit `.copilot-factory.lock.json` after a successful import or apply.
-The lockfile associates local directory names with remote IDs. Without
-these IDs, apply creates new automations. GitHub permits duplicate display
-names. Apply saves each confirmed ID before the next write.
-If a write has an unknown result, inspect GitHub and the lockfile before
-you retry. Run one write operation at a time. The local lock cannot protect
-other clones or CI jobs.
+`apply` creates the automations on GitHub. It also updates two local files:
 
-- `gh factory pull imported -R OWNER/REPO` imports live definitions into a
-  new directory. It preserves the prompts and IDs. A remote prompt cannot
-  restore the original workers, gates or Blueprint. Supply Foreman policy
-  before you generate a skill from an import.
-- `gh factory delete SLUG --yes` deletes the automation with the saved ID.
-  The source remains. A later apply can create the automation again.
-  Apply never removes a remote automation because a local file is missing.
-- Group management is experimental. Use `--experimental-groups` with live
-  validation, plan, apply or pull to enable it. Otherwise the command leaves
-  existing memberships and group IDs unchanged. For imports, use `--type`,
-  `--group` or `--ungrouped` to select one set. Group filters require group access.
+- `AGENTS.md` explains the factory to Copilot. `apply` changes only its
+  marked section.
+- `.copilot-factory/.copilot-factory.lock.json` records the ID of each
+  automation. **If you lose these IDs, the next `apply` creates duplicates.**
+
+Commit both files and merge them into the default branch. Then open
+**Agents → Automations** in the repository on GitHub. Set an AI credit limit
+for each automation.
+
+### 6. Turn the automations on
+
+Get approval from the person who pays for the runs. Then set `enabled: true`
+in each `automation.md` and run:
+
+```sh
+gh factory plan
+gh factory apply
+```
+
+**Runs can now start and cost money.** Commit the changed files. Open a small
+issue and follow it to the merge.
+
+### Stop the factory
+
+To stop new runs immediately, disable the automations in
+**Agents → Automations**. Also set `enabled: false` in your files. If you do
+not, the next `apply` enables them again.
+
+## See what the factory did
+
+```sh
+gh factory control
+```
+
+Run this command in a checkout that has a committed factory. Then open the
+URL that it prints. **Mission Control** shows the runs, their logs and the
+work that needs attention. It runs on your computer, reads GitHub with your
+`gh` login and starts no agents.
+
+You can also save runs and grade them, for example to compare two versions
+of a prompt. See [Browse and evaluate factory runs](docs/evals.md).
+
+## Find more information
+
+| Task | Document |
+| --- | --- |
+| Set up labels, handle a request or recover failed work | [Reference factory guide](examples/reference-factory/README.md) |
+| Select a host, manage generated files or IDs, import automations | [Operate a factory](docs/operations.md) |
+| Write your own factory, or see what is not supported | [Copilot profile](docs/copilot-profile.md) |
+| Start from a smaller example | [Repo triage](examples/repo-triage) |
+| See what we tested on GitHub and what we did not | [Verification record](docs/verification.md) |
+| Understand the design | [RFC 0001](docs/rfcs/0001-ofs-blueprints.md) |
+
+`gh factory` supports a part of the
+[Open Factory Spec (OFS) 0.2.0](https://github.com/warpdotdev/open-factory-spec/blob/131a6e04ef01c287967a0470a55a9cf48b05b907/SPEC.md).
 
 ## Develop and test
 
-In this checkout, pass `examples/reference-factory` to check the source
-that `init` embeds. Specify that directory when asking the Foreman about
-the reference workflow, since both examples name this repository.
+Run these commands in the `gh-factory` folder. You need Node.js for the
+browser tests. The repository has no CI, so run the tests before you push.
 
 ```sh
-npm ci && npx playwright install chromium  # once, for the evals UI browser tests
+npm ci && npx playwright install chromium  # once, for the browser tests
+go vet ./...
 go test ./...
 node --test internal/evals/testdata/compare.test.cjs
-go vet ./...
 go build .
 gh factory validate examples/reference-factory
 gh factory validate examples/repo-triage
-gh factory build examples/reference-factory --check
 ```
 
-See [RFC 0001](docs/rfcs/0001-ofs-blueprints.md) for the design and
-[the profile](docs/copilot-profile.md) for the schema update procedure.
+The last command reports `Generated files — out of date`. This is correct,
+because the repository contains generated files only for the reference factory.
 
-## See where everything runs
+`init` copies `examples/reference-factory`. Run `go build .` after you change
+that folder. Both examples target this repository, so tell Foreman which
+folder to use.
 
-The CLI and evals run on your machine. GitHub stores the automations,
-watches the repository and starts one Copilot cloud agent session for each
-run. Each session runs as a GitHub Actions job on a GitHub-hosted runner,
-which is a full Azure virtual machine.
+## Where everything runs
+
+`gh factory` and Mission Control run on your computer. GitHub stores the
+automations outside Git. Each run is a GitHub Actions job, by default on a
+virtual machine that GitHub hosts in Azure.
 
 ```mermaid
 flowchart TB
-  subgraph local["Your machine"]
-    cli["<b>gh factory</b><br/>factory source · lockfile<br/>validate · plan · apply"]
-    evals["<b>gh factory control</b><br/>local UI · SQLite · Vally"]
+  subgraph local["Your computer"]
+    source["<b>Git checkout</b><br/>factory · skills · lockfile"]
+    cli["<b>gh factory</b><br/>validate · plan · apply"]
+    control["<b>Mission Control</b><br/>local UI · SQLite"]
   end
 
-  subgraph github["GitHub: github.com or TENANT.ghe.com"]
-    repo["<b>Repository</b><br/>issues · PRs · labels<br/>.github/skills"]
-    auto["<b>Copilot automations</b><br/>definitions · triggers<br/>task records"]
+  subgraph github["GitHub"]
+    repo["<b>Repository</b><br/>issues · PRs · labels · skills"]
+    auto["<b>Copilot automations</b><br/>prompts · triggers · run records"]
   end
 
-  subgraph env["Agent execution environment"]
-    runtime["<b>Copilot cloud agent</b><br/>GitHub Actions job<br/>on a hosted Azure VM<br/>Ubuntu · agent firewall"]
+  subgraph env["GitHub Actions"]
+    runtime["<b>Copilot cloud agent</b><br/>Ubuntu VM · agent firewall"]
   end
 
   models["<b>Copilot model API</b>"]
 
-  cli -- "push source and skills" --> repo
-  cli -- "plan · apply · pull · delete" --> auto
-  evals -- "read tasks and session logs" --> auto
-  repo -- "issue, PR and label events" --> auto
-  auto -- "one session per run" --> runtime
-  runtime -- "comments · labels<br/>commits · draft PR" --> repo
+  source -- "you push" --> repo
+  source --> cli
+  cli -- "apply" --> auto
+  auto -- "runs and logs" --> control
+  repo -- "events" --> auto
+  auto -- "starts a run" --> runtime
+  runtime -- "comments · labels · draft PRs" --> repo
   runtime -- "prompts" --> models
 ```
 
-`gh factory` compiles and checks the factory offline. `plan`, `apply`,
-`pull` and `delete` call the agent automations API with your `gh` login.
-`control` reads runs from GitHub, serves a loopback UI and stores cases in
-local SQLite. Commit and push the source and the generated skills yourself.
-
-GitHub stores the automation definitions outside Git. A repository event or
-schedule fires a trigger, and GitHub applies its filters. Each run starts a
-session with the compiled prompt and the allowed tools. The agent clones the
-repository and reads the skills in `.github/skills/`. It sends prompts to
-the Copilot model API and writes to GitHub only through its tools. A label
-it adds is the next event.
-
 ### Why we want ACA sandboxes
 
-Agent sessions and CI compete for the same runner capacity, and both grow
-as more teams run factories. Each factory starts more sessions, and its
-pull requests add more CI jobs. [Azure Container Apps (ACA)
-Sandboxes](https://learn.microsoft.com/en-us/azure/container-apps/sandboxes-overview)
-already run [Copilot's cloud sandboxes](https://docs.github.com/en/copilot/concepts/security-governance-and-network-settings/about-cloud-sandboxes),
-but automations can't choose them today.
+Runs and CI jobs use the same runners, and each new PR adds more CI jobs. We
+want to move the runs to
+[Azure Container Apps (ACA) Sandboxes](https://learn.microsoft.com/en-us/azure/container-apps/sandboxes-overview).
+Microsoft says that Copilot's cloud sandboxes
+[already use them](https://techcommunity.microsoft.com/blog/appsonazureblog/whats-new-in-azure-container-apps-at-ignite26/4573042),
+but we found no setting that selects them for automations.
 
-- A separate pool would keep agent sessions from queuing behind CI. One
-  sandbox group can burst to thousands of sandboxes.
-- A session spends most of its time waiting for the model. A microVM that
-  starts in under a second and can be suspended fits that better than a
-  full VM held for the whole session.
-- Each sandbox gets its own microVM and egress policy, and ACA supports
-  virtual network integration, so private network access wouldn't depend
-  on a scarce VNet runner pool.
+- Runs would not wait for CI runners.
+- A sandbox can pause while the agent waits for the model. A runner stays
+  busy for the full run.
+- Each sandbox is isolated and has its own network rules. It can connect to
+  a private network without a separate pool of runners.
