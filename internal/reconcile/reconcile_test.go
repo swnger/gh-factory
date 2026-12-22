@@ -266,7 +266,7 @@ func TestChainGroupAndPullConverge(t *testing.T) {
 	}
 
 	pulled := filepath.Join(t.TempDir(), "import")
-	if err := Pull(ctx, s, repo, PullOptions{Groups: true}, pulled); err != nil {
+	if err := Import(ctx, s, repo, ImportOptions{Groups: true}, pulled); err != nil {
 		t.Fatal(err)
 	}
 	manifest, err := os.ReadFile(filepath.Join(pulled, "factory.yaml"))
@@ -446,12 +446,12 @@ func TestPullDoesNotReadGroupsByDefault(t *testing.T) {
 		autos: map[string]githubapi.Automation{"id-1": {Create: githubapi.Create{Spec: githubapi.Spec{Name: "Grouped", Prompt: "prompt"}, Type: "shared"}, ID: "id-1", Tags: []string{"target"}, MembershipVersion: "v1"}},
 		group: githubapi.Group{GroupSpec: githubapi.GroupSpec{Name: "pulled"}, ID: "target", Version: "v1"},
 	}
-	pull := func(opts PullOptions) (string, error) {
+	pull := func(opts ImportOptions) (string, error) {
 		dir := filepath.Join(t.TempDir(), "import")
-		return dir, Pull(ctx, s, repo, opts, dir)
+		return dir, Import(ctx, s, repo, opts, dir)
 	}
-	for name, opts := range map[string]PullOptions{
-		"default": {}, "skip groups": {SkipGroups: true}, "skip wins over opt-in": {Groups: true, SkipGroups: true},
+	for name, opts := range map[string]ImportOptions{
+		"default": {},
 	} {
 		dir, err := pull(opts)
 		if err != nil {
@@ -469,8 +469,8 @@ func TestPullDoesNotReadGroupsByDefault(t *testing.T) {
 			t.Fatalf("%s imported group state: %+v %+v", name, f.Group, l)
 		}
 	}
-	for name, opts := range map[string]PullOptions{
-		"group": {Group: "target"}, "ungrouped": {Ungrouped: true}, "group with skip": {Group: "target", SkipGroups: true},
+	for name, opts := range map[string]ImportOptions{
+		"group": {Group: "target"}, "ungrouped": {Ungrouped: true},
 	} {
 		dir, err := pull(opts)
 		if err == nil || !strings.Contains(err.Error(), "--experimental-groups") {
@@ -484,7 +484,7 @@ func TestPullDoesNotReadGroupsByDefault(t *testing.T) {
 		t.Fatalf("group API used without opt-in: %v", s.groupCalls)
 	}
 
-	dir, err := pull(PullOptions{Groups: true, Group: "target"})
+	dir, err := pull(ImportOptions{Groups: true, Group: "target"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -888,7 +888,7 @@ func TestCompiledBlueprintPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	importDir := filepath.Join(t.TempDir(), "imported")
-	if err := Pull(t.Context(), api, f.Repo, PullOptions{}, importDir); err != nil {
+	if err := Import(t.Context(), api, f.Repo, ImportOptions{}, importDir); err != nil {
 		t.Fatal(err)
 	}
 	imported, err := ofs.Load(importDir)

@@ -83,7 +83,7 @@ A stage target selects its worker through `blueprint.stages`. Do not add
 
 Put skills for every Copilot session in `skills/<name>/SKILL.md`, with a
 matching `name`, a `description` and instructions. Other files in the
-folder, such as scripts, belong to the skill. `gh factory build`
+folder, such as scripts, belong to the skill. `gh factory plan`
 copies each folder whole into `.github/skills/<name>/`. Copilot offers a
 repository skill to every session, including code review, the CLI and
 chat, and loads it only when its description fits the task. So a skill
@@ -102,9 +102,9 @@ name, the entry check, the gate question and the next step in the worker
 file or the stage procedure. Write the session and evidence rules in each
 worker file, worded for its role, so you can change and evaluate one
 worker without touching the others. `inputs` and `outputs` are not part
-of the session prompt. `gh factory build` writes
-each final prompt to `prompts/<slug>.md` for review, and apply refuses
-when a written prompt is stale.
+of the session prompt. `gh factory plan` writes
+each automation's settings and final prompt to `.github/automations/<slug>.md`
+for review, and `apply --yes` refuses when a file is stale.
 
 For a Blueprint, `plan` previews and `apply` writes the repository map in
 the checkout's root `AGENTS.md`. It copies the authored `description` and
@@ -245,7 +245,7 @@ List hook sources at the top level of `factory.yaml`.
 ```yaml
 hooks:
   - format: copilot
-    path: .copilot-factory/hooks
+    path: .github/factory/hooks
     repository: {owner: acme, name: payments}
 ```
 
@@ -258,7 +258,7 @@ nonblank `bash`, or a nonblank `command` without `bash`, because an explicit
 `bash` wins on Linux; `type` defaults to `command`. An HTTP entry needs
 `type: http` and an `https://` URL with a host. Commands run from the
 repository root, so refer to scripts by their repository path, such as
-`.copilot-factory/hooks/protect.sh`.
+`.github/factory/hooks/protect.sh`.
 
 Use only events that Copilot cloud agent runs: `sessionStart`,
 `sessionEnd`, `userPromptSubmitted`, `userPromptTransformed`, `preToolUse`,
@@ -269,12 +269,14 @@ of the wrong type, because Copilot drops such an entry without an error.
 It checks only that a `matcher` is a string: GitHub does not document the
 regular expression dialect, so test each matcher in a Copilot session.
 
-`gh factory build` writes every entry into one file,
+`gh factory plan` writes every entry into one file,
 `.github/hooks/gh-factory.json` in the factory's Git repository, wherever
 you run the command. Each event list holds the sources in their listed
 order, and each source's files in name order. Copilot runs the entries of
 one event list in that order. The generator owns only that file, replaces
-it in one step and removes it when the factory declares no hooks. Copilot
+it in one step and removes it when the factory declares no hooks. If
+[another factory](operations.md#use-more-than-one-factory) provides the
+skills and hooks, it leaves the file unchanged. Copilot
 loads hooks only from the default branch, so a hook takes effect after you
 merge the generated file.
 

@@ -13,7 +13,8 @@ import (
 )
 
 const (
-	installedDir = ".copilot-factory"
+	// Commits from before the move to ofs.DefaultDir keep their factory here.
+	legacyDir    = ".copilot-factory"
 	referenceDir = "examples/reference-factory"
 )
 
@@ -113,7 +114,7 @@ func revision(ctx context.Context, ref, dir string) (Revision, error) {
 	}
 	r.Summary = strings.TrimSpace(string(b))
 	// Resolve each commit independently so comparisons can span a directory move.
-	dirs := []string{installedDir, ".", referenceDir}
+	dirs := []string{ofs.DefaultDir, legacyDir, ".", referenceDir}
 	if dir != "" {
 		dir = path.Clean(dir)
 		if !fs.ValidPath(dir) {
@@ -134,7 +135,7 @@ func revision(ctx context.Context, ref, dir string) (Revision, error) {
 		}
 	}
 	if err != nil {
-		return r, fmt.Errorf("no factory.yaml in %s at %s; choose a committed directory with --factory-dir", strings.Join(dirs, ", "), ref)
+		return r, fmt.Errorf("no factory.yaml in %s at %s; give a committed factory directory", strings.Join(dirs, ", "), ref)
 	}
 	r.Files["factory.yaml"] = string(b)
 	if err := yaml.Unmarshal(b, &r); err != nil {

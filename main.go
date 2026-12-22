@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"github.com/cli/go-gh/v2/pkg/repository"
@@ -88,7 +89,7 @@ func directory(args []string) string {
 	if len(args) > 0 {
 		return filepath.Clean(args[0])
 	}
-	return ".copilot-factory"
+	return filepath.FromSlash(ofs.DefaultDir)
 }
 
 func command() *cobra.Command {
@@ -97,13 +98,16 @@ func command() *cobra.Command {
 		Annotations:  map[string]string{cobra.CommandDisplayNameAnnotation: "gh factory"},
 		SilenceUsage: true, SilenceErrors: true,
 	}
+	if info, ok := debug.ReadBuildInfo(); ok {
+		root.Version = info.Main.Version
+	}
 	root.CompletionOptions.DisableDefaultCmd = true
 	cobra.EnableCommandSorting = false // List commands in workflow order.
-	var initRepo, pullRepo string
-	var pull reconcile.PullOptions
+	var initRepo, importRepo string
+	var selection reconcile.ImportOptions
 	var live, groups bool
 	var confirmDelete bool
-	initCmd := &cobra.Command{Use: "init [dir]", Short: "Create the editable OFS factory and install its repository skills offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	initCmd := &cobra.Command{Use: "init [dir]", Short: "Create a factory and install its skills, offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		repo, err := target(initRepo)
 		if err != nil {
 			return err
@@ -119,16 +123,16 @@ func command() *cobra.Command {
 				enabled++
 			}
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "Initialized %s for %s (%s ownership, %d enabled automations). Applying shared automations can incur charges.\nRead the prompts in %s and the installed skills in %s.\nNext local commands\n  gh factory validate %q\n  gh factory build %q --check\n", dir, repo, f.Type, enabled, filepath.Join(dir, "prompts"), f.SkillsDir(), dir, dir)
+		fmt.Fprintf(cmd.OutOrStdout(), "Initialized %s for %s (%s ownership, %d enabled automations). Applying shared automations can incur charges.\nRead the automations in %s and the installed skills in %s.\nNext commands\n  gh factory plan %q\n  gh factory validate %q\n", dir, repo, f.Type, enabled, f.AutomationsDir(), f.SkillsDir(), dir, dir)
 		return nil
 	}}
-	initCmd.Flags().StringVarP(&initRepo, "repo", "R", "", "Target GitHub repository ([HOST/]OWNER/REPO)")
-	pullCmd := &cobra.Command{Use: "pull [dir]", Short: "Import live automations into a new factory directory", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		repo, err := target(pullRepo)
+	initCmd.Flags().StringVarP(&initRepo, "repo", "R", "", "Target repository in the `[HOST/]OWNER/REPO` format")
+	importCmd := &cobra.Command{Use: "import [dir]", Short: "Import automations from GitHub into a new factory directory", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		repo, err := target(importRepo)
 		if err != nil {
 			return err
 		}
-		if pull.Type != "" && pull.Type != "shared" && pull.Type != "personal" {
+		if selection.Type != "" && selection.Type != "shared" && selection.Type != "personal" {
 			return fmt.Errorf("--type must be personal or shared")
 		}
 		c, err := githubapi.New(repo)
@@ -136,25 +140,23 @@ func command() *cobra.Command {
 			return err
 		}
 		dir := directory(args)
-		pull.Groups = groups
-		if err := reconcile.Pull(cmd.Context(), c, repo, pull, dir); err != nil {
+		selection.Groups = groups
+		if err := reconcile.Import(cmd.Context(), c, repo, selection, dir); err != nil {
 			return err
 		}
-		if !groups && !pull.SkipGroups {
+		if !groups {
 			fmt.Fprintln(cmd.ErrOrStderr(), "warning: group membership was not read, so the import is ungrouped; pass --experimental-groups to import groups")
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "Imported %s into %s\n", repo, dir)
 		return nil
 	}}
-	pullCmd.Flags().StringVarP(&pullRepo, "repo", "R", "", "Source GitHub repository ([HOST/]OWNER/REPO)")
-	pullCmd.Flags().StringVar(&pull.Group, "group", "", "Import a single group by ID (requires --experimental-groups)")
-	pullCmd.Flags().StringVar(&pull.Type, "type", "", "Filter by personal or shared ownership")
-	pullCmd.Flags().BoolVar(&pull.Ungrouped, "ungrouped", false, "Import only ungrouped automations (requires --experimental-groups)")
-	pullCmd.Flags().BoolVar(&pull.SkipGroups, "skip-groups", false, "Import automations without reading or managing group membership (the default unless --experimental-groups is set)")
-	pullCmd.Flags().BoolVar(&groups, "experimental-groups", false, groupsUsage)
-	pullCmd.MarkFlagsMutuallyExclusive("group", "ungrouped", "skip-groups")
-	pullCmd.MarkFlagsMutuallyExclusive("experimental-groups", "skip-groups")
-	validate := &cobra.Command{Use: "validate [dir]", Short: "Validate the local factory without credentials", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	importCmd.Flags().StringVarP(&importRepo, "repo", "R", "", "Source repository in the `[HOST/]OWNER/REPO` format")
+	importCmd.Flags().StringVar(&selection.Group, "group", "", "Import a single group by `id` (requires --experimental-groups)")
+	importCmd.Flags().StringVar(&selection.Type, "type", "", "Filter by ownership: `{personal|shared}`")
+	importCmd.Flags().BoolVar(&selection.Ungrouped, "ungrouped", false, "Import only ungrouped automations (requires --experimental-groups)")
+	importCmd.Flags().BoolVar(&groups, "experimental-groups", false, groupsUsage)
+	importCmd.MarkFlagsMutuallyExclusive("group", "ungrouped")
+	validate := &cobra.Command{Use: "validate [dir]", Short: "Check the factory and its generated files offline, without writing", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		dir := directory(args)
 		f, err := ofs.Load(dir)
 		if err != nil {
@@ -164,12 +166,11 @@ func command() *cobra.Command {
 		if groups && !live {
 			return fmt.Errorf("--experimental-groups only applies to --live validation")
 		}
-		if _, _, err := buildFiles(f, dir, "", "", true); err != nil {
-			fmt.Fprintf(cmd.OutOrStdout(), "Generated files — out of date. Run gh factory build %q\n", dir)
-			fmt.Fprintln(cmd.ErrOrStderr(), "warning:", err)
-		} else {
-			fmt.Fprintln(cmd.OutOrStdout(), "Generated files — current")
+		if err := generate(cmd, f, true); err != nil {
+			fmt.Fprintln(cmd.OutOrStdout(), "Generated files — out of date")
+			return fmt.Errorf("run gh factory plan %q --offline to update the generated files, then review and commit them: %w", dir, err)
 		}
+		fmt.Fprintln(cmd.OutOrStdout(), "Generated files — current")
 		if !live {
 			fmt.Fprintln(cmd.OutOrStdout(), "Live availability — unchecked")
 			return nil
@@ -199,40 +200,15 @@ func command() *cobra.Command {
 	}}
 	validate.Flags().BoolVar(&live, "live", false, "Also check GitHub policy and trigger/tool catalogs")
 	validate.Flags().BoolVar(&groups, "experimental-groups", false, groupsUsage+"; with --live, also checks group API access")
-	deleteCmd := &cobra.Command{Use: "delete <slug> [dir]", Short: "Delete one automation by its saved ID, keeping its local definition", Args: cobra.RangeArgs(1, 2), RunE: func(cmd *cobra.Command, args []string) error {
-		if !confirmDelete {
-			return fmt.Errorf("deletion requires --yes; only the automation ID saved for this slug will be deleted")
-		}
-		return runDelete(cmd, directory(args[1:]), args[0])
+	deleteCmd := &cobra.Command{Use: "delete <slug> [dir]", Short: "Ask for confirmation, then delete one automation on GitHub, keeping its local files", Args: cobra.RangeArgs(1, 2), RunE: func(cmd *cobra.Command, args []string) error {
+		return runDelete(cmd, directory(args[1:]), args[0], confirmDelete)
 	}}
-	deleteCmd.Flags().BoolVar(&confirmDelete, "yes", false, "Confirm deletion of the remote automation and its dedicated data")
-	var skillsDir, hooksDir string
-	var check bool
-	build := &cobra.Command{Use: "build [dir]", Short: "Write or check the factory's prompts, skills and hooks offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		dir := directory(args)
-		f, err := ofs.Load(dir)
-		if err != nil {
-			return err
-		}
-		skills, hooks, err := buildFiles(f, dir, skillsDir, hooksDir, check)
-		if err != nil {
-			return err
-		}
-		out := cmd.OutOrStdout()
-		fmt.Fprintf(out, "Prompts are current in %s\nSkills are current in %s for %s\n", filepath.Join(dir, "prompts"), skills, f.Repo)
-		if hooks != "" {
-			fmt.Fprintf(out, "Hooks are current in %s for %s\n", hooks, f.Repo)
-		}
-		return nil
-	}}
-	build.Flags().BoolVar(&check, "check", false, "Report missing, stale or unexpected files without writing")
-	build.Flags().StringVar(&skillsDir, "skills-dir", "", "Skill directory (default .github/skills in the factory's repository)")
-	build.Flags().StringVar(&hooksDir, "hooks-dir", "", "Directory for gh-factory.json (default .github/hooks in the factory's Git repository)")
+	deleteCmd.Flags().BoolVar(&confirmDelete, "yes", false, "Delete without asking")
 	root.AddGroup(&cobra.Group{ID: "build", Title: "Build a factory:"}, &cobra.Group{ID: "ship", Title: "Ship it to GitHub:"}, &cobra.Group{ID: "watch", Title: "Watch it run:"})
-	for _, c := range []*cobra.Command{initCmd, pullCmd, build, validate} {
+	for _, c := range []*cobra.Command{initCmd, importCmd, validate} {
 		c.GroupID = "build"
 	}
-	root.AddCommand(initCmd, pullCmd, build, validate)
+	root.AddCommand(initCmd, importCmd, validate)
 	for _, action := range []string{"plan", "apply"} {
 		var opts applyOptions
 		c := &cobra.Command{Use: action + " [dir]", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
@@ -241,9 +217,12 @@ func command() *cobra.Command {
 		c.Flags().BoolVar(&opts.groups, "experimental-groups", false, groupsUsage)
 		c.GroupID = "ship"
 		if action == "plan" {
-			c.Short = "Preview GitHub and local AGENTS.md changes without writing"
+			c.Short = "Update the generated files, then preview the changes on GitHub"
+			c.Long = "Update the generated automations, skills and hooks from their source. Then compare the factory with GitHub and show what apply would change.\n\nplan writes only generated files in the local checkout. It never changes GitHub.\n\nWith --offline, plan stops after it updates the generated files. It needs no login or network."
+			c.Flags().BoolVar(&opts.offline, "offline", false, "Only update the generated files; skip the comparison with GitHub")
+			c.MarkFlagsMutuallyExclusive("offline", "experimental-groups")
 		} else {
-			c.Short = "Show the plan, ask for confirmation, then update GitHub and local AGENTS.md"
+			c.Short = "Show the plan, ask for confirmation, then update GitHub and the local files"
 			c.Flags().BoolVar(&opts.yes, "yes", false, "Apply without asking; stops if the plan deletes an automation")
 			c.Flags().BoolVar(&opts.allowDelete, "allow-delete", false, "With --yes, also permit permanent deletions")
 		}
@@ -253,7 +232,7 @@ func command() *cobra.Command {
 	linkCmd := &cobra.Command{Use: "link <slug> [dir]", Short: "Save the ID of an automation that already exists on GitHub", Args: cobra.RangeArgs(1, 2), RunE: func(cmd *cobra.Command, args []string) error {
 		return runRecover(cmd, directory(args[1:]), args[0], linkID, true)
 	}}
-	linkCmd.Flags().StringVar(&linkID, "id", "", "Automation ID; omit it to list the automations without a saved ID")
+	linkCmd.Flags().StringVar(&linkID, "id", "", "Automation `id`; omit it to list the automations without a saved ID")
 	forgetCmd := &cobra.Command{Use: "forget <slug> [dir]", Short: "Drop a saved ID or unconfirmed creation without changing GitHub", Args: cobra.RangeArgs(1, 2), RunE: func(cmd *cobra.Command, args []string) error {
 		return runRecover(cmd, directory(args[1:]), args[0], "", false)
 	}}
@@ -268,25 +247,21 @@ func command() *cobra.Command {
 	return root
 }
 
-// buildFiles writes or checks the prompts, skills and hooks generated from f
-// and returns the skill and hook directories it used. Empty directories mean
-// the defaults in the factory's repository.
-func buildFiles(f *ofs.Factory, dir, skills, hooks string, check bool) (string, string, error) {
-	if skills == "" {
-		skills = f.SkillsDir()
+// generate writes or checks the generated files.
+func generate(cmd *cobra.Command, f *ofs.Factory, check bool) error {
+	provider, err := f.Generate(check)
+	if provider != "" && check {
+		fmt.Fprintf(cmd.ErrOrStderr(), "note: the factory in %s provides this repository's skills and hooks, so they stay unchanged\n", provider)
 	}
-	// Without hooks, a factory still builds outside a Git checkout, as after offline init.
-	if hooks == "" {
-		var err error
-		if hooks, err = f.HooksDir(); err != nil && f.HasHooks() {
-			return skills, "", err
-		}
+	return err
+}
+
+func writeGenerated(cmd *cobra.Command, f *ofs.Factory) error {
+	if err := generate(cmd, f, false); err != nil {
+		return err
 	}
-	err := errors.Join(f.GeneratePrompts(dir, check), f.GenerateSkills(skills, check))
-	if hooks != "" {
-		err = errors.Join(err, f.GenerateHooks(hooks, check))
-	}
-	return skills, hooks, err
+	fmt.Fprintln(cmd.ErrOrStderr(), "Updated the generated files. Review and commit them with their source.")
+	return nil
 }
 
 func checkLive(cmd *cobra.Command, client *githubapi.Client, f *ofs.Factory, apply bool) error {
@@ -312,20 +287,27 @@ func checkLive(cmd *cobra.Command, client *githubapi.Client, f *ofs.Factory, app
 	return nil
 }
 
-type applyOptions struct{ groups, yes, allowDelete bool }
+type applyOptions struct{ groups, yes, allowDelete, offline bool }
 
 func runReconcile(cmd *cobra.Command, dir string, apply bool, opts applyOptions) (err error) {
 	f, err := ofs.Load(dir)
 	if err != nil {
 		return err
 	}
-	// Apply sends only prompts a reviewer could read in prompts/.
-	if err := f.GeneratePrompts(dir, true); err != nil {
-		err = fmt.Errorf("the written prompts differ from the source. Run gh factory build %q and review the diff: %w", dir, err)
-		if apply {
-			return err
+	outdated := generate(cmd, f, true)
+	if outdated != nil {
+		if !apply {
+			// Write before contacting GitHub, so this also works offline.
+			if err := writeGenerated(cmd, f); err != nil {
+				return err
+			}
+		} else if opts.yes {
+			return fmt.Errorf("the generated files are out of date, so nobody could review what --yes would send; nothing was changed. Run gh factory plan %q, then review and commit them: %w", dir, outdated)
 		}
-		fmt.Fprintln(cmd.ErrOrStderr(), "warning:", err)
+	}
+	if opts.offline {
+		fmt.Fprintln(cmd.OutOrStdout(), "The generated files are current. The factory was not compared with GitHub.")
+		return nil
 	}
 	if apply {
 		unlock, lockErr := lockFactory(dir)
@@ -364,12 +346,20 @@ func runReconcile(cmd *cobra.Command, dir string, apply bool, opts applyOptions)
 	if err != nil {
 		return err
 	}
+	if apply && outdated != nil && (block != "" || len(plan.Changes) > 0) {
+		fmt.Fprintf(cmd.OutOrStdout(), "Update the generated files:\n%v\n", outdated)
+	}
 	if block != "" {
 		fmt.Fprintln(cmd.OutOrStdout(), "Update local AGENTS.md:")
 		fmt.Fprintln(cmd.OutOrStdout(), block)
 	} else if len(plan.Changes) == 0 {
 		fmt.Fprintln(cmd.OutOrStdout(), "No changes.")
 		if apply {
+			if outdated != nil {
+				if err := writeGenerated(cmd, f); err != nil {
+					return err
+				}
+			}
 			// Nothing to send, but the lockfile may lack a record of this state.
 			return plan.Apply(cmd.Context(), dir)
 		}
@@ -384,11 +374,16 @@ func runReconcile(cmd *cobra.Command, dir string, apply bool, opts applyOptions)
 			return fmt.Errorf("the plan deletes automations, which --yes does not cover; nothing was changed. Check the plan, then add --allow-delete")
 		}
 	} else {
-		if err := confirm(cmd, f.Repo); err != nil {
+		if err := confirm(cmd, fmt.Sprintf("Apply this plan to %s? Deletions cannot be undone.", f.Repo)); err != nil {
 			return err
 		}
 		if err := plan.Recheck(cmd.Context()); err != nil {
 			return fmt.Errorf("nothing was changed: %w", err)
+		}
+	}
+	if outdated != nil {
+		if err := writeGenerated(cmd, f); err != nil {
+			return err
 		}
 	}
 	if block != "" {
@@ -404,8 +399,8 @@ func runReconcile(cmd *cobra.Command, dir string, apply bool, opts applyOptions)
 	return nil
 }
 
-func confirm(cmd *cobra.Command, repo githubapi.Repo) error {
-	fmt.Fprintf(cmd.OutOrStdout(), "Apply this plan to %s? Deletions cannot be undone. Only \"yes\" is accepted: ", repo)
+func confirm(cmd *cobra.Command, question string) error {
+	fmt.Fprintf(cmd.OutOrStdout(), "%s Only \"yes\" is accepted: ", question)
 	answer := make(chan string, 1)
 	go func() {
 		line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
@@ -415,10 +410,10 @@ func confirm(cmd *cobra.Command, repo githubapi.Repo) error {
 	select {
 	case <-cmd.Context().Done():
 		fmt.Fprintln(cmd.OutOrStdout())
-		return fmt.Errorf("apply canceled; nothing was changed")
+		return fmt.Errorf("canceled; nothing was changed")
 	case line := <-answer:
 		if strings.TrimSpace(line) != "yes" {
-			return fmt.Errorf("apply canceled; nothing was changed. Answer yes, or pass --yes when no one can answer")
+			return fmt.Errorf("canceled; nothing was changed. Answer yes, or pass --yes when no one can answer")
 		}
 		return nil
 	}
@@ -439,7 +434,7 @@ func lockFactory(dir string) (func() error, error) {
 	return func() error { return os.Remove(path) }, nil
 }
 
-func runDelete(cmd *cobra.Command, dir, slug string) (err error) {
+func runDelete(cmd *cobra.Command, dir, slug string, yes bool) (err error) {
 	f, err := ofs.Load(dir)
 	if err != nil {
 		return err
@@ -458,6 +453,11 @@ func runDelete(cmd *cobra.Command, dir, slug string) (err error) {
 		return err
 	}
 	id := l.Automations[slug]
+	if !yes && id != "" {
+		if err := confirm(cmd, fmt.Sprintf("Delete automation %s (ID %s) and its data from %s? This cannot be undone.", slug, id, f.Repo)); err != nil {
+			return err
+		}
+	}
 	if err := reconcile.Delete(cmd.Context(), api, dir, l, slug); err != nil {
 		return err
 	}

@@ -23,6 +23,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/swnger/gh-factory/internal/githubapi"
+	"github.com/swnger/gh-factory/internal/ofs"
 )
 
 // Commands returns control for browsing runs and evals for listing and grading frozen sets.
@@ -57,6 +58,12 @@ func Commands(target func(string) (githubapi.Repo, error)) []*cobra.Command {
 		defer db.Close()
 		ctx := cmd.Context()
 		out := cmd.OutOrStdout()
+		// A frozen set holds everything it needs, so only the other forms take a folder.
+		if len(args) > 0 && (cmd.Name() == "control" || outputs != "") {
+			if factoryDir, err = fromRoot(ctx, args[0]); err != nil {
+				return err
+			}
+		}
 		if cmd.Name() == "control" {
 			dir, err = filepath.Abs(dir)
 			if err != nil {
@@ -89,7 +96,7 @@ func Commands(target func(string) (githubapi.Repo, error)) []*cobra.Command {
 					return errors.New("revision required")
 				}
 				if factoryDir != "" && b.FactoryDir != "" && path.Clean(factoryDir) != path.Clean(b.FactoryDir) {
-					return errors.New("--factory-dir disagrees with FactoryDir in the imported outputs")
+					return errors.New("the factory directory disagrees with FactoryDir in the imported outputs")
 				}
 				rev, err := revision(ctx, b.Revision, cmp.Or(factoryDir, b.FactoryDir))
 				if err != nil {
@@ -111,27 +118,41 @@ func Commands(target func(string) (githubapi.Repo, error)) []*cobra.Command {
 		return nil
 	}
 	shared := func(c *cobra.Command) *cobra.Command {
-		c.PersistentFlags().StringVarP(&repo, "repo", "R", "", "History repository ([HOST/]OWNER/REPO)")
-		c.PersistentFlags().StringVar(&dir, "data-dir", "", "Private directory for history.sqlite")
+		c.PersistentFlags().StringVarP(&repo, "repo", "R", "", "History repository in the `[HOST/]OWNER/REPO` format")
+		c.PersistentFlags().StringVar(&dir, "data-dir", "", "Private `directory` for history.sqlite")
 		return c
 	}
-	control := shared(&cobra.Command{Use: "control", Short: "Open Mission Control, the local UI for factory runs and evals", Args: cobra.NoArgs, RunE: run})
+	control := shared(&cobra.Command{Use: "control [dir]", Short: "Open Mission Control, the local UI for factory runs and evals", Args: cobra.MaximumNArgs(1), RunE: run})
 	control.Flags().IntVar(&port, "port", 0, "Loopback port (default: automatic)")
-	control.Flags().StringArrayVar(&refs, "ref", nil, "Local factory commit, reference first (repeatable)")
+	control.Flags().StringArrayVar(&refs, "ref", nil, "Local factory `commit`, reference first (repeatable)")
 	sets := shared(&cobra.Command{Use: "evals", Short: "List frozen eval sets", Args: cobra.NoArgs, RunE: run})
 	sets.Flags().BoolVar(&asJSON, "json", false, "Print the set manifests as JSON")
-	grade := &cobra.Command{Use: "grade [SET-ID]", Short: "Grade a frozen set offline with Vally", RunE: run, Args: func(_ *cobra.Command, args []string) error {
-		if len(args) > 1 || (len(args) == 1) == (outputs != "") {
-			return errors.New("supply either a SET-ID or --outputs FILE")
+	grade := &cobra.Command{Use: "grade {<set-id> | --outputs file [dir]}", Short: "Grade a frozen set offline with Vally", RunE: run, Args: func(_ *cobra.Command, args []string) error {
+		if len(args) > 1 || len(args) == 0 && outputs == "" {
+			return errors.New("supply either a set-id, or --outputs and an optional factory directory")
 		}
 		return nil
 	}}
-	grade.Flags().StringVar(&outputs, "outputs", "", "Grade recorded revision outputs from a JSON file instead")
-	for _, cmd := range []*cobra.Command{control, grade} {
-		cmd.Flags().StringVar(&factoryDir, "factory-dir", "", "Factory directory relative to the Git root")
-	}
+	grade.Flags().StringVar(&outputs, "outputs", "", "Grade recorded revision outputs from a JSON `file` instead")
 	sets.AddCommand(grade)
 	return []*cobra.Command{control, sets}
+}
+
+// fromRoot makes a folder argument relative to the Git root, because the
+// factory comes from commits. The folder may be missing from the checkout.
+func fromRoot(ctx context.Context, dir string) (string, error) {
+	out, err := exec.CommandContext(ctx, "git", "rev-parse", "--show-toplevel", "--show-prefix").Output()
+	if err != nil {
+		return "", errors.New("run inside the factory's Git checkout")
+	}
+	root, prefix, _ := strings.Cut(strings.TrimRight(string(out), "\r\n"), "\n")
+	if filepath.IsAbs(dir) {
+		if dir, err = filepath.Rel(root, dir); err != nil {
+			return "", err
+		}
+		prefix = ""
+	}
+	return path.Join(strings.TrimSpace(prefix), filepath.ToSlash(dir)), nil
 }
 
 func listSets(out io.Writer, sets map[string]Set) error {
@@ -169,7 +190,7 @@ func serve(ctx context.Context, out io.Writer, db *sql.DB, repo githubapi.Repo, 
 	auto := len(refs) == 0
 	if auto {
 		refs = []string{"HEAD"}
-		paths := []string{":/" + installedDir, ":/" + referenceDir, ":/factory.yaml", ":/automations", ":/workers", ":/stages", ":/skills"}
+		paths := []string{":/" + ofs.DefaultDir, ":/" + legacyDir, ":/" + referenceDir, ":/factory.yaml", ":/automations", ":/workers", ":/stages", ":/skills"}
 		if factoryDir != "" {
 			paths = []string{":(top,literal)" + path.Clean(factoryDir)}
 			if path.Clean(factoryDir) == "." {

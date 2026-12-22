@@ -196,8 +196,7 @@ func directories(dir string) ([]string, error) {
 
 // readSkills reads each shared skill folder whole. Copilot loads repository
 // skills by description in every session, so the compiler publishes them
-// instead of adding them to prompts. It marks each SKILL.md after its
-// frontmatter and copies the other files byte for byte.
+// instead of adding them to prompts.
 func readSkills(dir string) (map[string]map[string]string, error) {
 	root := filepath.Join(dir, "skills")
 	names, err := directories(root)
@@ -238,8 +237,7 @@ func readSkills(dir string) (map[string]map[string]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		end := 3 + strings.Index(text[3:]+"\n", "\n---\n") + len("\n---\n")
-		files["SKILL.md"] = text[:end] + generated + text[end:]
+		files["SKILL.md"] = text
 		result[name] = files
 	}
 	return result, nil

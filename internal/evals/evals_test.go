@@ -422,6 +422,15 @@ func TestRevision(t *testing.T) {
 			t.Fatalf("could not load committed factory from a subdirectory: %v", err)
 		}
 	})
+	t.Run("folder argument", func(t *testing.T) {
+		root := git("rev-parse", "--show-toplevel")
+		t.Chdir(".copilot-factory/automations")
+		for arg, want := range map[string]string{"..": legacyDir, "review": legacyDir + "/automations/review", filepath.Join(root, "gone"): "gone"} {
+			if got, err := fromRoot(t.Context(), arg); err != nil || got != want {
+				t.Errorf("fromRoot(%q) = %q, %v; want %q", arg, got, err, want)
+			}
+		}
+	})
 	if r.SHA != sha || r.Name != "Example" || r.Blueprint.Start["to"] != "review" || r.Blueprint.Stages["review"]["worker"] != "reviewer" || r.Files["factory.yaml"] != factory || len(r.Automations) != 1 {
 		t.Fatalf("wrong committed blueprint: %+v", r)
 	}
@@ -476,7 +485,7 @@ func TestRevision(t *testing.T) {
 			t.Fatalf("expected one persisted experiment, got %d: %v", len(l.Experiments), err)
 		}
 		for _, e := range l.Experiments {
-			if e.Revision != sha || e.FactoryDir != installedDir || e.Set != set || len(e.Trials) != 1 {
+			if e.Revision != sha || e.FactoryDir != legacyDir || e.Set != set || len(e.Trials) != 1 {
 				t.Fatalf("wrong imported experiment: %+v", e)
 			}
 			o := e.Trials[0]
@@ -541,18 +550,22 @@ blueprint:
 		}
 		git("rm", "factory.yaml", "packing.md")
 	})
-	t.Run("reference move", func(t *testing.T) {
+	t.Run("factory moves", func(t *testing.T) {
 		git("restore", path)
-		if err := os.Mkdir("examples", 0700); err != nil {
+		if err := errors.Join(os.Mkdir(".github", 0700), os.Mkdir("examples", 0700)); err != nil {
 			t.Fatal(err)
 		}
-		git("mv", ".copilot-factory", "examples/reference-factory")
-		git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--no-gpg-sign", "-qm", "Move reference")
-		for _, ref := range []string{"HEAD", sha} {
-			got, err := revision(t.Context(), ref, "")
-			if err != nil || got.Files["factory.yaml"] != factory || got.Files["automations/review/automation.md"] != automation {
-				t.Fatalf("could not read factory-relative files at %s: %v", ref, err)
+		from := ".copilot-factory"
+		for _, to := range []string{".github/factory", "examples/reference-factory"} {
+			git("mv", from, to)
+			git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--no-gpg-sign", "-qm", "Move factory")
+			for ref, dir := range map[string]string{"HEAD": to, "HEAD~1": from} {
+				got, err := revision(t.Context(), ref, "")
+				if err != nil || got.Directory != dir || got.Files["factory.yaml"] != factory || got.Files["automations/review/automation.md"] != automation {
+					t.Fatalf("could not read factory-relative files at %s: %q, %v", ref, got.Directory, err)
+				}
 			}
+			from = to
 		}
 	})
 }

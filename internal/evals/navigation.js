@@ -238,7 +238,7 @@ const actions = {
       const index = db.Revisions.findIndex((rev) => importedFor(e, rev));
       if (index < 0)
         throw Error(
-          `Restart the UI ${e.FactoryDir ? "with --factory-dir " + e.FactoryDir : "with the default factory"}, --ref ${e.Revision} and a second --ref to compare this experiment.`,
+          `Restart the UI ${e.FactoryDir ? "for the factory in " + e.FactoryDir : "without a factory folder"}, --ref ${e.Revision} and a second --ref to compare this experiment.`,
         );
       if (index === Number(s.base)) state.left = e.ID;
       else Object.assign(state, { target: index, right: e.ID });

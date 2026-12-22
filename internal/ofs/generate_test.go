@@ -55,7 +55,7 @@ func TestSkillsSafetyAndDrift(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(root, "build", "scripts", "build.sh")); string(data) != "#!/bin/sh\nmake\n" {
 		t.Fatal("skill resources must be copied byte for byte")
 	}
-	if data, _ := os.ReadFile(filepath.Join(root, "build", "SKILL.md")); string(data) != "---\nname: build\ndescription: How to build offline.\n---\n"+generated+"Run the build.\n" {
+	if data, _ := os.ReadFile(filepath.Join(root, "build", "SKILL.md")); string(data) != "---\nname: build\ndescription: How to build offline.\n---\n"+markerFrom+f.path()+markerEnd+"Run the build.\n" {
 		t.Fatalf("unexpected published skill %q", data)
 	}
 	files, err := os.ReadDir(filepath.Join(root, "foreman"))
@@ -70,7 +70,7 @@ func TestSkillsSafetyAndDrift(t *testing.T) {
 	if strings.Contains(skill, "private-lock-id") || strings.Contains(skill, dir) || strings.Contains(skill, "Run the build.") {
 		t.Fatal("unrelated data in foreman/SKILL.md")
 	}
-	if !strings.HasPrefix(skill, "---\nname: foreman\ndescription: ") || !strings.Contains(skill, "\n---\n"+generated) {
+	if !strings.HasPrefix(skill, "---\nname: foreman\ndescription: ") || !strings.Contains(skill, "\n---\n"+markerFrom+f.path()+markerEnd) {
 		t.Fatal("frontmatter must precede ownership")
 	}
 	// Older releases bundled the manifest and automation definitions.
@@ -162,35 +162,60 @@ func TestForemanNeedsDescription(t *testing.T) {
 	}
 }
 
-func TestPromptDrift(t *testing.T) {
+func TestRenderedAutomationDrift(t *testing.T) {
 	dir := referenceCopy(t)
+	out := filepath.Join(dir, "rendered")
+	spec, retired := filepath.Join(out, "spec.md"), filepath.Join(out, "retired.md")
+	old, err := os.ReadFile(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, out, "retired.md", string(old))
+	put(t, out, "notes.md", "handwritten")
 	replace(t, dir, "stages/spec.md", "Factory spec", "Proposed design")
-	put(t, dir, "prompts/retired.md", "old prompt")
 	f, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = f.GeneratePrompts(dir, true)
-	for _, want := range []string{"stale " + filepath.Join(dir, "prompts", "spec.md"), "unexpected " + filepath.Join(dir, "prompts", "retired.md")} {
+	err = f.GenerateAutomations(true)
+	for _, want := range []string{"stale " + spec, "unexpected " + retired} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("want %q, got %v", want, err)
 		}
 	}
-	if err == nil || strings.Contains(err.Error(), "triage.md") {
-		t.Fatalf("only the changed prompt is stale: %v", err)
+	if strings.Contains(err.Error(), "triage.md") || strings.Contains(err.Error(), "notes.md") {
+		t.Fatalf("only the changed and retired automations differ: %v", err)
 	}
-	if err := f.GeneratePrompts(dir, false); err != nil {
+	if err := f.GenerateAutomations(false); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.GeneratePrompts(dir, true); err != nil {
+	if err := f.GenerateAutomations(true); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "prompts", "spec.md"))
-	if err != nil || string(data) != f.Automations["spec"].Prompt || !strings.Contains(string(data), "Proposed design") {
-		t.Fatal("prompt file differs from the deployed prompt", err)
+	data, err := os.ReadFile(spec)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "prompts", "retired.md")); !os.IsNotExist(err) {
-		t.Fatal("kept a prompt for a missing automation")
+	header, prompt, _ := strings.Cut(string(data), "\n---\n")
+	if prompt != f.Automations["spec"].Prompt || !strings.Contains(prompt, "Proposed design") {
+		t.Fatal("rendered prompt differs from the deployed prompt")
+	}
+	for _, want := range []string{"name: Factory / Spec", "type: shared", "enabled: true", "  - github/issue_artifact_write", "factory:needs-spec"} {
+		if !strings.Contains(header, want) {
+			t.Fatalf("missing setting %q in\n%s", want, header)
+		}
+	}
+	if _, err := os.Stat(retired); !os.IsNotExist(err) {
+		t.Fatal("kept a missing automation")
+	}
+	put(t, out, "spec.md", "handwritten")
+	if err := f.GenerateAutomations(false); err == nil || !strings.Contains(err.Error(), "did not generate") {
+		t.Fatalf("expected user file protection, got %v", err)
+	}
+	for _, name := range []string{"notes.md", "spec.md"} {
+		if data, _ := os.ReadFile(filepath.Join(out, name)); string(data) != "handwritten" {
+			t.Fatal("changed a handwritten file", name)
+		}
 	}
 }
 

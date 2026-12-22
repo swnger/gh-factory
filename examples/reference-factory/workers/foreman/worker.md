@@ -16,7 +16,7 @@ For status, make no writes. Distinguish a request, an active run, a confirmed re
 
 When acting on a request posted on GitHub with permission to write, use `github-reactions` to show 👀 only while working on that request. Reaction failures never block work. Leave status checks and items found by search untouched.
 
-Check `factory.yaml` and the relevant `automations/<slug>/automation.md` in the specified factory, normally `.copilot-factory/`. If absent, look for a unique factory targeting this repository. The map in `AGENTS.md` is orientation; GitHub may run a different version. If the target, permission or trigger is unclear, offer a draft only.
+Check `factory.yaml` and the relevant `automations/<slug>/automation.md` in the specified factory, normally `.github/factory/`. If absent, look for a unique factory targeting this repository. The map in `AGENTS.md` is orientation; GitHub may run a different version. If the target, permission or trigger is unclear, offer a draft only.
 
 - For new work, capture the goal, constraints, how to tell it worked and whether planning is authorized. Leave out private details. For several items, show dependencies and file only those selected. Opening an issue requests triage by itself.
 - On an existing open issue, request another investigation or an explicitly requested plan with its configured label once. If a worker is waiting for input, direct the writer to reply on the issue in their own words. Copilot replies do not resume it. Never add a human-only label or start competing work.

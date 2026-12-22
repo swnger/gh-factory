@@ -130,6 +130,8 @@ test("trace links and copied commands stay on the selected host", () => {
     for (const path of ["issues/1", "pull/8", "pull/8#issuecomment-23", "tasks/verify"])
       assert.ok(page.includes(`href="https://${host}/a/b/${path}"`), path);
     assert.equal(context.cli("control"), `gh factory control -R ${host}/a/b --data-dir history`);
+    db.FactoryDir = "examples/my factory";
+    assert.equal(context.cli("control"), `gh factory control 'examples/my factory' -R ${host}/a/b --data-dir history`);
     context.restorePage("");
   }
 });

@@ -579,6 +579,6 @@ function tray() {
 }
 function cli(action) {
   const quote = (x) => (/^[\w./-]+$/.test(x) ? x : "'" + x.replaceAll("'", "'\\''") + "'");
-  const dir = db.FactoryDir ? " --factory-dir " + quote(db.FactoryDir) : "";
-  return `gh factory ${action} -R ${quote(db.QualifiedRepo)} --data-dir ${quote(db.DataDir)}${dir}`;
+  const dir = db.FactoryDir ? " " + quote(db.FactoryDir) : "";
+  return `gh factory ${action}${dir} -R ${quote(db.QualifiedRepo)} --data-dir ${quote(db.DataDir)}`;
 }

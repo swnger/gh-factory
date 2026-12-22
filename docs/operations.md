@@ -4,8 +4,8 @@ Use this page when you select a GitHub host, change generated files or manage
 the automations on GitHub. To set up a factory, start with the
 [README](../README.md#go-live).
 
-All commands use `.copilot-factory/` by default. To use a different folder,
-give it to each command, for example `gh factory build ./factory`.
+All commands use `.github/factory/` by default. To use a different folder,
+give it to each command, for example `gh factory plan ./factory`.
 
 ## Choose a GitHub host
 
@@ -22,7 +22,7 @@ gh factory validate
 check this address, but not whether your tenant offers Copilot automations.
 Ask your administrator. GitHub Enterprise Server is not supported.
 
-`init`, `pull`, `control` and `evals` look for the repository in this order:
+`init`, `import`, `control` and `evals` look for the repository in this order:
 
 1. The `-R [HOST/]OWNER/REPO` option.
 2. The [`GH_REPO`](https://cli.github.com/manual/gh_help_environment)
@@ -33,7 +33,7 @@ Ask your administrator. GitHub Enterprise Server is not supported.
 If `-R` or `GH_REPO` gives no host, `GH_HOST` supplies it. Without `GH_HOST`,
 the host is GitHub.com.
 
-`init` and `pull` save the host in `factory.yaml` under `x-copilot.host`.
+`init` and `import` save the host in `factory.yaml` under `x-copilot.host`.
 `validate`, `plan`, `apply` and `delete` read the repository and host only
 from that file. Use a separate factory folder for each repository. The tool
 rejects a lockfile that belongs to a different repository or host.
@@ -43,22 +43,26 @@ variables when you change between stored accounts.
 
 ## Manage generated files
 
-Edit the source files. Do not edit the generated files. `gh factory build`
-writes them again, and `gh factory build --check` reports differences without
-a change. Commit the source and the generated files together.
+Edit the source files. Do not edit the generated files. `gh factory plan`
+updates them from the source, and `gh factory apply` does the same after you
+type `yes`. To update them without a login or network, run
+`gh factory plan --offline`. Commit the source and the generated files together.
+
+In a pull request check, run `gh factory validate`. It needs no login, writes
+nothing and fails if a generated file is out of date.
 
 | Generated file | Source |
 | --- | --- |
-| `prompts/<automation>.md` in the factory folder | The worker, the automation and the stage instructions |
+| `.github/automations/<automation>.md` | `factory.yaml`, the worker, the automation and the stage instructions |
 | `.github/skills/foreman/SKILL.md` | The Foreman worker |
 | Other marked folders in `.github/skills/` | `skills/` in the factory folder |
 | `.github/hooks/gh-factory.json` | The folders under `hooks` in `factory.yaml` |
 
-- **Prompts:** GitHub gets exactly the text in the prompt file. If a prompt
-  file is out of date, `plan` shows a warning and `apply` stops. `build`
-  deletes the prompts of deleted automations.
+- **Automations:** Each file shows the settings and the exact prompt that
+  `apply` sends. **GitHub does not read these files.** The tool marks the
+  files that it generates and changes only those.
 - **Skills:** Copilot decides when to load a skill. Put mandatory rules in
-  the worker file. `build` marks the skills that it generates and changes
+  the worker file. The tool marks the skills that it generates and changes
   only those. It stops if your own skill has the same folder name, or if it
   finds a symbolic link. See an example of a
   [handwritten skill](handwritten-foreman/SKILL.md).
@@ -66,13 +70,18 @@ a change. Commit the source and the generated files together.
   in each session in the repository, not only in the factory. See
   [Add hooks](copilot-profile.md#add-hooks).
 
-`build` writes skills and hooks to the Git repository that contains the
-factory. To see a preview of the skills in a different folder, run
-`gh factory build --skills-dir preview/skills`.
+### Use more than one factory
+
+A factory outside `.github/factory/` writes its automations to `rendered/` in
+its own folder. Skills and hooks apply to the complete repository, so only one
+factory can provide them. The first factory that writes them keeps them. The
+marker in each generated `SKILL.md` names that factory. Other factories leave
+the skills and hooks unchanged and tell you so.
 
 ## Update the automations on GitHub
 
-`gh factory plan` compares your files with GitHub. If `factory.yaml` has a
+`gh factory plan` updates the generated files, then compares the factory with
+GitHub. It never changes GitHub. If `factory.yaml` has a
 `blueprint`, `plan` also shows the new section for `AGENTS.md`. Edit the
 `description` and the stage `outputs` in `factory.yaml` to change that text.
 
@@ -86,8 +95,8 @@ someone edited the automation on GitHub** after the last `apply` that your
 lockfile recorded. `apply` replaces that edit with your local files. An old
 checkout can cause the same warning, so pull the latest commit first.
 
-In a script or CI job, add `--yes`. It stops before any change if the plan
-contains a deletion. To permit deletions too, add `--yes --allow-delete`.
+In a script or CI job, add `--yes`. It stops before any change if a generated
+file is out of date or the plan contains a deletion. To permit deletions too, add `--yes --allow-delete`.
 
 `apply` does not commit or push files. It
 updates `AGENTS.md` before it writes to GitHub. If a write to GitHub fails,
@@ -101,11 +110,26 @@ If you do not know whether a write was successful, do not run it again. First
 compare GitHub with the lockfile. `apply` saves each confirmed ID before the
 next write.
 
+## Move a factory from `.copilot-factory/`
+
+Earlier versions used `.copilot-factory/`. Move the complete folder,
+**including the lockfile**. Without its IDs, `apply` creates duplicates.
+
+```sh
+git rm -r .copilot-factory/prompts
+mkdir -p .github
+git mv .copilot-factory .github/factory
+```
+
+Replace the old path in the Foreman worker and in hook paths. Then run
+`gh factory plan`. It shows no changes to the automations if you changed only
+paths.
+
 ## Keep the automation IDs
 
 `.copilot-factory.lock.json` in the factory folder connects each automation
 folder to its ID on GitHub. It also records a fingerprint of the last applied
-configuration. Commit it after each `apply`, `pull`, `delete`, `link` or
+configuration. Commit it after each `apply`, `import`, `delete`, `link` or
 `forget`. Older versions of this tool reject a lockfile with fingerprints, so
 update the tool in all checkouts and CI jobs together.
 **Without the ID, `apply` creates a new automation.** GitHub permits two
@@ -141,7 +165,6 @@ Delete its folder in `automations/`. If other automations use its name in
 `automation_ids`, remove the name too. Then run:
 
 ```sh
-gh factory build
 gh factory plan
 gh factory apply
 ```
@@ -155,17 +178,18 @@ its folder, so check each deletion in the plan.
 ignore other automations in the repository.
 
 To delete one automation and keep its local files, run
-`gh factory delete SLUG --yes`. `SLUG` is the folder name. The next `apply`
+`gh factory delete SLUG`. `SLUG` is the folder name. The command asks you to
+confirm. Add `--yes` to skip the question. The next `apply`
 creates the automation again.
 
 ## Import automations
 
 ```sh
-gh factory pull imported -R OWNER/REPO
+gh factory import imported -R OWNER/REPO
 ```
 
 This command copies the automations on GitHub into the new folder `imported`.
-Commit the folder with its prompts and lockfile. A factory contains one type of
+Commit the folder with its rendered automations and lockfile. A factory contains one type of
 automation. If the repository has both, add `--type shared` or `--type personal`.
 
 An import contains the final prompts. It cannot restore the original workers,
@@ -175,6 +199,6 @@ generate a skill from an import.
 ## Use automation groups
 
 Support for GitHub's automation groups is experimental. Add
-`--experimental-groups` to `validate --live`, `plan`, `apply` or `pull`.
+`--experimental-groups` to `validate --live`, `plan`, `apply` or `import`.
 Without this option, the tool does not change groups or their members.
-With it, `pull` can also select `--group ID` or `--ungrouped`.
+With it, `import` can also select `--group ID` or `--ungrouped`.

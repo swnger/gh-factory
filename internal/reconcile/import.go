@@ -21,16 +21,15 @@ type source interface {
 var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
 
 // Groups opts in to the experimental group API: membership reads, --group and
-// --ungrouped selection, and importing the group itself. SkipGroups remains
-// accepted and forces the default group-free import.
-type PullOptions struct {
-	Group, Type                   string
-	Ungrouped, SkipGroups, Groups bool
+// --ungrouped selection, and importing the group itself.
+type ImportOptions struct {
+	Group, Type       string
+	Ungrouped, Groups bool
 }
 
-func Pull(ctx context.Context, api source, repo githubapi.Repo, options PullOptions, dir string) error {
+func Import(ctx context.Context, api source, repo githubapi.Repo, options ImportOptions, dir string) error {
 	group, kind := options.Group, options.Type
-	membership := options.Groups && !options.SkipGroups
+	membership := options.Groups
 	if (group != "" || options.Ungrouped) && !membership {
 		return fmt.Errorf("--group and --ungrouped read group data and require --experimental-groups")
 	}
@@ -48,7 +47,7 @@ func Pull(ctx context.Context, api source, repo githubapi.Repo, options PullOpti
 			a, err := api.Automation(ctx, id, membership)
 			if err != nil {
 				if membership {
-					return fmt.Errorf("reading automation and membership (if groups are unavailable, pull without --experimental-groups): %w", err)
+					return fmt.Errorf("reading automation and membership (if groups are unavailable, import without --experimental-groups): %w", err)
 				}
 				return err
 			}
@@ -68,14 +67,14 @@ func Pull(ctx context.Context, api source, repo githubapi.Repo, options PullOpti
 				return fmt.Errorf("%s: cannot import unavailable or ambiguous group membership", id)
 			}
 			if group != "" && !slices.Contains(a.Tags, group) {
-				return fmt.Errorf("%s: group membership changed during pull", id)
+				return fmt.Errorf("%s: group membership changed during import", id)
 			}
 			if len(idToSlug) == 0 {
 				memberships = a.Tags
 				f.Type = a.Type
 			}
 			if !slices.Equal(memberships, a.Tags) || f.Type != a.Type {
-				return fmt.Errorf("mixed groups or ownership types; narrow pull with --group, --ungrouped or --type")
+				return fmt.Errorf("mixed groups or ownership types; narrow the import with --group, --ungrouped or --type")
 			}
 			base := strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(a.Name), "-"), "-")
 			if !ofs.ValidSlug(base) {

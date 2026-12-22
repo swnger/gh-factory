@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,13 +16,41 @@ import (
 
 	"github.com/swnger/gh-factory/internal/githubapi"
 	"github.com/swnger/gh-factory/internal/lockfile"
+	"github.com/swnger/gh-factory/internal/ofs"
 )
 
 func TestDeleteRequiresConfirmation(t *testing.T) {
-	cmd := command()
-	cmd.SetArgs([]string{"delete", "hello", filepath.Join(t.TempDir(), "missing")})
-	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "requires --yes") {
-		t.Fatalf("delete must require confirmation before accessing the factory: %v", err)
+	t.Setenv("GH_CONFIG_DIR", t.TempDir())
+	t.Setenv("GH_TOKEN", "fixture")
+	original := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = original })
+	var writes []string
+	http.DefaultTransport = transport(func(req *http.Request) (*http.Response, error) {
+		writes = append(writes, req.Method+" "+filepath.Base(req.URL.Path))
+		return &http.Response{StatusCode: 204, Request: req, Header: http.Header{}, Body: http.NoBody}, nil
+	})
+	dir := filepath.Join(t.TempDir(), "factory")
+	f, err := initFactory(dir, githubapi.Repo{Owner: "o", Name: "r"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		in, want string
+		args     []string
+	}{{"", "", nil}, {"y\n", "", nil}, {"yes\n", "DELETE id-1", nil}, {"", "DELETE id-1", []string{"--yes"}}} {
+		l := lockfile.New(f.Repo.String())
+		l.Automations["spec"] = "id-1"
+		if err := l.Save(dir); err != nil {
+			t.Fatal(err)
+		}
+		writes = nil
+		c := command()
+		c.SetArgs(append([]string{"delete", "spec", dir}, test.args...))
+		c.SetIn(strings.NewReader(test.in))
+		c.SetOut(io.Discard)
+		if err := c.Execute(); (err == nil) != (test.want != "") || strings.Join(writes, ",") != test.want {
+			t.Fatalf("%q %v: writes %v, %v", test.in, test.args, writes, err)
+		}
 	}
 }
 
@@ -40,7 +69,7 @@ func TestFactoryWritesShareGuard(t *testing.T) {
 		}
 	}()
 	cmd := command()
-	if err := runDelete(cmd, dir, "hello"); err == nil || !strings.Contains(err.Error(), "already in progress") {
+	if err := runDelete(cmd, dir, "hello", true); err == nil || !strings.Contains(err.Error(), "already in progress") {
 		t.Fatalf("delete must not race another factory write: %v", err)
 	}
 	if err := runReconcile(cmd, dir, true, applyOptions{yes: true}); err == nil || !strings.Contains(err.Error(), "already in progress") {
@@ -73,8 +102,8 @@ func TestControlCommands(t *testing.T) {
 	if err != nil || strings.TrimSpace(out) != "{}" {
 		t.Errorf("evals --json: got %q, %v", out, err)
 	}
-	for _, args := range [][]string{{"evals", "grade"}, {"evals", "grade", "set", "--outputs", "batch.json"}} {
-		if _, err := cli(t, append(args, "-R", "a/b", "--data-dir", "history")...); err == nil || !strings.Contains(err.Error(), "either a SET-ID or --outputs") {
+	for _, args := range [][]string{{"evals", "grade"}, {"evals", "grade", "set", "extra"}} {
+		if _, err := cli(t, append(args, "-R", "a/b", "--data-dir", "history")...); err == nil || !strings.Contains(err.Error(), "either a set-id, or --outputs") {
 			t.Errorf("%v: expected one grading source, got %v", args, err)
 		}
 	}
@@ -182,7 +211,7 @@ func TestPublicRepositorySetup(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Request: req, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"visibility":"public"}`))}, nil
 	})
-	for _, args := range [][]string{{"init", "-R", "github.com/example/demo"}, {"validate"}, {"build", "--check"}} {
+	for _, args := range [][]string{{"init", "-R", "github.com/example/demo"}, {"validate"}, {"plan", "--offline"}} {
 		if _, err := cli(t, args...); err != nil || requests != 0 {
 			t.Fatalf("%v: %d requests, %v", args, requests, err)
 		}
@@ -206,33 +235,47 @@ func TestApplyConfirmation(t *testing.T) {
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
 	for _, test := range []struct {
-		name    string
-		ctx     context.Context
-		in      io.Reader
-		args    []string
-		applied bool
+		name     string
+		ctx      context.Context
+		in       io.Reader
+		args     []string
+		applied  bool
+		outdated bool
 	}{
-		{"no input", t.Context(), strings.NewReader(""), nil, false},
-		{"short answer", t.Context(), strings.NewReader("y\n"), nil, false},
-		{"interrupted", canceled, blocked, nil, false},
-		{"yes", t.Context(), strings.NewReader("yes\n"), nil, true},
-		{"edited while waiting", t.Context(), strings.NewReader("yes\n"), nil, false},
-		{"yes flag alone", t.Context(), strings.NewReader(""), []string{"--yes"}, false},
-		{"both flags", t.Context(), strings.NewReader(""), []string{"--yes", "--allow-delete"}, true},
+		{"outdated, declined", t.Context(), strings.NewReader("no\n"), nil, false, true},
+		{"outdated, confirmed", t.Context(), strings.NewReader("yes\n"), nil, true, true},
+		{"outdated, unattended", t.Context(), strings.NewReader(""), []string{"--yes", "--allow-delete"}, false, true},
+		{"no input", t.Context(), strings.NewReader(""), nil, false, false},
+		{"short answer", t.Context(), strings.NewReader("y\n"), nil, false, false},
+		{"interrupted", canceled, blocked, nil, false, false},
+		{"yes", t.Context(), strings.NewReader("yes\n"), nil, true, false},
+		{"edited while waiting", t.Context(), strings.NewReader("yes\n"), nil, false, false},
+		{"yes flag alone", t.Context(), strings.NewReader(""), []string{"--yes"}, false, false},
+		{"both flags", t.Context(), strings.NewReader(""), []string{"--yes", "--allow-delete"}, true, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
 			if err := os.Mkdir(".git", 0755); err != nil {
 				t.Fatal(err)
 			}
-			f, err := initFactory(".copilot-factory", githubapi.Repo{Owner: "o", Name: "r"})
+			f, err := initFactory(".github/factory", githubapi.Repo{Owner: "o", Name: "r"})
 			if err != nil {
 				t.Fatal(err)
 			}
 			l := lockfile.New(f.Repo.String())
 			l.Automations["retired"] = "old"
-			if err := l.Save(".copilot-factory"); err != nil {
+			if err := l.Save(".github/factory"); err != nil {
 				t.Fatal(err)
+			}
+			const rendered = ".github/automations/spec.md"
+			current, err := os.ReadFile(rendered)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if test.outdated {
+				if err := os.WriteFile(rendered, append(current, "old"...), 0644); err != nil {
+					t.Fatal(err)
+				}
 			}
 			tools, events := []map[string]string{}, []map[string]string{}
 			for _, a := range f.Automations {
@@ -298,17 +341,26 @@ func TestApplyConfirmation(t *testing.T) {
 			c.SetOut(&out)
 			c.SetErr(&out)
 			err = c.ExecuteContext(test.ctx)
+			if data, _ := os.ReadFile(rendered); test.outdated && bytes.Equal(data, current) != test.applied {
+				t.Fatalf("generated files must change only after confirmation: %v", err)
+			}
+			if test.outdated && len(test.args) > 0 {
+				if err == nil || !strings.Contains(err.Error(), "out of date") || len(writes) != 0 {
+					t.Fatalf("--yes must stop for outdated files: %v, writes=%v", err, writes)
+				}
+				return
+			}
 			for _, want := range []string{`delete automation: retired ("Retired", ID old)`, "Plan: 7 to create, 0 to update, 1 to delete."} {
 				if !strings.Contains(out.String(), want) {
 					t.Fatalf("missing %q: %v\n%s", want, err, out.String())
 				}
 			}
-			got, readErr := lockfile.Read(".copilot-factory", f.Repo.String())
+			got, readErr := lockfile.Read(".github/factory", f.Repo.String())
 			if readErr != nil {
 				t.Fatal(readErr)
 			}
 			_, agentsErr := os.Stat("AGENTS.md")
-			if _, err := os.Stat(".copilot-factory/.factory-applying"); !os.IsNotExist(err) {
+			if _, err := os.Stat(".github/factory/.factory-applying"); !os.IsNotExist(err) {
 				t.Fatal("apply left its guard behind:", err)
 			}
 			if !test.applied {
@@ -331,12 +383,12 @@ func TestOfflineInit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, test := range []struct {
-		name, remote, dir string
-		args              []string
+		name, remote, dir, rendered string
+		args                        []string
 	}{
-		{"explicit", "", "custom", []string{"custom", "-R", "acme/payments"}},
-		{"origin", "git@github.com:acme/payments.git", ".copilot-factory", nil},
-		{"https", "https://github.com/acme/payments.git", ".copilot-factory", nil},
+		{"explicit", "", "custom", "custom/rendered", []string{"custom", "-R", "acme/payments"}},
+		{"origin", "git@github.com:acme/payments.git", ".github/factory", ".github/automations", nil},
+		{"https", "https://github.com/acme/payments.git", ".github/factory", ".github/automations", nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -357,7 +409,7 @@ func TestOfflineInit(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, want := range []string{"acme/payments", "shared", "7 enabled", "charges", "validate", "build"} {
+			for _, want := range []string{"acme/payments", "shared", "7 enabled", "charges", "validate", "plan"} {
 				if !strings.Contains(out, want) {
 					t.Fatalf("missing %s in %s", want, out)
 				}
@@ -378,8 +430,8 @@ func TestOfflineInit(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if _, err := cli(t, "build", test.dir, "--check"); err != nil {
-				t.Fatal("init must install current skills and prompts:", err)
+			if _, err := cli(t, "validate", test.dir); err != nil {
+				t.Fatal("init must install current skills and automations:", err)
 			}
 			for _, path := range []string{
 				"examples",
@@ -408,9 +460,6 @@ func TestOfflineInit(t *testing.T) {
 			if out, err := cli(t, "validate", test.dir); err != nil || !strings.Contains(out, "Generated files — current") {
 				t.Fatalf("validate after init: %q %v", out, err)
 			}
-			if _, err := cli(t, "build", test.dir, "--skills-dir", "preview"); err != nil {
-				t.Fatal(err)
-			}
 			for _, name := range []string{filepath.Join("automations", "spec", "automation.md"), filepath.Join("stages", "triage.md"), filepath.Join("stages", "spec.md")} {
 				path := filepath.Join(test.dir, name)
 				data, err := os.ReadFile(path)
@@ -425,29 +474,26 @@ func TestOfflineInit(t *testing.T) {
 			if _, err := cli(t, append([]string{"init"}, test.args...)...); err == nil {
 				t.Fatal("second init succeeded")
 			}
-			if _, err := cli(t, "build", test.dir, "--skills-dir", "preview", "--check"); err == nil || !strings.Contains(err.Error(), "prompts") || strings.Contains(err.Error(), "preview") {
-				t.Fatal("a trigger change should change prompts but not require regenerating Foreman:", err)
+			if out, err := cli(t, "validate", test.dir); err == nil || !strings.Contains(out, "Generated files — out of date") || !strings.Contains(err.Error(), "spec.md") || strings.Contains(err.Error(), "SKILL.md") {
+				t.Fatalf("validate must fail for the outdated automations only: %q %v", out, err)
 			}
-			if out, err := cli(t, "validate", test.dir); err != nil || !strings.Contains(out, "Generated files — out of date") || !strings.Contains(out, "spec.md") {
-				t.Fatalf("validate must report stale prompts without failing: %q %v", out, err)
+			if _, err := cli(t, "apply", test.dir, "--yes"); err == nil || !strings.Contains(err.Error(), "gh factory plan") {
+				t.Fatalf("unattended apply must refuse outdated files before it contacts GitHub: %v", err)
 			}
-			if _, err := cli(t, "apply", test.dir); err == nil || !strings.Contains(err.Error(), "gh factory build") {
-				t.Fatalf("apply must refuse stale prompts before it contacts GitHub: %v", err)
+			if out, err := cli(t, "plan", test.dir, "--offline"); err != nil || !strings.Contains(out, "Updated the generated files") || !strings.Contains(out, "not compared with GitHub") {
+				t.Fatalf("plan --offline: %q %v", out, err)
 			}
-			if _, err := cli(t, "build", test.dir, "--skills-dir", "preview"); err != nil {
+			if _, err := cli(t, "validate", test.dir); err != nil {
 				t.Fatal(err)
 			}
-			if data, err := os.ReadFile(filepath.Join(test.dir, "prompts", "spec.md")); err != nil || !strings.Contains(string(data), "request-plan") {
+			if data, err := os.ReadFile(filepath.Join(test.rendered, "spec.md")); err != nil || !strings.Contains(string(data), "request-plan") {
 				t.Fatal("prompt lost the custom label", err)
 			}
 			if err := os.WriteFile(file, []byte("invalid"), 0644); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := cli(t, "build", test.dir, "--skills-dir", "invalid"); err == nil {
-				t.Fatal("invalid source accepted")
-			}
-			if _, err := os.Stat("invalid"); !os.IsNotExist(err) {
-				t.Fatal("invalid input wrote files")
+			if out, err := cli(t, "plan", test.dir, "--offline"); err == nil || strings.Contains(out, "Updated") {
+				t.Fatalf("invalid source accepted: %q %v", out, err)
 			}
 		})
 	}
@@ -484,8 +530,75 @@ func TestInitProtectsRepositorySkills(t *testing.T) {
 	if data, err := os.ReadFile(root + "mine/SKILL.md"); err != nil || string(data) != "handwritten" {
 		t.Fatalf("changed existing skill: %q, %v", data, err)
 	}
-	if _, err := cli(t, "build", dir, "--check"); err != nil {
+	if _, err := cli(t, "validate", dir); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A factory in .github/factory shares .github with the user's files, and a repository
+// can hold a second factory with the same automation names.
+func TestInitKeepsOtherAutomationFiles(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const mine, other = ".github/automations/triage.md", "imported/rendered/triage.md"
+	if err := errors.Join(os.Mkdir(".git", 0755), os.MkdirAll(filepath.Dir(mine), 0755), os.WriteFile(mine, []byte("handwritten"), 0644)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cli(t, "init", "-R", "a/b"); err == nil || !strings.Contains(err.Error(), "did not generate") {
+		t.Fatalf("expected a file conflict, got %v", err)
+	}
+	if entries, err := os.ReadDir(".github"); err != nil || len(entries) != 1 {
+		t.Fatalf("failed init left files: %v, %v", entries, err)
+	}
+	if err := os.Rename(mine, ".github/automations/notes.md"); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-R", "a/b"}, {"init", "imported", "-R", "a/b"}} {
+		if _, err := cli(t, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range [][]string{{"validate"}, {"validate", "imported"}} {
+		if _, err := cli(t, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{mine, other} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The first factory keeps the repository's only skills and hooks.
+	const hooks, skill = ".github/hooks/gh-factory.json", ".github/skills/technical-writing/SKILL.md"
+	before, err := os.ReadFile(skill)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(os.MkdirAll(filepath.Dir(hooks), 0755), os.WriteFile(hooks, []byte("first"), 0644), os.RemoveAll("imported/skills/technical-writing")); err != nil {
+		t.Fatal(err)
+	}
+	second, err := ofs.Load("imported")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if provider, err := second.Generate(false); err != nil || provider != ".github/factory" {
+		t.Fatalf("wrong provider %q: %v", provider, err)
+	}
+	after, err := os.ReadFile(skill)
+	if data, _ := os.ReadFile(hooks); err != nil || !bytes.Equal(after, before) || string(data) != "first" {
+		t.Fatalf("the second factory changed shared files: %v", err)
+	}
+	// Once the first factory is gone, the other one takes over.
+	if err := os.RemoveAll(".github/factory"); err != nil {
+		t.Fatal(err)
+	}
+	if provider, err := second.Generate(false); err != nil || provider != "" {
+		t.Fatalf("wrong provider %q: %v", provider, err)
+	}
+	if _, err := os.Stat(skill); !os.IsNotExist(err) {
+		t.Fatal("kept the old factory's skill:", err)
+	}
+	if data, err := os.ReadFile(".github/automations/notes.md"); err != nil || string(data) != "handwritten" {
+		t.Fatalf("changed a user file: %q, %v", data, err)
 	}
 }
 
@@ -502,7 +615,7 @@ func TestInitRejectsSymlink(t *testing.T) {
 	}
 }
 
-// Building hooks for a factory in another repository must write there,
+// Generating hooks for a factory in another repository must write there,
 // not into the repository where the command runs.
 func TestHooksFollowTheFactoryRepository(t *testing.T) {
 	root := t.TempDir()
@@ -538,8 +651,12 @@ func TestHooksFollowTheFactoryRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(here)
-	if out, err := cli(t, "build", "../other/factory"); err != nil || !strings.Contains(out, filepath.Join(other, ".github", "hooks")) {
-		t.Fatalf("build hooks: %q %v", out, err)
+	f, err := ofs.Load("../other/factory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Generate(false); err != nil {
+		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(mine); string(data) != "mine" {
 		t.Fatalf("changed the current repository's hooks: %q", data)

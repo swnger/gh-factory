@@ -49,7 +49,7 @@ func describeCreate(slug string, s githubapi.Spec) []string {
 		"model: " + show(s.Model) + ", reasoning_effort: " + show(s.Effort),
 		"tools: " + cmp.Or(strings.Join(slices.Sorted(slices.Values(s.Tools)), ", "), "(none)"),
 		"triggers: " + cmp.Or(strings.Join(slices.Sorted(maps.Keys(s.Triggers)), ", "), "(none)"),
-		fmt.Sprintf("prompt: %d lines, see prompts/%s.md", len(promptLines(s.Prompt)), slug),
+		fmt.Sprintf("prompt: %d lines, see the rendered %s.md", len(promptLines(s.Prompt)), slug),
 	}
 }
 

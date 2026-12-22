@@ -164,7 +164,7 @@ Worker text.
 	if want := "Worker text.\n\nEvent."; a.Prompt != want {
 		t.Fatalf("shared skills are published, not added to prompts: got %q", a.Prompt)
 	}
-	if body := f.source.skills["check"]["SKILL.md"]; body != "---\nname: check\ndescription: Check\n---\n"+generated+"Shared text." {
+	if body := f.source.skills["check"]["SKILL.md"]; body != "---\nname: check\ndescription: Check\n---\nShared text." {
 		t.Fatalf("expected the skill with the marker after its frontmatter, got %q", body)
 	}
 	put(t, dir, "workers/dev/skills/check/SKILL.md", "---\nname: check\ndescription: Check\n---\nWorker skill.")

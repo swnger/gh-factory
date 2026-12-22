@@ -58,10 +58,10 @@ in copied commands, even for GitHub.com.
 
 Open the loopback URL printed by the CLI. Stop it with Ctrl+C. `-R` identifies
 the **history** repository. The **reference** comes from local Git commits in
-the current checkout, never uncommitted edits. Use `--factory-dir` with a
-path relative to the Git root, for example `gh factory control --factory-dir examples/repo-triage`.
-Without that flag, Factory looks for `factory.yaml` in `.copilot-factory/`,
-the Git root, then `examples/reference-factory/` for older checkouts of this project.
+the current checkout, never uncommitted edits. To use a
+different factory, give its folder, for example `gh factory control examples/repo-triage`.
+Without a folder, Factory looks for `factory.yaml` in `.github/factory/`,
+`.copilot-factory/` (for older commits), the Git root, then `examples/reference-factory/` for older checkouts of this project.
 The first `--ref` supplies the map. Repeat `--ref` to choose comparison commits.
 Otherwise the UI uses HEAD and recent factory changes.
 
@@ -225,7 +225,7 @@ the JSON templates for missing imports, with case hashes and commits already fil
 To import an offline recorder's output, use
 one JSON file per side, replacing the placeholders with values from `gh factory evals --json`
 and your recorder. Each template includes `FactoryDir` so imports at the same
-commit stay separate by factory. If you supply `--factory-dir` to `evals grade`,
+commit stay separate by factory. If you give `evals grade --outputs` a factory folder,
 it must agree with the template. Older imports without a directory appear only
 when using default discovery. This example shows one case and one repeat.
 

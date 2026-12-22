@@ -2,6 +2,7 @@ package ofs
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -14,8 +15,7 @@ import (
 )
 
 // NewDirectory publishes only a complete, locally valid factory with its
-// written prompts, and never merges generated documents with a user's
-// authored prompts.
+// rendered automations, and never merges them with a user's own files.
 func NewDirectory(dir string, populate func(string) error) error {
 	return newDirectory(dir, populate, nil)
 }
@@ -57,9 +57,7 @@ func newDirectory(dir string, populate func(string) error, check func(*Factory) 
 	if err != nil {
 		return err
 	}
-	if err := f.GeneratePrompts(tmp, false); err != nil {
-		return err
-	}
+	f.source.dir = dir // Output paths follow the final folder.
 	if check != nil {
 		if err := check(f); err != nil {
 			return err
@@ -68,7 +66,13 @@ func newDirectory(dir string, populate func(string) error, check func(*Factory) 
 	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
 		return fmt.Errorf("%s: destination is no longer available", dir)
 	}
-	return os.Rename(tmp, dir)
+	if err := os.Rename(tmp, dir); err != nil {
+		return err
+	}
+	if err := f.GenerateAutomations(false); err != nil {
+		return errors.Join(err, os.RemoveAll(dir))
+	}
+	return nil
 }
 
 func writeDoc(path string, header any, markdown bool, body string) error {
@@ -202,7 +206,9 @@ func Init(dir string, repo githubapi.Repo, template fs.FS) (*Factory, error) {
 			return fmt.Errorf("incomplete reference template for %s", repo)
 		}
 		f = compiled
-		f.source.dir = filepath.Clean(dir)
+		if f.otherProvider() != "" {
+			return nil
+		}
 		sets, err := f.skillFiles()
 		if err != nil {
 			return err
@@ -217,7 +223,7 @@ func Init(dir string, repo githubapi.Repo, template fs.FS) (*Factory, error) {
 		for _, name := range slices.Sorted(maps.Keys(sets)) {
 			path := filepath.Join(root, name)
 			if err := os.Mkdir(path, 0755); os.IsExist(err) {
-				if err := publish(path, sets[name], true); err != nil {
+				if err := publish(path, sets[name], true, nil); err != nil {
 					return fmt.Errorf("refusing to replace existing skill %s: %w", path, err)
 				}
 				continue
@@ -225,7 +231,7 @@ func Init(dir string, repo githubapi.Repo, template fs.FS) (*Factory, error) {
 				return err
 			}
 			installed = append(installed, path)
-			if err := publish(path, sets[name], false); err != nil {
+			if err := publish(path, sets[name], false, nil); err != nil {
 				return err
 			}
 		}
@@ -234,6 +240,7 @@ func Init(dir string, repo githubapi.Repo, template fs.FS) (*Factory, error) {
 	if err != nil {
 		for _, path := range installed {
 			_ = os.RemoveAll(path)
+			_ = os.Remove(filepath.Dir(path)) // Only if now empty.
 		}
 		return nil, err
 	}

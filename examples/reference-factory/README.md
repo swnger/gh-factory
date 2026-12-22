@@ -40,7 +40,7 @@ gh label create factory:needs-human
 ```
 
 To change the limit, edit the ordered marker list in `stages/pr.md` and
-create the corresponding labels. Regenerate and apply both prompts together.
+create the corresponding labels. Apply both automations together.
 Only `factory:autofix` triggers the writer. The numbered labels and
 `factory:needs-human` start no sessions.
 
@@ -52,20 +52,19 @@ factory directory, give that directory to each command.
 `init` installs `foreman`, `github-issue-artifacts`, `github-pr-artifacts`,
 `github-reactions` and `technical-writing` in `.github/skills/`. Edit their sources in
 `workers/foreman/` and `skills/`.
-After customization, rebuild the prompts and skills and commit both with
-the factory so Copilot can discover the skills in the repository.
+After customization, run `gh factory plan` to update the automations and
+skills. Commit both with the factory so Copilot can discover the skills in the
+repository.
 
 ```sh
-gh factory validate
-gh factory build
-gh factory build --check
-gh factory validate --live
 gh factory plan
+gh factory validate --live
 ```
 
-Read the diff of `prompts/` to see what each session reads. Apply refuses
-when those files differ from the source.
-The last two commands read GitHub data. Check model access separately.
+Read the diff of `.github/automations/` to see the settings and the prompt of
+each session. A factory outside `.github/factory/` uses `rendered/` in its own
+folder instead. `plan` updates these files and never changes GitHub.
+Both commands read GitHub data. Check model access separately.
 Test the workflow in an isolated repository before deployment.
 Review the plan and all existing automation IDs before you authorize a write.
 Seven shared automations are enabled, including an automatic writer. Events
@@ -88,7 +87,7 @@ The existing `remediate` ID becomes **Factory / Autofix**. The old
 **Review now handles verification.** If your lockfile still lists `verify`,
 `plan` shows it as a deletion when its local definition is missing. To keep
 the old automation, retain its disabled definition. To remove it, delete
-`automations/verify/`, rebuild and check the repository and saved ID in the
+`automations/verify/`, run `gh factory plan` and check the repository and saved ID in the
 plan. Get approval to delete the automation and its data, then confirm
 `apply`. Commit the updated lockfile with the factory.
 
@@ -99,7 +98,7 @@ does not need the labeler's identity. The label alone never authorizes a push.
 
 If the report cannot be verified, use manual revisions only: end `review`
 with `to: end`, remove its label tool and routing instructions, and set
-`allow_copilot_triggers: false` on `remediate`. Regenerate prompts and check
+`allow_copilot_triggers: false` on `remediate`. Run `gh factory plan` and check
 the plan. If human authority cannot be verified, manual overrides are
 unavailable. Do not relax the automatic limit.
 

@@ -234,32 +234,31 @@ To select a directory and repository explicitly, use `gh factory init ./factory 
 | `workers/<name>/worker.md` | The Foreman and all workers required by the reference workflow. |
 | `stages/<name>.md` | The procedures referenced by the Blueprint. Include every referenced resource and skill. |
 | `automations/<slug>/automation.md` | All seven event and schedule definitions, including both observers, with their filters and permissions. |
-| `prompts/<slug>.md` | The final prompt of each automation, generated from the source above. |
 | `README.md` | How to customize the workflow, provision its four labels, verify permissions and review the plan before deployment. |
 
 Use one canonical OFS template for the CLI and the reference example. Bundle it with the CLI so initialization needs no download. Keep repository-specific values in the manifest where possible. Stage instructions must use the target repository's build and test guidance. Never copy a fixed repository name, the gh-factory Go test commands, remote IDs, credentials or a lockfile into another project.
 
-- Default to `.copilot-factory`. Use `--repo` or `-R` when supplied. Otherwise infer the GitHub repository from the local checkout. If inference fails, explain how to use `-R` and write nothing.
+- Default to `.github/factory`. Use `--repo` or `-R` when supplied. Otherwise infer the GitHub repository from the local checkout. If inference fails, explain how to use `-R` and write nothing.
 - Render to a temporary directory, load and validate the complete factory offline, then publish it as a new directory. Refuse an existing destination, including a symlink. A failed or repeated initialization must leave the target unchanged.
 - Create editable source only. Keep the Foreman worker in the factory. Generate the client skills separately with `gh factory generate skills` after customization. Initialization must leave `.github/skills/` untouched.
 - Match the reference configuration for ownership and enabled state. Print the destination, target, ownership, enabled automation count and next local commands. Explain that applying shared automations can incur charges. Initialization must never contact GitHub, create labels, deploy automations or start runs.
 
-### Write the final prompts
+### Render the automations
 
-`gh factory generate prompts [dir]` writes each composed prompt to `prompts/<slug>.md` in the factory directory, byte for byte as apply sends it. The command owns that folder and removes files for deleted automations. `--check` reports missing, stale or unexpected files without writing. `plan` warns and `apply` refuses when a written prompt differs from the source, so a reviewer always reads the prompt that GitHub receives.
+`gh factory plan [dir]` writes each automation to `.github/automations/<slug>.md`: its resolved settings, then the prompt byte for byte as apply sends it. A factory outside `.github/factory` uses `rendered/` in its own folder. The command manages only files with its header and removes those of deleted automations. `gh factory validate` reports missing, stale or unexpected files without writing. `apply` updates the files after confirmation, and `apply --yes` refuses when a rendered file differs from the source.
 
 ### Generate the Foreman skill
 
 Keep `validate`, `validate --live`, `plan` and `apply` consistent. Use one compiler path. Preserve the existing Go, Cobra and reconciliation conventions. The following generation commands are proposed.
 
 ```sh
-gh factory validate .copilot-factory
-gh factory generate skills .copilot-factory --output-dir ./preview/skills
+gh factory validate .github/factory
+gh factory generate skills .github/factory --output-dir ./preview/skills
 gh factory generate skills
 gh factory generate skills --check
 ```
 
-For skill generation, the default input is `.copilot-factory`. Default output is `.github/skills/` in the consuming repository, with one folder per skill: `foreman/` and each folder in the factory's `skills/`. No token, Git remote, lockfile or network access is required for offline validation or generation.
+For skill generation, the default input is `.github/factory`. Default output is `.github/skills/` in the consuming repository, with one folder per skill: `foreman/` and each folder in the factory's `skills/`. No token, Git remote, lockfile or network access is required for offline validation or generation.
 
 | Output | Derivation |
 |---|---|

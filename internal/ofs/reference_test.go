@@ -123,7 +123,7 @@ func TestRepositoryFactory(t *testing.T) {
 	if err := f.GenerateSkills(filepath.Join("..", "..", ".github", "skills"), true); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.GeneratePrompts(referenceDir, true); err != nil {
+	if err := f.GenerateAutomations(true); err != nil {
 		t.Fatal(err)
 	}
 }

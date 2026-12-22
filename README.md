@@ -56,9 +56,9 @@ have nothing to clean up. Now read what the factory contains:
 
 - [`factory.yaml`](examples/reference-factory/factory.yaml) defines the
   stages, the approvals and the AI model.
-- [`prompts/triage.md`](examples/reference-factory/prompts/triage.md) is the
-  exact text that Copilot gets when an issue opens. Each automation has one
-  prompt file.
+- [`rendered/triage.md`](examples/reference-factory/rendered/triage.md) shows
+  the automation that starts when an issue opens: its model, tools and
+  triggers, then the exact prompt. Each automation has one such file.
 - [`.github/skills/`](.github/skills/) contains instructions that Copilot
   loads when it needs them.
 
@@ -171,44 +171,50 @@ Go to the checkout of your target repository. Then run:
 gh factory init
 ```
 
-This command creates `.copilot-factory/` and adds four skills to
+This command creates the source in `.github/factory/`. It renders the
+automations to `.github/automations/` and adds five skills to
 `.github/skills/`. It does not replace your files. If the checkout has no
 GitHub remote, add `-R OWNER/REPO`.
 
-To undo this step, delete `.copilot-factory/` and the skill folders that
-`init` added. `git status --short -uall` shows the new files.
+To undo this step, delete `.github/factory/` and the automation files and
+skill folders that `init` added. `git status --short -uall` shows the new files.
 
 ### 2. Adapt it to your repository
 
-Check the repository and the model in `.copilot-factory/factory.yaml`. Edit
+Check the repository and the model in `.github/factory/factory.yaml`. Edit
 the instructions in `workers/` and `stages/`. Check the tools that each file
 in `automations/` allows. For the first deployment, also set
 `enabled: false` in each `automation.md`.
 
-Then generate the prompts and skills again, and check them:
+Sign in. Then update the generated files:
 
 ```sh
-gh factory build
-gh factory validate
+gh auth login
+gh factory plan
 ```
 
-Read the changes in `prompts/`. Copilot gets exactly this text.
+`plan` updates the generated files, then compares the factory with GitHub. It
+never changes GitHub. To update only the files, without a login or network, add
+`--offline`.
+
+Read the changes in `.github/automations/`. Each file shows the settings and
+the exact prompt that `apply` sends. GitHub does not read these files, so a
+merge alone changes nothing there.
 
 ### 3. Prepare GitHub
 
 1. Create the labels with the commands in the
    [setup guide](examples/reference-factory/README.md#prepare-the-repository).
-   `init` also puts this guide in `.copilot-factory/README.md`.
+   `init` also puts this guide in `.github/factory/README.md`.
 2. Protect the default branch. Require reviews and CI checks.
-3. Commit `.copilot-factory/` and `.github/skills/`. Merge them into the
-   default branch so that Copilot can find the skills.
+3. Commit `.github/factory/`, `.github/automations/` and `.github/skills/`.
+   Merge them into the default branch so that Copilot can find the skills.
 
 ### 4. Check the live repository
 
-Sign in. Then run two checks that read from GitHub and change nothing there:
+Run two checks that read from GitHub and change nothing there:
 
 ```sh
-gh auth login
 gh factory validate --live
 gh factory plan
 ```
@@ -230,7 +236,7 @@ gh factory apply
 
 - `AGENTS.md` explains the factory to Copilot. `apply` changes only its
   marked section.
-- `.copilot-factory/.copilot-factory.lock.json` records the ID of each
+- `.github/factory/.copilot-factory.lock.json` records the ID of each
   automation. **If you lose these IDs, the next `apply` creates duplicates.**
 
 Commit both files and merge them into the default branch. Then open
@@ -253,8 +259,8 @@ issue and follow it to the merge.
 ### Stop the factory
 
 To stop new runs immediately, disable the automations in
-**Agents → Automations**. Also set `enabled: false` in your files. If you do
-not, the next `apply` enables them again.
+**Agents → Automations**. Also set `enabled: false` in your files. If you
+do not, the next `apply` enables them again.
 
 ## See what the factory did
 
@@ -298,6 +304,9 @@ go build .
 gh factory validate examples/reference-factory
 gh factory validate examples/repo-triage
 ```
+
+After you edit an example, run `gh factory plan --offline` with its folder to
+update the generated files.
 
 The last command reports `Generated files — out of date`. This is correct,
 because the repository contains generated files only for the reference factory.
