@@ -223,7 +223,7 @@ func (r *run) checkRevisionScope(writer bool) error {
 		switch tool {
 		case "github/issue_artifact_read", "github/pull_request_artifact_read":
 			continue
-		case "github/pull_request_artifact_write":
+		case "github/pull_request_artifact_write", "upload_attachment":
 			if !writer {
 				continue
 			}

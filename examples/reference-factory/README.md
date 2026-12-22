@@ -49,8 +49,8 @@ Only `factory:autofix` triggers the writer. The numbered labels and
 Run the commands from the repository root. If you selected a different
 factory directory, give that directory to each command.
 
-`init` installs `foreman`, `github-artifacts`, `github-reactions` and
-`technical-writing` in `.github/skills/`. Edit their sources in
+`init` installs `foreman`, `github-issue-artifacts`, `github-pr-artifacts`,
+`github-reactions` and `technical-writing` in `.github/skills/`. Edit their sources in
 `workers/foreman/` and `skills/`.
 After customization, rebuild the prompts and skills and commit both with
 the factory so Copilot can discover the skills in the repository.
@@ -116,7 +116,8 @@ Foreman status checks make no writes.
 Spec chooses the documents that help people make or remember a decision.
 Each document lives in a separate issue artifact. A small fix may need none.
 Workers can adapt the [Markdown templates](skills/technical-writing/reference/)
-by adding, combining or omitting sections.
+by adding, combining or omitting sections. Triage, Spec and Review can upload
+images and videos to include in their artifacts.
 
 - A Problem Requirements Document (PRD) describes the problem, who has it
   and how to tell if the change works.

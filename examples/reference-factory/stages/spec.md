@@ -2,7 +2,7 @@ Run spec only on an open issue with the triggering "factory:needs-spec" label or
 
 Choose the documents that help this decision. Use a PRD to clarify the problem and success criteria, an RFC to compare approaches, or an ADR to preserve a lasting architecture decision a maintainer already made. Link the decision. If approval would settle such a choice, name it in the proposal for Implementation to record after approval. Never present a recommendation as an accepted decision. If the comment alone is enough, write no document.
 
-Use `github-artifacts` to publish each document as a separate issue artifact. Update an existing factory PRD or RFC in place. Supersede an ADR with a new linked record. Preserve the requester's constraints. Read back each saved document and verify its full text.
+Use `github-issue-artifacts` to publish each document as a separate issue artifact. Update an existing factory PRD or RFC in place. Supersede an ADR with a new linked record. Preserve the requester's constraints. Read back each saved document and verify its full text.
 
 Post one comment with "Factory spec" alone on the first line. State NEEDS INPUT or AWAITING APPROVAL. Give the recommendation, what changed and why. Link the input and each verified document. Distinguish background links from documents included in the proposal.
 

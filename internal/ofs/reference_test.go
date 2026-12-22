@@ -38,6 +38,7 @@ func TestRepositoryFactory(t *testing.T) {
 		}
 		if slices.Contains(a.Tools, "github/issue_artifact_write") != (slug == "triage" || slug == "spec" || slug == "implement") ||
 			slices.Contains(a.Tools, "github/pull_request_artifact_write") != (slug == "review") ||
+			slices.Contains(a.Tools, "upload_attachment") != (slug == "triage" || slug == "spec" || slug == "review") ||
 			slices.Contains(a.Tools, "github/issue_artifact_read") != (slug != "pr-observer") ||
 			slices.Contains(a.Tools, "github/pull_request_artifact_read") != (slug == "review" || slug == "remediate") {
 			t.Errorf("%s: unexpected artifact permissions", slug)

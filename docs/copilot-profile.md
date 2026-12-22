@@ -205,7 +205,8 @@ handoff from a `review` worker on open or synchronize to an `implement`
 worker on a single PR label. Both need writer-only actors, trigger scope and
 the label tool. Both may read the PR, issue, their artifacts and files,
 search issues, post a comment, react to the PR and change labels. Only the
-reviewer may write PR artifacts. Only the writer may react to conversation
+reviewer may write PR artifacts and use `upload_attachment` to add images and
+videos to them. Only the writer may react to conversation
 or inline comments and use `report_progress`.
 The compiler checks configuration. The PR workers check the event, handoff,
 scope, verdicts and history at run time. A completed run alone never requests a fix.

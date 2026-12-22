@@ -238,7 +238,8 @@ func TestOfflineInit(t *testing.T) {
 				t.Fatal("installed guide differs from the reference factory")
 			}
 			for _, path := range []string{
-				"foreman/SKILL.md", "github-artifacts/SKILL.md", "github-reactions/SKILL.md", "technical-writing/SKILL.md",
+				"foreman/SKILL.md", "github-issue-artifacts/SKILL.md", "github-issue-artifacts/LICENSE",
+				"github-pr-artifacts/SKILL.md", "github-pr-artifacts/LICENSE", "github-reactions/SKILL.md", "technical-writing/SKILL.md",
 				"technical-writing/reference/prd.md", "technical-writing/reference/rfc.md", "technical-writing/reference/adr.md",
 			} {
 				if _, err := os.Stat(filepath.Join(".github", "skills", filepath.FromSlash(path))); err != nil {
@@ -327,14 +328,14 @@ func TestInitProtectsRepositorySkills(t *testing.T) {
 	}
 	const root = "repo/.github/skills/"
 	const dir = "repo/config/factory"
-	const conflict = root + "github-artifacts"
+	const conflict = root + "github-issue-artifacts"
 	if err := os.MkdirAll(conflict, 0755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(conflict+"/SKILL.md", []byte("handwritten"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cli(t, "init", dir, "-R", "a/b"); err == nil || !strings.Contains(err.Error(), "github-artifacts") {
+	if _, err := cli(t, "init", dir, "-R", "a/b"); err == nil || !strings.Contains(err.Error(), "github-issue-artifacts") {
 		t.Fatalf("expected a skill conflict, got %v", err)
 	}
 	for _, path := range []string{dir, root + "foreman", ".github"} {

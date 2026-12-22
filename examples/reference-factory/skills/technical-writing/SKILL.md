@@ -19,4 +19,4 @@ Start with the open question or the decision someone will need later. Choose onl
 - **Request for Comment (RFC):** Use the [RFC template](reference/rfc.md) to compare designs with different costs or risks.
 - **Architecture Decision Record (ADR):** Use the [ADR template](reference/adr.md) to explain a lasting choice after someone authorized it. If the decision changes, link to the old record from a new one. Preserve the old record.
 
-When publishing or updating a GitHub artifact, use [github-artifacts](../github-artifacts/SKILL.md). Keep each planning document on the issue. Keep the recommendation and next action in the conversation.
+For issue artifacts, use [github-issue-artifacts](../github-issue-artifacts/SKILL.md). For PR artifacts, use [github-pr-artifacts](../github-pr-artifacts/SKILL.md). Keep each planning document on the issue. Keep the recommendation and next action in the conversation.
