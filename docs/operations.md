@@ -96,7 +96,8 @@ lockfile recorded. `apply` replaces that edit with your local files. An old
 checkout can cause the same warning, so pull the latest commit first.
 
 In a script or CI job, add `--yes`. It stops before any change if a generated
-file is out of date or the plan contains a deletion. To permit deletions too, add `--yes --allow-delete`.
+file is out of date or the plan contains a deletion. To permit deletions too,
+add `--yes --allow-delete`.
 
 `apply` does not commit or push files. It
 updates `AGENTS.md` before it writes to GitHub. If a write to GitHub fails,

@@ -25,7 +25,7 @@ Use the [OFS 0.1 specification](https://github.com/warpdotdev/open-factory-spec/
 
 Use one source format and one parser. Require `workerDefaults` and the OFS worker definitions. Require a Blueprint for stage targets. Use the same format for examples, tests and CLI scaffolding.
 
-The [original reference factory](https://github.com/swnger/gh-factory/tree/c3a26dedc646a2f16bcc18883958b28215c16c97/.copilot-factory) and [handwritten Foreman](https://github.com/swnger/gh-factory/tree/c3a26dedc646a2f16bcc18883958b28215c16c97/.github/skills/foreman) record the starting workflow. Section 5 replaces the two PR reports with a single review and adds automatic revisions. See the [verification record](../verification.md) for test coverage.
+The [original reference factory](https://github.com/swnger/gh-factory/tree/c3a26dedc646a2f16bcc18883958b28215c16c97/.copilot-factory) and [handwritten Foreman](https://github.com/swnger/gh-factory/tree/c3a26dedc646a2f16bcc18883958b28215c16c97/.github/skills/foreman) record the starting workflow. Section 5 replaces the two PR reports with a single review and adds automatic revisions.
 
 ### What the compiler can promise
 
@@ -223,7 +223,7 @@ Run the following commands at the root of a target repository.
 ```sh
 gh factory init
 gh factory validate
-gh factory generate skills
+gh factory plan
 ```
 
 To select a directory and repository explicitly, use `gh factory init ./factory -R acme/payments`. Pass the same directory to subsequent commands.
@@ -240,7 +240,7 @@ Use one canonical OFS template for the CLI and the reference example. Bundle it 
 
 - Default to `.github/factory`. Use `--repo` or `-R` when supplied. Otherwise infer the GitHub repository from the local checkout. If inference fails, explain how to use `-R` and write nothing.
 - Render to a temporary directory, load and validate the complete factory offline, then publish it as a new directory. Refuse an existing destination, including a symlink. A failed or repeated initialization must leave the target unchanged.
-- Create editable source only. Keep the Foreman worker in the factory. Generate the client skills separately with `gh factory generate skills` after customization. Initialization must leave `.github/skills/` untouched.
+- Create the editable source, the rendered automations and the skills in `.github/skills/`. Keep the Foreman worker in the factory. Never replace an existing skill. After customization, update the generated files with `gh factory plan`.
 - Match the reference configuration for ownership and enabled state. Print the destination, target, ownership, enabled automation count and next local commands. Explain that applying shared automations can incur charges. Initialization must never contact GitHub, create labels, deploy automations or start runs.
 
 ### Render the automations
@@ -249,16 +249,14 @@ Use one canonical OFS template for the CLI and the reference example. Bundle it 
 
 ### Generate the Foreman skill
 
-Keep `validate`, `validate --live`, `plan` and `apply` consistent. Use one compiler path. Preserve the existing Go, Cobra and reconciliation conventions. The following generation commands are proposed.
+Keep `validate`, `validate --live`, `plan` and `apply` consistent. Use one compiler path. Preserve the existing Go, Cobra and reconciliation conventions. `plan` also generates the skills.
 
 ```sh
-gh factory validate .github/factory
-gh factory generate skills .github/factory --output-dir ./preview/skills
-gh factory generate skills
-gh factory generate skills --check
+gh factory plan --offline
+gh factory validate
 ```
 
-For skill generation, the default input is `.github/factory`. Default output is `.github/skills/` in the consuming repository, with one folder per skill: `foreman/` and each folder in the factory's `skills/`. No token, Git remote, lockfile or network access is required for offline validation or generation.
+The default input is `.github/factory`. The output is `.github/skills/` in the consuming repository, with one folder per skill: `foreman/` and each folder in the factory's `skills/`. No token, Git remote, lockfile or network access is required for offline validation or generation.
 
 | Output | Derivation |
 |---|---|
@@ -267,9 +265,9 @@ For skill generation, the default input is `.github/factory`. Default output is 
 
 The compiler adds no instructions to the skills. The reference Foreman reads `factory.yaml` and the relevant `automations/<slug>/automation.md` directly from the factory directory. Do not bundle copies with the skill.
 
-Generate stable bytes. Exclude timestamps, local absolute paths, credentials, lockfile IDs and unrelated prompts. Preserve semantic order. Mark generated file ownership after the `SKILL.md` frontmatter. The generator manages only folders with a marked `SKILL.md`, and removes marked folders and files whose source is gone. Refuse to write into an unmarked folder with a generated name, leave other handwritten skills unchanged, and refuse to follow output symlinks. Use a preview directory to review generated files before committing them. Validate all outputs before writing.
+Generate stable bytes. Exclude timestamps, local absolute paths, credentials, lockfile IDs and unrelated prompts. Preserve semantic order. Mark generated file ownership after the `SKILL.md` frontmatter. The generator manages only folders with a marked `SKILL.md`, and removes marked folders and files whose source is gone. Refuse to write into an unmarked folder with a generated name, leave other handwritten skills unchanged, and refuse to follow output symlinks. If another factory in the repository provides the skills, leave them unchanged. Validate all outputs before writing.
 
-`--check` compares expected bytes, reports stale or missing paths and exits nonzero on drift. It must not write files or create directories. Local output describes intended configuration. Use the existing plan command separately to inspect remote differences.
+`validate` compares expected bytes, reports stale or missing paths and exits nonzero on drift. It must not write files or create directories. Local output describes intended configuration. Use the existing plan command separately to inspect remote differences.
 
 ### Foreman behavior
 

@@ -211,6 +211,9 @@ or inline comments and use `report_progress`.
 The compiler checks configuration. The PR workers check the event, handoff,
 scope, verdicts and history at run time. A completed run alone never requests a fix.
 
+Use `author:@copilot` in PR event filters. In the sandbox, a push to a
+Copilot PR started no run with `author:app/copilot-swe-agent`.
+
 Check the branch in the worker. In the sandbox, a search with
 `head:copilot/task-` found the PR. With this qualifier in the event
 filter, a push to the same PR did not start the worker. The scheduled

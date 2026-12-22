@@ -108,14 +108,24 @@ tool to merge.**
    [after a person with write access approves it](https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/about-automations#security-and-safety).
 
 **Do not merge a commit that has no review.** An automatic fix does not always
-start a new review. In our
-[live tests](docs/verification.md#review-after-an-automatic-fix), GitHub
-started a review after three of five automatic fixes. To start a missing
+start a new review. In our tests on GitHub in December 2026, a review started
+after three of five automatic fixes. We do not know why. To start a missing
 review, open the Review automation on GitHub, select **Run** with the
 **Manual** trigger, and give the PR URL and its full head SHA as context.
 
 Prompts guide Copilot, but they do not enforce rules. Use branch protection
 to require reviews and CI checks.
+
+### What we have not tested on GitHub
+
+Try these in a test repository before you depend on them:
+
+- Requests from Teams or Slack.
+- A manual `factory:autofix` request after both automatic fixes.
+- Two requests at the same time, or a repeated or outdated request.
+- An approval that someone withdrew, or a missing implementation handoff.
+- The reports of Observer and PR failures after a run fails.
+- The display of images and videos on the artifact pages. The uploads work.
 
 ## Before you go live
 
@@ -284,7 +294,6 @@ of a prompt. See [Browse and evaluate factory runs](docs/evals.md).
 | Select a host, manage generated files or IDs, import automations | [Operate a factory](docs/operations.md) |
 | Write your own factory, or see what is not supported | [Copilot profile](docs/copilot-profile.md) |
 | Start from a smaller example | [Repo triage](examples/repo-triage) |
-| See what we tested on GitHub and what we did not | [Verification record](docs/verification.md) |
 | Understand the design | [RFC 0001](docs/rfcs/0001-ofs-blueprints.md) |
 
 `gh factory` supports a part of the
@@ -305,11 +314,11 @@ gh factory validate examples/reference-factory
 gh factory validate examples/repo-triage
 ```
 
+The last command also prints a note, because the reference factory provides
+the skills in this repository.
+
 After you edit an example, run `gh factory plan --offline` with its folder to
 update the generated files.
-
-The last command reports `Generated files — out of date`. This is correct,
-because the repository contains generated files only for the reference factory.
 
 `init` copies `examples/reference-factory`. Run `go build .` after you change
 that folder. Both examples target this repository, so tell Foreman which
