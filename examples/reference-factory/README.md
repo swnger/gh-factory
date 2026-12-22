@@ -154,8 +154,9 @@ by adding, combining or omitting sections.
    request if present. Otherwise it needs a current, unhandled factory report
    and an unused round. Check for a fresh review after each fix. In the
    sandbox, GitHub started Review after three of five automatic pushes.
-   If no report covers the new head, leave the PR in draft for a maintainer. If the final review still finds blockers,
-   it adds `factory:needs-human` and explains
+   If no report covers the new head, run Review manually. Give the PR URL
+   and the full head SHA as context. Keep the PR in draft until a report
+   covers that commit. If the final review still finds blockers, it adds `factory:needs-human` and explains
    what remains. A maintainer can clear that label after resolving the issue.
    To request a manual revision, wait until no writer is active and the
    `factory:autofix` label is absent. Describe the change on the PR, then add

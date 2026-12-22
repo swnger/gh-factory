@@ -17,6 +17,22 @@ On #20, #23 and #28, the Review run started about five seconds after the push
 and reported on the new commit. On #25, Review started only after the next
 test push. Check that a review covers the newest commit before you merge.
 
+## Approval and manual Review on 21 December 2026
+
+On draft PR #30, Review had stopped because the approved proposal still said
+"AWAITING APPROVAL". We ran one temporary Review automation manually on the
+same commit three times, with `mai-code-2-flash` at low effort. The context
+gave the PR URL and the full head SHA. Every manual run started.
+
+| Approval rule in the prompt | Result |
+|---|---|
+| Original wording | INCOMPLETE. The original failure happened again. |
+| Says that the old status text is not a conflict | INCOMPLETE. |
+| Says that the implementation handoff is the approval record | NO BLOCKERS and PASS. The full diff and tests were checked. |
+
+The factory uses the last wording. We ran it once. We did not test a missing
+handoff or withdrawn approval. We removed the temporary automation.
+
 ## Private sandbox checks on 20 December 2026
 
 On issue #24 and draft PR #25, `gpt-6.2-sol` at low effort used 153.0 AI

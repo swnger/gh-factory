@@ -110,7 +110,9 @@ tool to merge.**
 **Do not merge a commit that has no review.** An automatic fix does not always
 start a new review. In our
 [live tests](docs/verification.md#review-after-an-automatic-fix), GitHub
-started a review after three of five automatic fixes.
+started a review after three of five automatic fixes. To start a missing
+review, open the Review automation on GitHub, select **Run** with the
+**Manual** trigger, and give the PR URL and its full head SHA as context.
 
 Prompts guide Copilot, but they do not enforce rules. Use branch protection
 to require reviews and CI checks.

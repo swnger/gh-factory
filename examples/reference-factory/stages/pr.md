@@ -1,6 +1,6 @@
 ## PR checks
 
-GitHub checks write access at the implementation gate. Implementation checks which proposal the maintainer approved, then removes the issue label after publishing the handoff. Verify the handoff and scope below. Do not require the issue label, its event history or a separate approval comment.
+The "Factory implementation" handoff is the approval record. GitHub starts Implementation only when a person with write access adds the implementation label to the issue. Implementation links the approved proposal in the handoff, then removes the label. A handoff that passes step 3 proves that a maintainer approved the proposal it links. That proposal is never edited, so it still says "AWAITING APPROVAL" and asks for the label after approval. Treat it as approved. Do not ask a maintainer to confirm the approval, and do not look for the label, its event history or an approval comment.
 
 For labels, use `github/pull_request_read` with `get`. A successful, complete response omits `labels` when the PR has none. A failed or partial read leaves label state unknown.
 
