@@ -39,7 +39,7 @@ func (s *server) ListIDs(_ context.Context, group string) ([]string, error) {
 func (s *server) Automation(_ context.Context, id string, membership bool) (githubapi.Automation, error) {
 	a, ok := s.autos[id]
 	if !ok {
-		return a, fmt.Errorf("unknown ID %s", id)
+		return a, fmt.Errorf("unknown ID %s: %w", id, &api.HTTPError{StatusCode: 404})
 	}
 	if membership {
 		s.groupCalls = append(s.groupCalls, "read membership "+id)
@@ -540,6 +540,237 @@ func TestDeleteOnlyCheckpointsConfirmedTarget(t *testing.T) {
 	}
 }
 
+func TestApplyDeletesRemovedAutomations(t *testing.T) {
+	watch := func(ids ...any) githubapi.Triggers {
+		return githubapi.Triggers{"automation_failed": {"automation_ids": ids}}
+	}
+	setup := func(t *testing.T) (*server, *ofs.Factory, *lockfile.Lock) {
+		f := &ofs.Factory{Repo: githubapi.Repo{Owner: "o", Name: "r"}, Type: "shared", Automations: map[string]githubapi.Spec{
+			"keep": {Name: "Keep"},
+		}}
+		l := lockfile.New(f.Repo.String())
+		// "a" is watched by "b", so slug order alone would delete them the wrong way round.
+		l.Automations = map[string]string{"a": "id-a", "b": "id-b", "keep": "id-keep"}
+		s := &server{autos: map[string]githubapi.Automation{}}
+		for id, spec := range map[string]githubapi.Spec{
+			"id-a": {Name: "A"}, "id-b": {Name: "B", Triggers: watch("id-a")},
+			"id-keep": {Name: "Keep", Triggers: watch("id-a")}, "id-other": {Name: "Unmanaged"},
+		} {
+			s.autos[id] = githubapi.Automation{ID: id, Create: githubapi.Create{Type: "shared", Spec: spec}}
+		}
+		return s, f, l
+	}
+	t.Run("order and scope", func(t *testing.T) {
+		s, f, l := setup(t)
+		dir := t.TempDir()
+		p, err := Build(t.Context(), s, f, l, Options{})
+		if err != nil || len(s.writes) != 0 {
+			t.Fatalf("plan: %v, writes=%v", err, s.writes)
+		}
+		want := []string{
+			"update automation: keep",
+			`delete automation: b ("B", ID id-b) and its data on GitHub`,
+			`delete automation: a ("A", ID id-a) and its data on GitHub`,
+		}
+		if !slices.Equal(p.Changes, want) {
+			t.Fatalf("got %q, want %q", p.Changes, want)
+		}
+		if err := p.Apply(t.Context(), dir); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(s.writes, []string{"update id-keep", "delete id-b", "delete id-a"}) {
+			t.Fatalf("unexpected writes: %v", s.writes)
+		}
+		got, err := lockfile.Read(dir, f.Repo.String())
+		if err != nil || !maps.Equal(got.Automations, map[string]string{"keep": "id-keep"}) {
+			t.Fatalf("lockfile: %+v, %v", got, err)
+		}
+		if p, err = Build(t.Context(), s, f, got, Options{}); err != nil || len(p.Changes) != 0 {
+			t.Fatalf("expected convergence: %+v, %v", p, err)
+		}
+	})
+	t.Run("unreadable", func(t *testing.T) {
+		s, f, l := setup(t)
+		delete(s.autos, "id-b")
+		if _, err := Build(t.Context(), s, f, l, Options{}); err == nil || !strings.Contains(err.Error(), "id-b") || l.Automations["b"] != "id-b" {
+			t.Fatalf("a failed read must not drop the saved ID: %v, %v", err, l.Automations)
+		}
+	})
+}
+
+func TestPlanExplainsUpdatesAndRemoteEdits(t *testing.T) {
+	ctx, dir := t.Context(), t.TempDir()
+	spec := githubapi.Spec{Name: "One", Prompt: "first\nsecond\nthird\n", Model: "small", Tools: []string{"b", "a"},
+		Triggers: githubapi.Triggers{"interval": {"cadence": []any{"daily"}, "hour_utc": 3}}}
+	f := &ofs.Factory{Repo: githubapi.Repo{Owner: "o", Name: "r"}, Type: "shared", Automations: map[string]githubapi.Spec{"one": spec}}
+	s := &server{autos: map[string]githubapi.Automation{}}
+	build := func() *Plan {
+		t.Helper()
+		l, err := lockfile.Read(dir, f.Repo.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := Build(ctx, s, f, l, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if err := build().Apply(ctx, dir); err != nil {
+		t.Fatal(err)
+	}
+
+	next := spec
+	next.Enabled, next.Model, next.Tools, next.Prompt = true, "large", []string{"a", "c"}, "first\n2nd\nthird\nfourth\n"
+	next.Triggers = githubapi.Triggers{"interval": {"cadence": []any{"daily"}, "hour_utc": 4}}
+	f.Automations["one"] = next
+	want := `update automation: one
+    enabled: false → true (can start paid runs)
+    model: "small" → "large"
+    tools: - "b"
+    tools: + "c"
+    triggers.interval.hour_utc: 3 → 4
+    prompt: 2 lines added, 1 removed
+      - second
+      + 2nd
+      + fourth
+Plan: 0 to create, 1 to update, 0 to delete.`
+	if got := build().String(); got != want {
+		t.Fatalf("local edit:\n%s\nwant:\n%s", got, want)
+	}
+
+	a := s.autos["id-1"]
+	a.Prompt = "edited\x1b[2J on GitHub"
+	s.autos["id-1"] = a
+	p := build()
+	if got := p.String(); !strings.Contains(got, "WARNING: changed on GitHub") || !strings.Contains(got, "- edited") || strings.Contains(got, "\x1b") {
+		t.Fatalf("remote edit: %q", got)
+	}
+	if err := p.Recheck(ctx); err != nil {
+		t.Fatal(err)
+	}
+	a.Prompt = "edited again"
+	s.autos["id-1"] = a
+	if err := p.Recheck(ctx); err == nil || !strings.Contains(err.Error(), "one changed on GitHub") {
+		t.Fatalf("missed an edit made after planning: %v", err)
+	}
+	if err := p.Apply(ctx, dir); err != nil {
+		t.Fatal(err)
+	}
+	if p = build(); len(p.Changes) != 0 {
+		t.Fatalf("expected convergence: %s", p)
+	}
+
+	// Lockfiles from before fingerprints say so, and an unchanged apply adds the record.
+	p.lock.Applied = map[string]string{}
+	if err := p.lock.Save(dir); err != nil {
+		t.Fatal(err)
+	}
+	f.Automations["one"] = spec
+	if got := build().String(); !strings.Contains(got, "no record of the last apply") || strings.Contains(got, "WARNING") {
+		t.Fatalf("older lockfile: %s", got)
+	}
+	f.Automations["one"] = next
+	if err := build().Apply(ctx, dir); err != nil {
+		t.Fatal(err)
+	}
+	f.Automations["one"] = spec
+	if got := build().String(); strings.Contains(got, "no record") {
+		t.Fatalf("unchanged apply did not record the state: %s", got)
+	}
+}
+
+func TestRecoverSavedIDs(t *testing.T) {
+	spec := githubapi.Spec{Name: "One", Prompt: "p"}
+	setup := func(t *testing.T) (*server, *ofs.Factory, string) {
+		f := &ofs.Factory{Repo: githubapi.Repo{Owner: "o", Name: "r"}, Type: "shared", Automations: map[string]githubapi.Spec{"one": spec}}
+		return &server{autos: map[string]githubapi.Automation{}}, f, t.TempDir()
+	}
+	pending := func(t *testing.T, dir string) *lockfile.Lock {
+		t.Helper()
+		l, err := lockfile.ReadPending(dir, "o/r")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	converged := func(t *testing.T, s *server, f *ofs.Factory, dir string) {
+		t.Helper()
+		l, err := lockfile.Read(dir, "o/r")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p, err := Build(t.Context(), s, f, l, Options{}); err != nil || len(p.Changes) != 0 {
+			t.Fatalf("expected convergence: %v, %v", p, err)
+		}
+	}
+	t.Run("link a lost creation", func(t *testing.T) {
+		s, f, dir := setup(t)
+		s.failCreate = true
+		p, err := Build(t.Context(), s, f, lockfile.New("o/r"), Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := p.Apply(t.Context(), dir); err == nil {
+			t.Fatal("expected a lost response")
+		}
+		l := pending(t, dir)
+		found, err := Unlinked(t.Context(), s, l)
+		if err != nil || len(found) != 1 || found[0].ID != "id-1" {
+			t.Fatalf("unlinked: %v, %v", found, err)
+		}
+		if _, err := Link(t.Context(), s, f, l, dir, "one", "id-1"); err != nil {
+			t.Fatal(err)
+		}
+		converged(t, s, f, dir)
+		if !slices.Equal(s.writes, []string{"create id-1"}) {
+			t.Fatalf("link wrote to GitHub: %v", s.writes)
+		}
+	})
+	t.Run("forget a lost creation", func(t *testing.T) {
+		s, f, dir := setup(t)
+		s.autos["id-9"] = githubapi.Automation{ID: "id-9", Create: githubapi.Create{Spec: spec, Type: "shared"}}
+		l := lockfile.New("o/r")
+		l.Pending = "one"
+		advice, err := Forget(t.Context(), s, f, l, dir, "one")
+		if err != nil || !strings.Contains(advice, "--id id-9") || pending(t, dir).Pending != "" {
+			t.Fatalf("advice %q, %v", advice, err)
+		}
+	})
+	t.Run("recreate after deletion on GitHub", func(t *testing.T) {
+		s, f, dir := setup(t)
+		l := lockfile.New("o/r")
+		l.Automations["one"] = "gone"
+		if _, err := Build(t.Context(), s, f, l, Options{}); err == nil || !strings.Contains(err.Error(), "gh factory forget one") {
+			t.Fatalf("expected recovery command: %v", err)
+		}
+		if advice, err := Forget(t.Context(), s, f, l, dir, "one"); err != nil || !strings.Contains(advice, "did not find ID gone") {
+			t.Fatalf("advice %q, %v", advice, err)
+		}
+		p, err := Build(t.Context(), s, f, pending(t, dir), Options{})
+		if err != nil || !slices.Equal(p.Changes, []string{"create automation: one"}) {
+			t.Fatalf("plan %v, %v", p, err)
+		}
+	})
+	t.Run("refuse unsafe links", func(t *testing.T) {
+		s, f, dir := setup(t)
+		f.Automations["two"] = spec
+		s.autos["personal"] = githubapi.Automation{ID: "personal", Create: githubapi.Create{Spec: spec, Type: "personal"}}
+		s.autos["used"] = githubapi.Automation{ID: "used", Create: githubapi.Create{Spec: spec, Type: "shared"}}
+		s.autos["free"] = githubapi.Automation{ID: "free", Create: githubapi.Create{Spec: spec, Type: "shared"}}
+		l := lockfile.New("o/r")
+		l.Automations["two"] = "used"
+		for _, bad := range [][2]string{{"one", "personal"}, {"one", "used"}, {"one", "missing"}, {"two", "free"}, {"undefined", "free"}} {
+			if _, err := Link(t.Context(), s, f, l, dir, bad[0], bad[1]); err == nil {
+				t.Errorf("linked %v", bad)
+			}
+		}
+		if !maps.Equal(l.Automations, map[string]string{"two": "used"}) {
+			t.Fatalf("refused links changed the lockfile: %v", l.Automations)
+		}
+	})
+}
+
 func TestDeleteRequiresLockedID(t *testing.T) {
 	s := &server{autos: map[string]githubapi.Automation{"unmanaged": {}}}
 	err := Delete(t.Context(), s, t.TempDir(), lockfile.New("o/r"), "unmanaged")
@@ -586,15 +817,8 @@ func TestCompiledBlueprintPlan(t *testing.T) {
 			}},
 		}}},
 	}}
-	if _, err := Build(t.Context(), api, f, l, Options{}); err == nil || !strings.Contains(err.Error(), `locked automation "verify"`) || len(api.writes) != 0 {
-		t.Fatalf("must not silently drop the locked verifier: %v", err)
-	}
-	if err := Delete(t.Context(), api, dir, l, "verify"); err != nil {
-		t.Fatal(err)
-	}
-	api.writes = nil
 	plan, err := Build(t.Context(), api, f, l, Options{})
-	if err != nil || len(plan.Changes) != 7 || !slices.Contains(plan.Changes, "update automation: remediate") || len(api.writes) != 0 {
+	if err != nil || len(plan.Changes) != 8 || plan.Summary() != "Plan: 6 to create, 1 to update, 1 to delete." || !slices.Contains(plan.Changes, "update automation: remediate") || len(api.writes) != 0 {
 		t.Fatalf("initial plan %v %v", plan, err)
 	}
 	if err := plan.Apply(t.Context(), dir); err != nil {
@@ -605,7 +829,10 @@ func TestCompiledBlueprintPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	if l.Automations["verify"] != "" {
-		t.Fatal("apply recreated the retired verifier")
+		t.Fatal("apply kept the retired verifier in the lockfile")
+	}
+	if _, ok := api.autos["legacy"]; ok || api.writes[len(api.writes)-1] != "delete legacy" {
+		t.Fatalf("delete the retired verifier after all other writes: %v", api.writes)
 	}
 	trigger := api.autos["writer"].Triggers["pull_request_labeled"]
 	if l.Automations["remediate"] != "writer" || !reflect.DeepEqual(trigger["labels"], []any{"factory:autofix"}) || trigger["allow_copilot_triggers"] != true {

@@ -44,6 +44,18 @@ func (p *Plan) Apply(ctx context.Context, dir string) error {
 				return fmt.Errorf("%s: %w", slug, err)
 			}
 		}
+		if applied := fingerprint(want); p.lock.Applied[slug] != applied {
+			p.lock.Applied[slug] = applied
+			if err := p.lock.Save(dir); err != nil {
+				return fmt.Errorf("%s is current on GitHub, but the lockfile could not record it: %w", slug, err)
+			}
+		}
+	}
+	// Updates above drop references to these IDs, so delete last.
+	for _, slug := range p.deletes {
+		if err := Delete(ctx, p.client, dir, p.lock, slug); err != nil {
+			return err
+		}
 	}
 	return nil
 }

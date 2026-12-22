@@ -1,6 +1,10 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -39,7 +43,7 @@ func TestFactoryWritesShareGuard(t *testing.T) {
 	if err := runDelete(cmd, dir, "hello"); err == nil || !strings.Contains(err.Error(), "already in progress") {
 		t.Fatalf("delete must not race another factory write: %v", err)
 	}
-	if err := runReconcile(cmd, dir, true, false); err == nil || !strings.Contains(err.Error(), "already in progress") {
+	if err := runReconcile(cmd, dir, true, applyOptions{yes: true}); err == nil || !strings.Contains(err.Error(), "already in progress") {
 		t.Fatalf("apply must not race another factory write: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".factory-applying")); err != nil {
@@ -189,6 +193,134 @@ func TestPublicRepositorySetup(t *testing.T) {
 		if requests != 1 || err == nil || !strings.Contains(err.Error(), "example/demo is public") || !strings.Contains(err.Error(), "private or internal") || !strings.Contains(err.Error(), "validate") {
 			t.Errorf("%v: expected visibility warning after one read, got %d requests, %v", args, requests, err)
 		}
+	}
+}
+
+func TestApplyConfirmation(t *testing.T) {
+	t.Setenv("GH_CONFIG_DIR", t.TempDir())
+	t.Setenv("GH_TOKEN", "fixture")
+	original := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = original })
+	blocked, writer := io.Pipe()
+	t.Cleanup(func() { writer.Close() })
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, test := range []struct {
+		name    string
+		ctx     context.Context
+		in      io.Reader
+		args    []string
+		applied bool
+	}{
+		{"no input", t.Context(), strings.NewReader(""), nil, false},
+		{"short answer", t.Context(), strings.NewReader("y\n"), nil, false},
+		{"interrupted", canceled, blocked, nil, false},
+		{"yes", t.Context(), strings.NewReader("yes\n"), nil, true},
+		{"edited while waiting", t.Context(), strings.NewReader("yes\n"), nil, false},
+		{"yes flag alone", t.Context(), strings.NewReader(""), []string{"--yes"}, false},
+		{"both flags", t.Context(), strings.NewReader(""), []string{"--yes", "--allow-delete"}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			if err := os.Mkdir(".git", 0755); err != nil {
+				t.Fatal(err)
+			}
+			f, err := initFactory(".copilot-factory", githubapi.Repo{Owner: "o", Name: "r"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			l := lockfile.New(f.Repo.String())
+			l.Automations["retired"] = "old"
+			if err := l.Save(".copilot-factory"); err != nil {
+				t.Fatal(err)
+			}
+			tools, events := []map[string]string{}, []map[string]string{}
+			for _, a := range f.Automations {
+				for _, tool := range a.Tools {
+					tools = append(tools, map[string]string{"id": tool})
+				}
+				for event := range a.Triggers {
+					events = append(events, map[string]string{"id": event})
+				}
+			}
+			live := map[string]map[string]any{"old": {"id": "old", "name": "Retired", "type": "shared", "prompt": "p"}}
+			var writes []string
+			reads := 0
+			http.DefaultTransport = transport(func(req *http.Request) (*http.Response, error) {
+				path := strings.TrimPrefix(req.URL.Path, "/agents/repos/o/r/automations")
+				id := strings.TrimPrefix(path, "/")
+				status, body := 200, any(nil)
+				if req.Method != "GET" {
+					writes = append(writes, req.Method+" "+id)
+				}
+				switch {
+				case req.Method == "POST":
+					var a map[string]any
+					if err := json.NewDecoder(req.Body).Decode(&a); err != nil {
+						return nil, err
+					}
+					id = fmt.Sprintf("new-%d", len(live))
+					a["id"] = id
+					live[id], status, body = a, 201, a
+				case req.Method == "DELETE":
+					delete(live, id)
+					status = 204
+				case req.URL.Path == "/repos/o/r":
+					body = map[string]any{"visibility": "private"}
+				case strings.HasSuffix(req.URL.Path, "/cloud-agent/configuration"):
+					body = map[string]any{"is_automations_enabled": true}
+				case path == "/configuration":
+					body = map[string]any{"automations_enabled": true, "can_manage_automations": true}
+				case path == "/available-triggers":
+					body = events
+				case path == "/available-tools":
+					body = map[string]any{"tool_groups": []any{map[string]any{"tools": tools}}}
+				case live[id] != nil:
+					if id == "old" {
+						if reads++; reads > 1 && test.name == "edited while waiting" {
+							live[id]["prompt"] = "edited on GitHub"
+						}
+					}
+					body = live[id]
+				default:
+					status = 404
+				}
+				data, err := json.Marshal(body)
+				if err != nil {
+					return nil, err
+				}
+				return &http.Response{StatusCode: status, Request: req, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(bytes.NewReader(data))}, nil
+			})
+			var out strings.Builder
+			c := command()
+			c.SetArgs(append([]string{"apply"}, test.args...))
+			c.SetIn(test.in)
+			c.SetOut(&out)
+			c.SetErr(&out)
+			err = c.ExecuteContext(test.ctx)
+			for _, want := range []string{`delete automation: retired ("Retired", ID old)`, "Plan: 7 to create, 0 to update, 1 to delete."} {
+				if !strings.Contains(out.String(), want) {
+					t.Fatalf("missing %q: %v\n%s", want, err, out.String())
+				}
+			}
+			got, readErr := lockfile.Read(".copilot-factory", f.Repo.String())
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			_, agentsErr := os.Stat("AGENTS.md")
+			if _, err := os.Stat(".copilot-factory/.factory-applying"); !os.IsNotExist(err) {
+				t.Fatal("apply left its guard behind:", err)
+			}
+			if !test.applied {
+				if err == nil || !strings.Contains(err.Error(), "nothing was changed") || len(writes) != 0 || !os.IsNotExist(agentsErr) || got.Automations["retired"] != "old" || len(got.Automations) != 1 {
+					t.Fatalf("declined apply: %v, writes=%v, AGENTS.md=%v, lock=%v", err, writes, agentsErr, got.Automations)
+				}
+				return
+			}
+			if err != nil || agentsErr != nil || len(writes) != 8 || writes[7] != "DELETE old" || got.Automations["retired"] != "" || len(got.Automations) != 7 {
+				t.Fatalf("confirmed apply: %v, writes=%v, AGENTS.md=%v, lock=%v", err, writes, agentsErr, got.Automations)
+			}
+		})
 	}
 }
 

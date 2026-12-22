@@ -76,7 +76,20 @@ factory. To see a preview of the skills in a different folder, run
 `blueprint`, `plan` also shows the new section for `AGENTS.md`. Edit the
 `description` and the stage `outputs` in `factory.yaml` to change that text.
 
-`gh factory apply` makes the changes. It does not commit or push files. It
+`gh factory apply` shows the same plan and asks you to confirm it. Only `yes`
+starts the changes. `apply` then reads GitHub again and stops if an automation
+changed while you read the plan.
+
+For each update, the plan shows the old and new settings and the changed prompt
+lines. It marks a change that can start paid runs. **A warning tells you if
+someone edited the automation on GitHub** after the last `apply` that your
+lockfile recorded. `apply` replaces that edit with your local files. An old
+checkout can cause the same warning, so pull the latest commit first.
+
+In a script or CI job, add `--yes`. It stops before any change if the plan
+contains a deletion. To permit deletions too, add `--yes --allow-delete`.
+
+`apply` does not commit or push files. It
 updates `AGENTS.md` before it writes to GitHub. If a write to GitHub fails,
 `AGENTS.md` can describe automations that do not exist yet. Look at
 **Agents → Automations** in the repository to see the real state.
@@ -91,28 +104,59 @@ next write.
 ## Keep the automation IDs
 
 `.copilot-factory.lock.json` in the factory folder connects each automation
-folder to its ID on GitHub. Commit it after each `apply`, `pull` or `delete`.
+folder to its ID on GitHub. It also records a fingerprint of the last applied
+configuration. Commit it after each `apply`, `pull`, `delete`, `link` or
+`forget`. Older versions of this tool reject a lockfile with fingerprints, so
+update the tool in all checkouts and CI jobs together.
 **Without the ID, `apply` creates a new automation.** GitHub permits two
 automations with the same name.
 
-If an older lockfile contains `verify`, follow the
+If an older lockfile contains `verify`, read the
 [upgrade instructions](../examples/reference-factory/README.md#check-the-changes)
-before you run `plan` or `apply`.
+before you run `apply`.
+
+## Repair the saved IDs
+
+Do not edit the lockfile. These commands change only the lockfile, not GitHub.
+
+```sh
+gh factory link SLUG
+gh factory link SLUG --id ID
+gh factory forget SLUG
+```
+
+- `link` without `--id` lists the automations that have no saved ID. With
+  `--id`, it connects an automation to your local folder. Use it if `apply`
+  lost the response to a create request, or if you lost an ID.
+- `forget` removes a saved ID. Use it if someone deleted the automation on
+  GitHub. The next `apply` creates it again. **If the automation still exists,
+  the next `apply` creates a duplicate.** `forget` tells you what it found.
+
+GitHub also reports "not found" if your token has no access. Check your access
+before you use `forget`.
 
 ## Delete an automation
 
+Delete its folder in `automations/`. If other automations use its name in
+`automation_ids`, remove the name too. Then run:
+
 ```sh
-gh factory delete SLUG --yes
+gh factory build
+gh factory plan
+gh factory apply
 ```
 
-`SLUG` is the name of the automation folder. This command deletes the
-automation and its data on GitHub. It keeps your local files, so the next
-`apply` creates the automation again. To prevent this, also delete the local
-folder and run `gh factory build`. If the other automations use its name in
-`automation_ids`, remove the name first.
+`plan` lists the automation as a deletion. After you confirm, `apply` makes
+all other changes first, then deletes the automation and its data on GitHub.
+**You cannot undo this.** A bad merge can keep an ID in the lockfile but lose
+its folder, so check each deletion in the plan.
 
-If you delete only the local folder, GitHub keeps the automation. `plan` and
-`apply` then stop, because the lockfile still contains its ID.
+`plan` and `apply` delete only automations with an ID in the lockfile. They
+ignore other automations in the repository.
+
+To delete one automation and keep its local files, run
+`gh factory delete SLUG --yes`. `SLUG` is the folder name. The next `apply`
+creates the automation again.
 
 ## Import automations
 

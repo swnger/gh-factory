@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"embed"
 	"errors"
@@ -233,21 +234,33 @@ func command() *cobra.Command {
 	}
 	root.AddCommand(initCmd, pullCmd, build, validate)
 	for _, action := range []string{"plan", "apply"} {
-		var groups bool
+		var opts applyOptions
 		c := &cobra.Command{Use: action + " [dir]", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-			return runReconcile(cmd, directory(args), action == "apply", groups)
+			return runReconcile(cmd, directory(args), action == "apply", opts)
 		}}
-		c.Flags().BoolVar(&groups, "experimental-groups", false, groupsUsage)
+		c.Flags().BoolVar(&opts.groups, "experimental-groups", false, groupsUsage)
 		c.GroupID = "ship"
 		if action == "plan" {
 			c.Short = "Preview GitHub and local AGENTS.md changes without writing"
 		} else {
-			c.Short = "Update local AGENTS.md, reconcile GitHub and checkpoint managed IDs"
+			c.Short = "Show the plan, ask for confirmation, then update GitHub and local AGENTS.md"
+			c.Flags().BoolVar(&opts.yes, "yes", false, "Apply without asking; stops if the plan deletes an automation")
+			c.Flags().BoolVar(&opts.allowDelete, "allow-delete", false, "With --yes, also permit permanent deletions")
 		}
 		root.AddCommand(c)
 	}
-	deleteCmd.GroupID = "ship"
-	root.AddCommand(deleteCmd)
+	var linkID string
+	linkCmd := &cobra.Command{Use: "link <slug> [dir]", Short: "Save the ID of an automation that already exists on GitHub", Args: cobra.RangeArgs(1, 2), RunE: func(cmd *cobra.Command, args []string) error {
+		return runRecover(cmd, directory(args[1:]), args[0], linkID, true)
+	}}
+	linkCmd.Flags().StringVar(&linkID, "id", "", "Automation ID; omit it to list the automations without a saved ID")
+	forgetCmd := &cobra.Command{Use: "forget <slug> [dir]", Short: "Drop a saved ID or unconfirmed creation without changing GitHub", Args: cobra.RangeArgs(1, 2), RunE: func(cmd *cobra.Command, args []string) error {
+		return runRecover(cmd, directory(args[1:]), args[0], "", false)
+	}}
+	for _, c := range []*cobra.Command{deleteCmd, linkCmd, forgetCmd} {
+		c.GroupID = "ship"
+		root.AddCommand(c)
+	}
 	for _, c := range evals.Commands(target) {
 		c.GroupID = "watch"
 		root.AddCommand(c)
@@ -299,7 +312,9 @@ func checkLive(cmd *cobra.Command, client *githubapi.Client, f *ofs.Factory, app
 	return nil
 }
 
-func runReconcile(cmd *cobra.Command, dir string, apply, groups bool) (err error) {
+type applyOptions struct{ groups, yes, allowDelete bool }
+
+func runReconcile(cmd *cobra.Command, dir string, apply bool, opts applyOptions) (err error) {
 	f, err := ofs.Load(dir)
 	if err != nil {
 		return err
@@ -327,7 +342,7 @@ func runReconcile(cmd *cobra.Command, dir string, apply, groups bool) (err error
 	if err != nil {
 		return err
 	}
-	if groups {
+	if opts.groups {
 		if f.Group != nil {
 			if err := api.CheckGroupAccess(cmd.Context()); err != nil {
 				return err
@@ -341,32 +356,72 @@ func runReconcile(cmd *cobra.Command, dir string, apply, groups bool) (err error
 			return err
 		}
 	}
-	plan, err := reconcile.Build(cmd.Context(), api, f, l, reconcile.Options{Groups: groups})
+	plan, err := reconcile.Build(cmd.Context(), api, f, l, reconcile.Options{Groups: opts.groups})
 	if err != nil {
 		return err
 	}
-	block, err := f.ReconcileAgents(apply)
+	block, err := f.ReconcileAgents(false)
 	if err != nil {
 		return err
 	}
 	if block != "" {
-		if apply {
-			fmt.Fprintln(cmd.OutOrStdout(), "Updated local AGENTS.md. Review and commit it to the default branch for Copilot.")
-		} else {
-			fmt.Fprintln(cmd.OutOrStdout(), "Update local AGENTS.md:")
-			fmt.Fprintln(cmd.OutOrStdout(), block)
-		}
+		fmt.Fprintln(cmd.OutOrStdout(), "Update local AGENTS.md:")
+		fmt.Fprintln(cmd.OutOrStdout(), block)
 	} else if len(plan.Changes) == 0 {
 		fmt.Fprintln(cmd.OutOrStdout(), "No changes.")
+		if apply {
+			// Nothing to send, but the lockfile may lack a record of this state.
+			return plan.Apply(cmd.Context(), dir)
+		}
 		return nil
 	}
-	for _, change := range plan.Changes {
-		fmt.Fprintln(cmd.OutOrStdout(), change)
+	fmt.Fprintln(cmd.OutOrStdout(), plan)
+	if !apply {
+		return nil
 	}
-	if apply && len(plan.Changes) > 0 {
-		return plan.Apply(cmd.Context(), dir)
+	if opts.yes {
+		if plan.Deletes() && !opts.allowDelete {
+			return fmt.Errorf("the plan deletes automations, which --yes does not cover; nothing was changed. Check the plan, then add --allow-delete")
+		}
+	} else {
+		if err := confirm(cmd, f.Repo); err != nil {
+			return err
+		}
+		if err := plan.Recheck(cmd.Context()); err != nil {
+			return fmt.Errorf("nothing was changed: %w", err)
+		}
 	}
+	if block != "" {
+		if _, err := f.ReconcileAgents(true); err != nil {
+			return err
+		}
+		fmt.Fprintln(cmd.OutOrStdout(), "Updated local AGENTS.md. Review and commit it to the default branch for Copilot.")
+	}
+	if err := plan.Apply(cmd.Context(), dir); err != nil {
+		return err
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), "Apply complete.")
 	return nil
+}
+
+func confirm(cmd *cobra.Command, repo githubapi.Repo) error {
+	fmt.Fprintf(cmd.OutOrStdout(), "Apply this plan to %s? Deletions cannot be undone. Only \"yes\" is accepted: ", repo)
+	answer := make(chan string, 1)
+	go func() {
+		line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+		answer <- line
+	}()
+	// The signal handler only cancels the context, so do not block on the read.
+	select {
+	case <-cmd.Context().Done():
+		fmt.Fprintln(cmd.OutOrStdout())
+		return fmt.Errorf("apply canceled; nothing was changed")
+	case line := <-answer:
+		if strings.TrimSpace(line) != "yes" {
+			return fmt.Errorf("apply canceled; nothing was changed. Answer yes, or pass --yes when no one can answer")
+		}
+		return nil
+	}
 }
 
 func lockFactory(dir string) (func() error, error) {
@@ -408,6 +463,58 @@ func runDelete(cmd *cobra.Command, dir, slug string) (err error) {
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "Deleted automation %s (ID %s) from %s\n", slug, id, f.Repo)
 	fmt.Fprintln(cmd.OutOrStdout(), "Local definitions are unchanged; apply will recreate any automation still defined locally.")
+	return nil
+}
+
+// runRecover repairs saved IDs. It reads GitHub but writes only the lockfile.
+func runRecover(cmd *cobra.Command, dir, slug, id string, link bool) (err error) {
+	f, err := ofs.Load(dir)
+	if err != nil {
+		return err
+	}
+	unlock, err := lockFactory(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, unlock()) }()
+	l, err := lockfile.ReadPending(dir, f.Repo.String())
+	if err != nil {
+		return err
+	}
+	api, err := githubapi.New(f.Repo)
+	if err != nil {
+		return err
+	}
+	out := cmd.OutOrStdout()
+	if !link {
+		advice, err := reconcile.Forget(cmd.Context(), api, f, l, dir, slug)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Removed %s from the lockfile. GitHub is unchanged.\n%s\n", slug, advice)
+		return nil
+	}
+	if id == "" {
+		unlinked, err := reconcile.Unlinked(cmd.Context(), api, l)
+		if err != nil {
+			return err
+		}
+		if len(unlinked) == 0 {
+			fmt.Fprintf(out, "Every automation in %s already has a saved ID.\n", f.Repo)
+			return nil
+		}
+		fmt.Fprintf(out, "Automations in %s without a saved ID:\n", f.Repo)
+		for _, a := range unlinked {
+			fmt.Fprintf(out, "  %s  %q (%s, enabled: %t)\n", a.ID, a.Name, a.Type, a.Enabled)
+		}
+		fmt.Fprintf(out, "To save one, run gh factory link %s --id ID\n", slug)
+		return nil
+	}
+	a, err := reconcile.Link(cmd.Context(), api, f, l, dir, slug, id)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Linked %s to %q (ID %s). GitHub is unchanged. Run gh factory plan to see what apply would update.\n", slug, a.Name, id)
 	return nil
 }
 

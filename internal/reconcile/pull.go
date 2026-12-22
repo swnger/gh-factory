@@ -86,7 +86,7 @@ func Pull(ctx context.Context, api source, repo githubapi.Repo, options PullOpti
 				slug = fmt.Sprintf("%s-%d", base, i)
 			}
 			idToSlug[id], l.Automations[slug] = slug, id
-			f.Automations[slug] = a.Spec
+			f.Automations[slug], l.Applied[slug] = a.Spec, fingerprint(a.Spec)
 		}
 		if len(memberships) > 0 {
 			group = memberships[0]

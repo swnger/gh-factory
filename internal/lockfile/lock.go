@@ -20,15 +20,26 @@ type Lock struct {
 	GroupKey    string            `json:"group_create_key,omitempty"`
 	Pending     string            `json:"pending_automation,omitempty"`
 	Automations map[string]string `json:"automations"`
+	// Applied fingerprints the last configuration this lockfile knows GitHub had.
+	Applied map[string]string `json:"applied,omitempty"`
 }
 
 func New(repo string) *Lock {
-	return &Lock{Version: 1, Repository: repo, Automations: map[string]string{}}
+	return &Lock{Version: 1, Repository: repo, Automations: map[string]string{}, Applied: map[string]string{}}
 }
 
 var safeID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 func Read(dir, repo string) (*Lock, error) {
+	l, err := ReadPending(dir, repo)
+	if err == nil && l.Pending != "" {
+		return nil, fmt.Errorf("%s: creation of %q is unconfirmed; run gh factory link %s to see whether GitHub has it and save its ID, or gh factory forget %s if it was not created", filepath.Join(dir, Name), l.Pending, l.Pending, l.Pending)
+	}
+	return l, err
+}
+
+// ReadPending also accepts an unconfirmed creation, so that it can be resolved.
+func ReadPending(dir, repo string) (*Lock, error) {
 	path := filepath.Join(dir, Name)
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
@@ -46,8 +57,8 @@ func Read(dir, repo string) (*Lock, error) {
 	if d.Decode(new(any)) != io.EOF || l.Version != 1 || !strings.EqualFold(l.Repository, repo) || l.Automations == nil {
 		return nil, fmt.Errorf("%s: invalid lockfile, unsupported version, or repository mismatch (expected %s)", path, repo)
 	}
-	if l.Pending != "" {
-		return nil, fmt.Errorf("%s: creation of %q is unconfirmed; inspect GitHub before clearing pending_automation and record its ID if created", path, l.Pending)
+	if l.Applied == nil {
+		l.Applied = map[string]string{}
 	}
 	if l.Group != "" && !safeID.MatchString(l.Group) {
 		return nil, fmt.Errorf("%s: invalid group ID", path)

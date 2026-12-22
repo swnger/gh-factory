@@ -86,13 +86,11 @@ The existing `remediate` ID becomes **Factory / Autofix**. The old
 `factory:revise` label no longer starts work.
 
 **Review now handles verification.** If your lockfile still lists `verify`,
-`plan` and `apply` stop when its local definition is missing. To keep the
-old automation, retain its disabled definition. To remove it, first confirm
-the repository and saved ID and get approval to delete the automation and
-its data. Then run `gh factory delete verify --yes` for the default factory
-or `gh factory delete verify DIR --yes` for a custom directory. Remove any
-remaining `automations/verify/` directory and rebuild before you apply again.
-Commit the updated lockfile with the factory.
+`plan` shows it as a deletion when its local definition is missing. To keep
+the old automation, retain its disabled definition. To remove it, delete
+`automations/verify/`, rebuild and check the repository and saved ID in the
+plan. Get approval to delete the automation and its data, then confirm
+`apply`. Commit the updated lockfile with the factory.
 
 Before enabling writes, test both sources of the same label with a read-only
 listener in an isolated repository. Check delivery and whether GitHub exposes

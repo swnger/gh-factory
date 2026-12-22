@@ -219,8 +219,8 @@ each change that `apply` will make.
 
 ### 5. Deploy with all automations off
 
-Make sure that `enabled: false` is set in each `automation.md`. **`apply`
-does not ask you to confirm.**
+Make sure that `enabled: false` is set in each `automation.md`. `apply` shows
+the plan and changes nothing until you type `yes`.
 
 ```sh
 gh factory apply
