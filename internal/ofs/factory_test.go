@@ -237,6 +237,7 @@ func TestCompilerDiagnostics(t *testing.T) {
 		{automationPath("remediate"), "report_progress", "report_progress\n    - github/merge_pull_request", "outside the automatic revision"},
 		{automationPath("remediate"), "github/pull_request_artifact_read", "github/pull_request_artifact_write", "outside the automatic revision"},
 		{automationPath("remediate"), "github/add_issue_reaction", "github/issue_artifact_write", "outside the automatic revision"},
+		{automationPath("remediate"), "github/add_issue_reaction", "upload_attachment", "outside the automatic revision"},
 		{automationPath("review"), "github/add_issue_reaction", "github/add_issue_comment_reaction", "outside the automatic revision"},
 		{automationPath("review"), "github/pull_request_artifact_write", "github/issue_artifact_write", "outside the automatic revision"},
 		{automationPath("review"), "github/update_issue_labels", "github/list_label", "update_issue_labels"},

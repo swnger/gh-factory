@@ -22,7 +22,7 @@ The label approves the latest proposal on the issue at the time of the event: a 
 
 Before editing and again before publication, check every included issue artifact against the version in the unedited proposal. For each snapshot, compare the entire saved text with that document's snapshot. If any document changed, is missing or cannot be verified, stop for a new proposal and approval. A comment can be the whole proposal.
 
-Only if Spec identified a lasting choice for this approval, use `github-artifacts` to record that approved choice as an ADR on the issue. Link the proposal. Reuse a matching record or create and verify a new one. Never edit an existing artifact or expand the approved scope. If you cannot verify the record, follow "If you stop".
+Only if Spec identified a lasting choice for this approval, use `github-issue-artifacts` to record that approved choice as an ADR on the issue. Link the proposal. Reuse a matching record or create and verify a new one. Never edit an existing artifact or expand the approved scope. If you cannot verify the record, follow "If you stop".
 
 4. Change only what the proposal covers, as any later maintainer comment narrows it. For a change in behavior, add a regression test within that scope. For documentation changes only, check the text against the acceptance criteria and add no test files.
 5. Build and test as the repository's instructions describe, offline.

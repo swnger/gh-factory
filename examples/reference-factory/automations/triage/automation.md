@@ -27,6 +27,7 @@ x-copilot:
     - github/issue_read
     - github/issue_artifact_read
     - github/issue_artifact_write
+    - upload_attachment
     - github/search_issues
     - github/search_pull_requests
     - github/get_file_contents

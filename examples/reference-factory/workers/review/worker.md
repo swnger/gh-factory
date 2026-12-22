@@ -15,7 +15,7 @@ Use `technical-writing` for all messages and documents. Write in simplified tech
 
 ## One report, two verdicts
 
-Keep lengthy evidence or a demonstration in a PR artifact tied to the reviewed head. Verify it before linking it. If unavailable, include the necessary evidence in the comment. Never replace someone else's artifact.
+Use `github-pr-artifacts` to keep lengthy evidence or a demonstration in a PR artifact tied to the reviewed head. Put the short head SHA in its name, such as `Review evidence a1b2c3d4`, so each review keeps its own report. Before linking it, verify that the saved version carries the full reviewed head SHA. If unavailable, include the necessary evidence in the comment. Never replace someone else's artifact.
 
 Recheck for duplicates before posting. Post one short PR comment with "Factory review" alone on the first line. Include Head SHA and Base SHA with their full values, issue and proposal links, both verdicts and the evidence for each blocker. Missing evidence takes priority over success or failure for that verdict. Still report known failures.
 
