@@ -1,20 +1,13 @@
 # <img src="internal/evals/icon.svg" alt="" width="32" height="32"> gh-factory
 
-**Manage GitHub Copilot automations in Git.** `gh factory` translates
-[Open Factory Spec (OFS)](docs/copilot-profile.md) files into Copilot
-automations. Review the exact prompt, triggers and tools in a pull request,
-then compare them with what's running on GitHub.
+**Define GitHub Copilot cloud automations declaratively.** `gh factory` is
+a GitHub CLI extension that turns YAML and Markdown into automations using
+a [subset of the Open Factory Spec (OFS)](docs/copilot-profile.md).
 
-One line makes [Issue Triage](examples/repo-triage/automations/issue-triage/automation.md)
-pick up new issues even when they already have labels:
-
-```diff
--      query: "is:open no:label"
-+      query: "is:open"
-```
-
-That broader trigger can start more paid runs. **Merging doesn't deploy it.**
-Use `gh factory plan` to see the live diff and `gh factory apply` to deploy.
+Version prompts, triggers, models and tools together in Git. Share a
+definition with another team and they can deploy it to their own repository.
+When you change a prompt, [compare the recorded outputs](docs/evals.md#compare-two-recorded-revisions)
+of both versions on the same test cases.
 
 [Try offline](#try-it-offline) · [Write a factory](docs/copilot-profile.md#define-a-factory) · [Costs and limits](#go-live)
 
@@ -36,8 +29,15 @@ gh factory validate examples/repo-triage
 Expect two automations, `Generated files — current` and `Live availability — unchecked`.
 The note about skills is expected: the starter owns them in this checkout.
 
-Make the edit above in [Issue Triage's `automation.md`](examples/repo-triage/automations/issue-triage/automation.md),
-then regenerate the files locally:
+To include new issues that already have labels, change one line in
+[Issue Triage's `automation.md`](examples/repo-triage/automations/issue-triage/automation.md):
+
+```diff
+-      query: "is:open no:label"
++      query: "is:open"
+```
+
+Regenerate the files and inspect the diff:
 
 ```sh
 gh factory plan --offline examples/repo-triage
@@ -68,11 +68,14 @@ GitHub runs the automations. **OFS gates and transitions are metadata.**
 Use GitHub triggers, tool restrictions and branch protection for rules you
 need to enforce.
 
-This proof of concept supports a [subset](docs/copilot-profile.md) of
+This proof of concept targets
 [OFS 0.2.0](https://github.com/warpdotdev/open-factory-spec/blob/131a6e04ef01c287967a0470a55a9cf48b05b907/SPEC.md).
 See [RFC 0001](docs/rfcs/0001-ofs-blueprints.md) for the design.
 
 ## Go live
+
+Merging a change doesn't deploy it. `gh factory plan` compares your files
+with GitHub. `gh factory apply` deploys the changes you confirm.
 
 > [!WARNING]
 > **`apply` can enable paid runs.** `init`, `validate` and `plan` start none.
