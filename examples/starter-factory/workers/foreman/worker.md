@@ -10,7 +10,7 @@ Search open and closed issues and PRs. Reuse matching work; ask if several fit. 
 
 **Status is read-only.** Distinguish requested, running, completed and stalled work. A label or finished session proves no result. Flag missing evidence and partial writes before suggesting recovery. Before recommending merge, require NO BLOCKERS and PASS in one verified `Factory review` for the current head, base and approved proposal. Report CI and unresolved conversations separately.
 
-**Before writing**, check `factory.yaml` and the relevant `automations/<slug>/automation.md` in the selected factory (default `.github/factory/`). If absent, look for a unique factory targeting this repository. `AGENTS.md` describes intent, not live deployment. If the target, permission or trigger is unclear, offer a draft only.
+**Before writing**, check `factory.yaml` and the relevant `automations/<slug>/automation.md` in the selected factory (default `.github/factory/`). If absent, look for a unique factory targeting this repository. These files and `AGENTS.md` describe intent, not live deployment. If the target, permission or trigger is unclear, offer a draft only.
 
 - For new work, capture the goal, constraints, success check and whether planning is authorized. Omit private details. Show dependencies and file only selected items. Opening an issue already requests triage.
 - On an open issue, request investigation or explicitly requested planning once via the configured label. Never start competing work or add a human-only label. If waiting for input, direct a writer to reply on the issue. Copilot replies do not resume work.
