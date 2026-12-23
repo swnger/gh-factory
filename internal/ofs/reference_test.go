@@ -1,6 +1,7 @@
 package ofs
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -53,7 +54,9 @@ func TestReferenceTriggers(t *testing.T) {
 		return githubapi.Options{"reasons": []any{"reported", "crashed", "timed_out"}, "automation_ids": ids, "allow_copilot_triggers": true}
 	}
 	const prQuery = "is:open author:@copilot"
-	pr := githubapi.Options{"query": prQuery, "allow_copilot_triggers": true}
+	pr := func(label string, copilot bool) githubapi.Options {
+		return githubapi.Options{"query": prQuery, "labels": []any{label}, "allow_copilot_triggers": copilot}
+	}
 	want := map[string]githubapi.Triggers{
 		"triage": {
 			"issue_opened": issue("", true), "issue_labeled": issue("factory:triage", true),
@@ -62,24 +65,28 @@ func TestReferenceTriggers(t *testing.T) {
 		"spec": {
 			"issue_labeled": issue("factory:needs-spec", true), "issue_comment": reply("factory:spec-input"),
 		},
-		"implement": {"issue_labeled": issue("factory:ready", false)},
-		"review":    {"pull_request_opened": pr, "pull_request_synchronize": pr},
-		"remediate": {"pull_request_labeled": {
-			"query": prQuery, "labels": []any{"factory:autofix"}, "allow_copilot_triggers": true,
-		}},
+		"implement": {
+			"issue_labeled":        issue("factory:ready", false),
+			"pull_request_labeled": pr("factory:revise", true),
+		},
+		"review": {
+			"automation_completed": {"automation_ids": []any{"implement"}, "allow_copilot_triggers": true},
+			"pull_request_labeled": pr("factory:review", false),
+		},
 		"observer": {
 			"interval":          {"cadence": []any{"daily"}, "hour_utc": 7, "minute_utc": 15},
 			"automation_failed": failure("triage", "spec", "implement"),
 		},
-		"pr-observer": {"automation_failed": failure("review", "remediate")},
+		"pr-observer": {"automation_failed": failure("review")},
 	}
 	if len(want) != len(f.Automations) {
 		t.Fatalf("unexpected automations: %v", f.Slugs())
 	}
 	for slug, triggers := range want {
 		a := f.Automations[slug]
-		if !a.Enabled || !a.ActorWrite || a.History || a.Model != "gpt-6.2-sol" || a.Effort != "high" {
-			t.Errorf("%s: check actor, session and model settings", slug)
+		enabled := slug != "observer" && slug != "pr-observer"
+		if a.Enabled != enabled || !a.ActorWrite || a.History || a.Model != "gpt-6.2-sol" || a.Effort != "high" {
+			t.Errorf("%s: check enabled, actor, session and model settings", slug)
 		}
 		for _, opts := range triggers {
 			opts["write_scope"] = "trigger"
@@ -93,6 +100,22 @@ func TestReferenceTriggers(t *testing.T) {
 	}
 }
 
+func TestStarterWithoutObservers(t *testing.T) {
+	dir := referenceCopy(t)
+	for _, slug := range []string{"observer", "pr-observer"} {
+		if err := os.RemoveAll(filepath.Join(dir, "automations", slug)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := Init(filepath.Join(t.TempDir(), "factory"), githubapi.Repo{Owner: "o", Name: "r"}, os.DirFS(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(f.Slugs(), []string{"implement", "review", "spec", "triage"}) || len(f.Warnings()) != 0 {
+		t.Fatalf("core workflow depends on observers: %v %v", f.Slugs(), f.Warnings())
+	}
+}
+
 func TestReferencePermissions(t *testing.T) {
 	f := loadReference(t)
 	// Every tool is opt-in, including reads. Observers never write.
@@ -102,21 +125,20 @@ func TestReferencePermissions(t *testing.T) {
 			tools[slug] = append(tools[slug], strings.Fields(names)...)
 		}
 	}
-	const active = "triage spec implement review remediate"
+	const active = "triage spec implement review"
 	allow(active+" observer pr-observer", "github/issue_read")
 	allow(active+" observer", "github/issue_artifact_read")
 	allow(active, "github/get_file_contents github/add_issue_comment github/update_issue_labels github/add_issue_reaction github/remove_issue_reaction")
-	allow("triage spec remediate", "github/add_issue_comment_reaction github/remove_issue_comment_reaction")
+	allow("triage spec implement", "github/add_issue_comment_reaction github/remove_issue_comment_reaction")
 	allow("triage spec implement", "github/issue_artifact_write")
 	allow("triage spec review", "upload_attachment")
-	allow("triage spec implement observer", "github/search_pull_requests")
-	allow("triage review remediate observer", "github/search_issues")
-	allow("implement review remediate observer pr-observer", "github/pull_request_read")
-	allow("review remediate", "github/pull_request_artifact_read")
+	allow(active+" observer", "github/search_pull_requests")
+	allow("triage review implement observer", "github/search_issues")
+	allow("implement review observer pr-observer", "github/pull_request_read")
+	allow("review implement", "github/pull_request_artifact_read")
 	allow("review", "github/pull_request_artifact_write")
-	allow("remediate", "github/add_pull_request_review_comment_reaction github/remove_pull_request_review_comment_reaction")
-	allow("implement remediate", "report_progress")
-	allow("implement", "create_pull_request")
+	allow("implement", "github/add_pull_request_review_comment_reaction github/remove_pull_request_review_comment_reaction")
+	allow("implement", "report_progress create_pull_request")
 	for slug, a := range f.Automations {
 		want := tools[slug]
 		slices.Sort(want)
@@ -134,8 +156,8 @@ func TestReferencePermissions(t *testing.T) {
 func TestReferenceHandoffs(t *testing.T) {
 	f := loadReference(t)
 	shared := f.source.stages["review"].Procedure
-	if f.runs["remediate"].Worker != "implement" || f.runs["remediate"].Stage != "remediate" || shared != f.source.stages["remediate"].Procedure {
-		t.Fatal("Autofix must reuse the writer and share PR checks with Review")
+	if f.runs["implement"].Worker != "implement" || f.runs["review"].Worker != "review" || shared != f.source.stages["implement"].Procedure {
+		t.Fatal("Implementation and Review need independent workers with the same PR checks")
 	}
 	require := func(slugs string, markers ...string) {
 		t.Helper()
@@ -153,14 +175,14 @@ func TestReferenceHandoffs(t *testing.T) {
 	require("triage implement", "Factory triage", "BOUNDED")
 	require("spec implement", "Factory spec", "AWAITING APPROVAL", "ADR")
 	require("implement observer", "Factory publication failed")
-	require("implement review remediate observer", "Factory implementation")
-	require("review remediate observer pr-observer", "Factory review", "Factory revision", "factory:autofix")
-	require("implement review remediate observer", "copilot/task-")
-	require("review remediate", "is:issue", "in:comments", "github/search_issues")
-	require("review remediate", "factory:needs-human", "Request: factory:autofix",
+	require("implement review observer", "Factory implementation", "copilot/task-")
+	require("implement review observer pr-observer", "Factory review", "Factory revision", "factory:revise")
+	require("implement review", "No publication", "is:issue", "in:comments", "github/search_issues")
+	require("implement review", "factory:needs-human", "Request: factory:revise",
 		"CHANGES REQUESTED + PASS", "CHANGES REQUESTED + FAIL", "NO BLOCKERS + FAIL")
+	require("review observer pr-observer", "factory:review")
 	require("review", "Head SHA", "Base SHA", "Review:", "Verification:", "INCOMPLETE")
-	// The shared Autofix eligibility rule mentions the same verdicts and label.
+	// The shared eligibility rule mentions the same verdicts and label.
 	review := strings.TrimSuffix(f.Automations["review"].Prompt, shared)
 	if !slices.ContainsFunc(strings.Split(review, "\n"), func(rule string) bool {
 		return strings.Contains(rule, "factory:needs-human") &&
@@ -169,18 +191,13 @@ func TestReferenceHandoffs(t *testing.T) {
 		t.Error("review: after the last round, escalate both blockers and verification-only failures to factory:needs-human")
 	}
 
-	// A draft can start Review immediately. Check each writer's publication
-	// order without counting references in the shared PR history checks.
-	for slug, sequence := range map[string][]string{
-		"implement": {"report_progress", "SHA", "create_pull_request", "Factory implementation", "factory:ready"},
-		"remediate": {"report_progress", "SHA", "Factory revision", "factory:autofix"},
-	} {
-		rest := strings.TrimSuffix(f.Automations[slug].Prompt, shared)
-		for _, step := range sequence {
-			var found bool
-			_, rest, found = strings.Cut(rest, step)
-			if !found {
-				t.Fatalf("%s: missing or out-of-order %q", slug, step)
+	// Each side needs both publication records outside the shared history rules:
+	// Implementation publishes them, Review locates them on completion.
+	for _, slug := range []string{"implement", "review"} {
+		prompt := strings.TrimSuffix(f.Automations[slug].Prompt, shared)
+		for _, record := range []string{"Factory implementation", "Factory revision"} {
+			if !strings.Contains(prompt, record) {
+				t.Errorf("%s: missing %s handoff", slug, record)
 			}
 		}
 	}
@@ -191,7 +208,7 @@ func TestReferenceHandoffs(t *testing.T) {
 	}
 }
 
-func TestReferenceAutofixRounds(t *testing.T) {
+func TestReferenceCorrectionRounds(t *testing.T) {
 	dir := referenceCopy(t)
 	const first = "`factory:autofix-1`"
 	const both = first + ", `factory:autofix-2`"
@@ -203,7 +220,7 @@ func TestReferenceAutofixRounds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, slug := range []string{"review", "remediate"} {
+		for _, slug := range []string{"review", "implement"} {
 			prompt := f.Automations[slug].Prompt
 			if !strings.Contains(prompt, want) || strings.Contains(strings.Replace(prompt, want, "", 1), "factory:autofix-") {
 				t.Errorf("%s must use only the shared round list %q", slug, want)

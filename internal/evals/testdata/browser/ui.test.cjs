@@ -49,8 +49,12 @@ test("the factory's candidate label filters runs without changing attention or g
     const filter = page.getByRole("button", { name: "Eval candidates 1" });
     assert.equal(await page.locator(".run").count(), 3);
     assert.equal(await page.locator(".run .candidate").count(), 1);
-    assert.equal(await page.locator(".issue, .tray").count(), 0);
+    const attention = await page.locator(".issue").allInnerTexts();
+    assert.equal(attention.length, triage ? 0 : 1);
+    if (!triage) assert.match(attention[0], /No subsequent Factory \/ Review session recorded/);
+    assert.equal(await page.locator(".tray").count(), 0);
     await filter.click();
+    assert.deepEqual(await page.locator(".issue").allInnerTexts(), attention);
     assert.equal(await filter.getAttribute("aria-pressed"), "true");
     assert.deepEqual(await page.locator(".run .title").allTextContents(), [title]);
     assert.match(await page.locator(".run .status").innerText(), /Sessions complete/);
@@ -94,7 +98,7 @@ test("repo-triage maps the actual dependency and treats a summary-only session a
 test("branch and return arrows open their routes on a phone and after resizing", async () => {
   const page = await open("", 320);
   const branch = "Triage → Implement",
-    loop = "Remediate → Review";
+    loop = "Review → Implement";
   for (const [width, name] of [
     [320, branch],
     [320, loop],
@@ -121,8 +125,12 @@ test("branch and return arrows open their routes on a phone and after resizing",
 
 test("review comments are evidence beside independent checks, never a default grade", async () => {
   const page = await open();
-  assert.ok(await page.getByRole("button", { name: "Implement → Review" }).isVisible());
-  assert.ok(await page.getByRole("button", { name: "Remediate → Review" }).isVisible());
+  await page
+    .getByRole("button", { name: "Implement → Review" })
+    .and(page.locator('[data-do$="implement%2Freview"]'))
+    .click();
+  assert.match(await page.locator(".note").innerText(), /automation_completed/);
+  await page.goBack();
   assert.match(
     await page.locator(".run", { hasText: "Format elapsed time" }).innerText(),
     /Sessions complete/,

@@ -59,11 +59,13 @@ and `go build .`.
 | Example | What runs |
 | --- | --- |
 | [Repo triage](examples/repo-triage) | Two automations, no stages. Triage an issue, then check for a linked PR. |
-| [Starter factory](examples/starter-factory) | Seven automations that take an issue from proposal to reviewed draft PR. |
+| [Starter factory](examples/starter-factory) | Triage, Spec, Implementation and Review, plus two optional observers. |
 
 `gh factory init` copies the optional starter into your repository. A
 maintainer approves the proposal with `factory:ready`. Copilot implements it,
-then a separate session reviews and tests the change. A person merges.
+then a separate session reviews and tests the published change. Review can
+request up to two automatic corrections from the same Implementation
+automation. A person merges.
 You can also deploy Triage alone and handle implementation yourself.
 
 Those conventions belong to the starter. `gh factory` combines worker,
@@ -83,9 +85,10 @@ with GitHub. `gh factory apply` deploys the changes you confirm.
 
 > [!WARNING]
 > **`apply` can enable paid runs.** `init`, `validate` and `plan` start none.
-> The starter ships with all seven automations enabled, including a daily
-> Observer and Review for Copilot PRs outside the factory. GitHub bills the
-> repository owner for AI Credits and Actions minutes on shared runs.
+> The four core automations start enabled. Both observers start disabled.
+> GitHub bills the repository owner for AI Credits and Actions minutes on
+> shared runs, including Review after a successful no-op. For an existing
+> deployment, [keep the old IDs and history](examples/starter-factory/README.md#upgrade-an-existing-factory).
 
 Deployment requires write access to a private or internal repository on
 GitHub.com or Enterprise Cloud, a paid Copilot plan, and permission to use

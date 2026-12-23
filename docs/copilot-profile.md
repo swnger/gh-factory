@@ -177,16 +177,24 @@ question.
 
 ### Publish to an existing PR
 
-The starter factory uses a `review` worker on PR open or synchronize events
-to request an `implement` worker on a label of the same PR. It configures
-writer-only actors, trigger scope and these tools:
+The starter gives Implementation two alternatives: `issue_labeled` with
+`factory:ready` excludes Copilot, while `pull_request_labeled` with
+`factory:revise` allows it. Review listens for `automation_completed` with
+`filter.automation_ids: [implement]` and allows Copilot. The CLI resolves
+the local slug to the saved GitHub ID. A human can also add `factory:review`
+to the PR. Neither opening a PR nor pushing a commit starts Review.
+
+Each trigger inherits `write_scope: trigger` and requires write access.
+`allow_copilot_triggers` belongs under the individual trigger's `x-copilot`.
+Tools apply to the entire automation. Only the prompt restricts draft
+creation and issue artifact writes to the initial implementation.
 
 | Tool | Reviewer | Writer |
 |---|---|---|
-| Read the PR, the issue, their artifacts and files. Search issues, comment, change labels and react to the PR. | Yes | Yes |
+| Read the PR, the issue, their artifacts and files. Search issues and PRs, comment, change labels and react to the PR. | Yes | Yes |
 | Write PR artifacts and upload attachments | Yes | No |
 | React to conversation or inline comments | No | Yes |
-| `report_progress` | No | Yes |
+| `report_progress`, `create_pull_request` and issue artifact writes | No | Yes |
 
 Both workers [check the event, scope, verdicts and history](../examples/starter-factory/stages/pr.md).
 They use the `Factory implementation` comment because [Copilot can replace

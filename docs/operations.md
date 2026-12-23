@@ -92,8 +92,9 @@ creates a new automation.**
 
 Commit the lockfile after `apply`, `import`, `delete`, `link` or `forget`.
 Upgrade all checkouts and CI jobs together: older versions reject fingerprints.
-If the lockfile lists `verify`, follow the [starter upgrade instructions](../examples/starter-factory/README.md#upgrade-an-existing-factory)
-before applying.
+If the lockfile lists `remediate` or `verify`, follow the [starter upgrade instructions](../examples/starter-factory/README.md#upgrade-an-existing-factory)
+before applying. Keep retired automations disabled under their original slugs.
+Require zero deletions in the upgrade plan.
 
 ## Repair the saved IDs
 

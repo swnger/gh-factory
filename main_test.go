@@ -97,7 +97,7 @@ func TestDisabledHandoffWarnings(t *testing.T) {
 	if out, err := cli(t, "validate"); err != nil || strings.Contains(out, "warning:") {
 		t.Fatalf("enabled factory: %v\n%s", err, out)
 	}
-	for _, slug := range []string{"spec", "implement", "review", "remediate", "observer", "pr-observer"} {
+	for _, slug := range []string{"spec", "implement", "review"} {
 		path := filepath.Join(".github", "factory", "automations", slug, "automation.md")
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -447,7 +447,7 @@ func TestApplyConfirmation(t *testing.T) {
 				}
 				return
 			}
-			for _, want := range []string{`delete automation: retired ("Retired", ID old)`, "Plan: 7 to create, 0 to update, 1 to delete."} {
+			for _, want := range []string{`delete automation: retired ("Retired", ID old)`, "Plan: 6 to create, 0 to update, 1 to delete."} {
 				if !strings.Contains(out.String(), want) {
 					t.Fatalf("missing %q: %v\n%s", want, err, out.String())
 				}
@@ -466,7 +466,7 @@ func TestApplyConfirmation(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || agentsErr != nil || len(writes) != 8 || writes[7] != "DELETE old" || got.Automations["retired"] != "" || len(got.Automations) != 7 {
+			if err != nil || agentsErr != nil || len(writes) != 7 || writes[6] != "DELETE old" || got.Automations["retired"] != "" || len(got.Automations) != 6 {
 				t.Fatalf("confirmed apply: %v, writes=%v, AGENTS.md=%v, lock=%v", err, writes, agentsErr, got.Automations)
 			}
 		})
@@ -506,7 +506,7 @@ func TestOfflineInit(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, want := range []string{"acme/payments", "shared", "7 enabled", "charges", "validate", "plan"} {
+			for _, want := range []string{"acme/payments", "shared", "4 enabled", "charges", "validate", "plan"} {
 				if !strings.Contains(out, want) {
 					t.Fatalf("missing %s in %s", want, out)
 				}
@@ -534,6 +534,8 @@ func TestOfflineInit(t *testing.T) {
 				"examples",
 				filepath.Join(test.dir, "automations", "hello"),
 				filepath.Join(test.dir, "automations", "verify"),
+				filepath.Join(test.dir, "automations", "remediate"),
+				filepath.Join(test.rendered, "remediate.md"),
 				filepath.Join(test.dir, ".copilot-factory.lock.json"),
 			} {
 				if _, err := os.Lstat(path); !os.IsNotExist(err) {

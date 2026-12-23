@@ -817,6 +817,97 @@ func TestDeleteReportsCheckpointFailure(t *testing.T) {
 	}
 }
 
+func TestStarterUpgradeKeepsIDs(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS("../../examples/starter-factory")); err != nil {
+		t.Fatal(err)
+	}
+	f, err := ofs.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := lockfile.New(f.Repo.String())
+	api := &server{autos: map[string]githubapi.Automation{}}
+	for _, slug := range []string{"triage", "spec", "implement", "review", "remediate", "observer", "pr-observer", "verify"} {
+		id := "saved-" + slug
+		l.Automations[slug] = id
+		api.autos[id] = githubapi.Automation{ID: id, Create: githubapi.Create{Type: f.Type, Spec: githubapi.Spec{Name: slug}}}
+	}
+	before := maps.Clone(l.Automations)
+	plan, err := Build(t.Context(), api, f, l, Options{})
+	if err != nil || !plan.Deletes() || len(api.writes) != 0 {
+		t.Fatalf("a fresh template would delete managed history: %v %v", plan, err)
+	}
+
+	// Exercise the actual upgrade example, including its lack of stage dependencies.
+	guide, err := os.ReadFile(filepath.Join(dir, "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, _ := strings.Cut(string(guide), "```markdown\n")
+	definition, _, ok := strings.Cut(rest, "```")
+	if !ok {
+		t.Fatal("missing retirement example")
+	}
+	for slug, name := range map[string]string{"remediate": "Autofix", "verify": "Verify"} {
+		path := filepath.Join(dir, "automations", slug)
+		if err := os.Mkdir(path, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(path, "automation.md"), []byte(strings.Replace(definition, "Autofix", name, 1)), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err = ofs.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Update the wiring while disabled, before enabling the four core automations.
+	for slug, spec := range f.Automations {
+		spec.Enabled = false
+		f.Automations[slug] = spec
+	}
+	plan, err = Build(t.Context(), api, f, l, Options{})
+	if err != nil || plan.Summary() != "Plan: 0 to create, 8 to update, 0 to delete." || len(api.writes) != 0 {
+		t.Fatalf("expected only in-place updates: %v %v", plan, err)
+	}
+	if err := plan.Apply(t.Context(), dir); err != nil {
+		t.Fatal(err)
+	}
+	f, err = ofs.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err = Build(t.Context(), api, f, l, Options{})
+	want := []string{"update automation: implement", "update automation: review", "update automation: spec", "update automation: triage"}
+	if err != nil || !slices.Equal(plan.Changes, want) {
+		t.Fatalf("expected only core automations to start: %v %v", plan, err)
+	}
+	if err := plan.Apply(t.Context(), dir); err != nil {
+		t.Fatal(err)
+	}
+	l, err = lockfile.Read(dir, f.Repo.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(l.Automations, before) {
+		t.Fatal("upgrade changed saved IDs", l.Automations)
+	}
+	for _, slug := range []string{"remediate", "verify"} {
+		a, ok := api.autos[before[slug]]
+		if !ok || a.Enabled || len(a.Triggers) != 0 || len(a.Tools) != 0 {
+			t.Fatalf("%s: expected a disabled automation without event triggers or tools", slug)
+		}
+	}
+	if got := api.autos[before["review"]].Triggers["automation_completed"]; !reflect.DeepEqual(got["automation_ids"], []any{before["implement"]}) || got["write_scope"] != "trigger" {
+		t.Fatal("Review must follow the original Implementation ID with trigger scope", got)
+	}
+	plan, err = Build(t.Context(), api, f, l, Options{})
+	if err != nil || len(plan.Changes) != 0 {
+		t.Fatal("upgrade did not converge", plan, err)
+	}
+}
+
 func TestCompiledBlueprintPlan(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.CopyFS(dir, os.DirFS("../../examples/starter-factory")); err != nil {
@@ -827,37 +918,13 @@ func TestCompiledBlueprintPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := lockfile.New(f.Repo.String())
-	l.Automations["verify"] = "legacy"
-	l.Automations["remediate"] = "writer"
-	api := &server{autos: map[string]githubapi.Automation{
-		"legacy": {ID: "legacy", Create: githubapi.Create{Type: f.Type, Spec: githubapi.Spec{Enabled: true}}},
-		"writer": {ID: "writer", Create: githubapi.Create{Type: f.Type, Spec: githubapi.Spec{
-			Enabled: true,
-			Triggers: githubapi.Triggers{"pull_request_labeled": {
-				"labels": []any{"factory:revise"}, "allow_copilot_triggers": false,
-			}},
-		}}},
-	}}
+	api := &server{autos: map[string]githubapi.Automation{}}
 	plan, err := Build(t.Context(), api, f, l, Options{})
-	if err != nil || len(plan.Changes) != 8 || plan.Summary() != "Plan: 6 to create, 1 to update, 1 to delete." || !slices.Contains(plan.Changes, "update automation: remediate") || len(api.writes) != 0 {
+	if err != nil || plan.Summary() != "Plan: 6 to create, 0 to update, 0 to delete." || len(api.writes) != 0 {
 		t.Fatalf("initial plan %v %v", plan, err)
 	}
 	if err := plan.Apply(t.Context(), dir); err != nil {
 		t.Fatal(err)
-	}
-	l, err = lockfile.Read(dir, f.Repo.String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if l.Automations["verify"] != "" {
-		t.Fatal("apply kept the retired verifier in the lockfile")
-	}
-	if _, ok := api.autos["legacy"]; ok || api.writes[len(api.writes)-1] != "delete legacy" {
-		t.Fatalf("delete the retired verifier after all other writes: %v", api.writes)
-	}
-	trigger := api.autos["writer"].Triggers["pull_request_labeled"]
-	if l.Automations["remediate"] != "writer" || !reflect.DeepEqual(trigger["labels"], []any{"factory:autofix"}) || trigger["allow_copilot_triggers"] != true {
-		t.Fatal("upgrade must reuse the existing revision automation for both actors", trigger)
 	}
 	for _, slug := range []string{"observer", "pr-observer"} {
 		actual := api.autos[l.Automations[slug]].Triggers["automation_failed"]["automation_ids"].([]any)
@@ -901,7 +968,7 @@ func TestCompiledBlueprintPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"update automation: remediate", "update automation: review"}
+	want := []string{"update automation: implement", "update automation: review"}
 	if !slices.Equal(plan.Changes, want) || len(api.writes) != 0 {
 		t.Fatalf("shared PR procedure: got %v, want %v", plan.Changes, want)
 	}

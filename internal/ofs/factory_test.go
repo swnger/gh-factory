@@ -208,7 +208,7 @@ func TestCompilerDiagnostics(t *testing.T) {
 		{"factory.yaml", "to: triage", "to: review", ""},
 		{"factory.yaml", "stages/pr.md", "../pr.md", "relative path"},
 		{"factory.yaml", "stages/pr.md", "stages/gone.md", "prompt.file"},
-		{"factory.yaml", "to: end", "to: implement", ""},
+		{"factory.yaml", "- stage: review", "- stage: implement", ""},
 		{"factory.yaml", "to: triage", "to: implement", ""},
 		{"factory.yaml", "granted bounded_approval", "granted a decision", ""},
 		{"factory.yaml", "bounded_approval:", "second: {prompt: Ask, outputs: Response}\n        bounded_approval:", ""},
@@ -226,11 +226,11 @@ func TestCompilerDiagnostics(t *testing.T) {
 		{automationPath("spec"), "allow_copilot_triggers: true", "allow_copilot_triggers: false", ""},
 		{automationPath("spec"), "factory:needs-spec", "factory:ready", ""},
 		{automationPath("implement"), "allow_copilot_triggers: false", "allow_copilot_triggers: true", ""},
-		{automationPath("remediate"), "tools:", "write_scope: repository\n  tools:", ""},
-		{automationPath("remediate"), "report_progress", "report_progress\n    - github/merge_pull_request", ""},
+		{automationPath("implement"), "tools:", "write_scope: repository\n  tools:", ""},
+		{automationPath("implement"), "report_progress", "report_progress\n    - github/merge_pull_request", ""},
 		{automationPath("review"), "enabled: true", "enabled: false", ""},
 		{workerPath("review"), "workerRole: review", "workerRole: custom", ""},
-		{"factory.yaml", "- stage: remediate", "- stage: end", ""},
+		{"factory.yaml", "- stage: implement", "- stage: end", ""},
 		{automationPath("triage"), "github/update_issue_labels", "github/list_label", ""},
 		{automationPath("observer"), "triage, spec, implement", "triage, spec, implement, verify", "automation_ids"},
 		{"stages/spec.md", "Factory spec", strings.Repeat("x", 10001), "10000"},
@@ -256,10 +256,11 @@ func TestCompilerDiagnostics(t *testing.T) {
 }
 
 func TestStagesCanRunInIsolation(t *testing.T) {
-	for _, enabled := range []string{"triage", "spec", "implement", "review", "remediate"} {
+	stages := []string{"triage", "spec", "implement", "review"}
+	for _, enabled := range stages {
 		t.Run(enabled, func(t *testing.T) {
 			dir := referenceCopy(t)
-			for _, slug := range []string{"triage", "spec", "implement", "review", "remediate", "observer", "pr-observer"} {
+			for _, slug := range stages {
 				if slug != enabled {
 					replace(t, dir, automationPath(slug), "enabled: true", "enabled: false")
 				}
@@ -274,11 +275,16 @@ func TestStagesCanRunInIsolation(t *testing.T) {
 func TestWorkflowDiagnosticsAreWarnings(t *testing.T) {
 	for _, test := range []struct{ old, next, warning string }{
 		{"to: triage", "to: end", `destination stage "end" does not exist`},
-		{"to: end", "to: implement", "no declared path to end"},
+		{"- stage: end", "- stage: implement", "no declared path to end"},
 	} {
 		t.Run(test.warning, func(t *testing.T) {
 			dir := referenceCopy(t)
-			replace(t, dir, "factory.yaml", test.old, test.next)
+			path := filepath.Join(dir, "factory.yaml")
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			put(t, dir, "factory.yaml", strings.ReplaceAll(string(data), test.old, test.next))
 			f, err := Load(dir)
 			if err != nil {
 				t.Fatal(err)
@@ -292,12 +298,8 @@ func TestWorkflowDiagnosticsAreWarnings(t *testing.T) {
 
 func TestStagePromptMayOmitStartLabel(t *testing.T) {
 	dir := referenceCopy(t)
-	path := filepath.Join(dir, "stages", "implement.md")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	put(t, dir, "stages/implement.md", strings.ReplaceAll(string(data), `"factory:ready"`, "the label"))
+	replace(t, dir, workerPath("implement"), "factory:ready", "the label")
+	replace(t, dir, "stages/pr.md", "factory:ready", "the label")
 	if _, err := Load(dir); err != nil {
 		t.Fatal(err)
 	}

@@ -35,15 +35,16 @@ skills to `.github/skills/`. It won't replace existing files. To undo, use
 `git status --short -uall` to identify and remove only the files it created.
 
 1. Keep only the folders you want in `.github/factory/automations/`.
-   For Triage alone, keep `triage/`. If you retain observers, remove any
-   deleted names from their `automation_ids`. Missing stage destinations
+   For Triage alone, keep `triage/`. Review depends on `implement`. If you
+   omit it, also omit Review or remove its completion trigger. Update any
+   observer `automation_ids` to match. Missing stage destinations
    produce warnings but don't block deployment. For a previously deployed
    factory, [removing folders can delete live data](operations.md#delete-an-automation).
-2. Set **`enabled: false` in every remaining `automation.md`**. All seven
-   start enabled in the template. Check the triggers, including the daily
-   Observer and Review on any Copilot PR. In `factory.yaml`, verify the
-   target repository, `model` and `reasoningLevel`. All three choices affect
-   who pays or how much.
+2. Set **`enabled: false` in every remaining `automation.md`**. Four core
+   automations start enabled. The two read-only observers are opt-in.
+   Review can start even when Implementation finishes without a push.
+   In `factory.yaml`, verify the target repository, `model` and
+   `reasoningLevel`. All three choices affect who pays or how much.
 3. Adapt `workers/` and `stages/` to your build and test commands. Check
    each tool list and write scope. The starter restricts actors to writers,
    ignores Copilot's own approval labels and grants no merge tool. Event
@@ -94,14 +95,22 @@ and `gh factory apply`. **Paid runs can now start.** Commit the changes.
 
 Open a small issue and [follow the proposal through review](../examples/starter-factory/README.md#process-a-change).
 By default, [CI on Copilot PRs needs a writer's approval](https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/about-automations#security-and-safety).
-If a fix doesn't trigger a fresh review, open Review in **Agents → Automations**,
-choose **Run → Manual** and supply the PR URL and full head SHA. Don't merge
+If the head changes manually or Review cannot match the completion to one
+publication, check for active sessions and partial writes. A person with
+write access can then add `factory:review` to the factory PR. Don't merge
 until the [current commit has a review](../examples/starter-factory/README.md#check-publication).
+
+The [sandbox run](https://github.com/swnger/gh-factory-sandbox/pull/37)
+demonstrated one automatic correction and a second Review with trigger-scoped
+writes. The reviewer knew the issue number. It did not prove general PR
+discovery or exactly-once delivery.
 
 Test these paths before relying on them. They remain unverified on GitHub:
 
 - Slack beyond Triage, and Teams requests at any stage.
-- Manual `factory:autofix` after both automatic rounds.
+- A completion without a known issue, a no-op completion and `factory:review`
+  after a manual push.
+- A second automatic round, escalation and manual `factory:revise` afterward.
 - Concurrent, repeated or stale requests, withdrawn approvals and missing
   implementation handoffs.
 - Observer and PR failure reports after a failed run.

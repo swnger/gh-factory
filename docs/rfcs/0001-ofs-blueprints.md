@@ -23,7 +23,7 @@ session for each event. The sessions share no conversation. GitHub offers no
 parent session, no agent that waits for a reply and no atomic handoff.
 
 The profile maps automations to separate sessions. The starter factory passes
-context through issues and PRs and requests the next stage with a label. This
+context through issues and PRs and uses labels and completion events. This
 execution profile does not claim full OFS runtime conformance.
 
 ## Rules for the compiler
@@ -55,11 +55,14 @@ the final settings and prompts, but cannot reconstruct the Blueprint.
 **The gate belongs to the stage that writes the proposal.** A gate at the end
 of implementation would allow code changes too early. GitHub checks who adds
 the approval label and excludes Copilot, so the label event is the approval.
-The [issue handoff](../../examples/starter-factory/stages/implement.md)
+The [issue handoff](../../examples/starter-factory/workers/implement/worker.md)
 links the approved proposal to the PR, branch and commit. It survives label
 removal and a rewritten PR description.
 
-**The reviewer is a separate session from the writer.** It publishes one
+**The reviewer is a separate session from the writer.** Implementation
+handles both approved issues and revisions. Its completion wakes Review,
+which must match a published handoff to that run and the current PR head.
+A person can request review after manual changes. Review publishes one
 report with a review verdict and a verification verdict. It runs both checks
 even if the first one fails.
 
@@ -69,9 +72,9 @@ evidence and the history before one push. A verified human request can
 authorize a revision even after the two automatic rounds. It never resets
 the count.
 
-**Two observers report failures and never advance work.** GitHub permits at
+**Two optional observers report failures and never advance work.** GitHub permits at
 most three upstream automations for each failure trigger, and the factory has
-five that need one.
+four that need one.
 
 ## Alternatives we rejected
 

@@ -41,15 +41,15 @@ func TestBrowser(t *testing.T) {
 		}
 		return a
 	}
-	// Issue 19 recovers through an autofix; issue 18 never leaves a report.
+	// Issue 19 recovers through a revision; issue 18 never leaves a report.
 	const sha = "abc1234567890123456789012345678901234567"
 	l.seed(Run{ID: "19", Issue: 19, PR: 20,
 		Source:  Document{Title: "Format elapsed time", Created: start, Labels: []Label{{Name: "eval:candidate"}}},
 		Pull:    Document{Labels: []Label{{Name: "Eval: Candidate"}}},
 		Commits: []json.RawMessage{json.RawMessage(`{"sha":"` + sha + `"}`)}, Attempts: []Attempt{
-			session("r1", "Factory / Review", "for new pull request #20", 1, "Head SHA: `"+sha+"`\nReview: CHANGES REQUESTED"),
-			session("f1", "Factory / Autofix", "for pull request #20", 4, "Fixed the scope"),
-			session("r2", "Factory / Review", "for updated pull request #20", 7, "Review: NO BLOCKERS"),
+			session("r1", "Factory / Review", "automation_completed", 1, "Head SHA: `"+sha+"`\nReview: CHANGES REQUESTED"),
+			session("f1", "Factory / Implementation", "for pull request #20", 4, "Fixed the scope"),
+			session("r2", "Factory / Review", "automation_completed", 7, "Review: NO BLOCKERS"),
 		}})
 	l.seed(Run{ID: "18", Issue: 18, Source: Document{Title: "Build a calculator", Created: start}, Attempts: []Attempt{
 		session("i1", "Factory / Implementation", "for issue #18", 1, ""),
