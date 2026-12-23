@@ -36,7 +36,7 @@ to retry.
 | PR | `factory:review` | A person requests review of the current factory PR after manual changes or a missed handoff. |
 | PR | `factory:revise` | Implementation checks for a correction request from a person or from Review. The label alone does not authorize a push. |
 | PR | `factory:autofix-1`, `factory:autofix-2` | Used automatic rounds. Never remove these. |
-| PR | `factory:needs-human` | All rounds are used and Review still reports `CHANGES REQUESTED` or `NO BLOCKERS + FAIL`. Remove the label after you fix the problem. |
+| PR | `factory:needs-human` | Blockers or failed checks remain after both rounds. Remove the label after you fix the problem. |
 
 ```sh
 gh label create factory:triage
@@ -86,20 +86,18 @@ from the repository root. Add the factory folder if it is not
    an issue comment. Only the waiting stage listens. Replies from Copilot do
    not resume it. After the label is gone, request triage or planning again
    if needed.
-3. Read the latest `Factory triage` proposal or `Factory spec`, and each
-   document version or snapshot that it lists. A maintainer can narrow the
+3. Read the latest proposal on the issue and each document version or
+   snapshot it includes. A maintainer can narrow the
    scope in a comment, then add `factory:ready` once. For a different
    proposal, comment and request triage or planning again. A changed or
    unverifiable document needs a new proposal and approval.
-4. Check the `Factory implementation` comment on the issue. It links the
-   proposal, the PR and the published commit, and names the branch. This is the
-   handoff. The worker removes the approval label. Review and in-scope
-   corrections need no second approval.
-5. Check the `Factory review` report on the draft PR. It covers the full diff
-   from the merge base. Match the PR artifacts to the reviewed commit.
-   **Only a person merges**, after checking `NO BLOCKERS` and `PASS` in one
-   report for the current proposal, base and head, the required CI and the
-   open conversations. GitHub can require approval to run CI.
+4. Look for the issue comment linking the approved scope, draft PR and
+   published commit. Implementation removes the approval label. Review and
+   in-scope corrections need no second approval.
+5. **Only a person merges.** Check that one independent review covers the
+   approved proposal and current base and head commits. It should explain
+   why no blockers remain and show that verification passed. Check required
+   CI and open conversations separately. GitHub can require approval to run CI.
 
 A comment can be the whole proposal. For larger decisions, Spec can write
 issue artifacts for requirements (PRD), design options (RFC) and lasting
@@ -118,8 +116,8 @@ neither uses nor resets a round.
 **From Review:** a current report can request a fix and name the next round.
 Review adds `factory:revise` after verifying the report.
 Implementation reproduces the in-scope defects and reserves a round before
-pushing. A failed push still spends the round. Check `Factory revision`
-on the PR for the request, links to both commits and test results.
+pushing. A failed push still spends the round. The PR comment links the
+request to the published commit and gives the test results.
 After two automatic rounds, remaining blockers or failed verification go to
 a person. Recurring defects and uncertain evidence also need a person.
 
@@ -147,8 +145,8 @@ checks cannot prevent two concurrent sessions from racing.
 
 | Symptom | What to check before you retry |
 |---|---|
-| Finished run, no draft PR | Read the issue, any `Factory publication failed` comment and the run summary. Look for the pushed commit on the remote branch and for an existing PR. A local commit proves nothing. |
-| PR not linked to the issue | Copilot can replace `Closes #N` in the description. Link the issue under **Development** in the PR sidebar. The PR workers still need the `Factory implementation` comment, which can arrive after the PR opens. |
+| Finished run, no draft PR | Read the run summary. Look for the pushed commit on the remote branch and for an existing PR. A local commit proves nothing. |
+| PR not linked to the issue | Copilot can replace `Closes #N` in the description. Link the issue under **Development** in the PR sidebar. The workers still need the issue comment linking approval to the PR and commit. |
 | `factory:revise` or `factory:review` stays on the PR | Compare the remote head, requests, markers and reports before clearing a handled label. Reconcile any unmatched reservation with a maintainer. |
 | Work failed or stopped | Check the last confirmed write in the run summary and any enabled observer reports. |
 
@@ -200,5 +198,5 @@ Retired. Report this status only.
 
 Keep any route whose authority you cannot verify disabled. To keep approved
 issue work without PR corrections, remove only Implementation's PR trigger,
-set `review.to` to `end` and have Review leave both verdicts for a person
+set `review.to` to `end` and have Review report its findings to a person
 without requesting revisions. Regenerate and check both prompts before use.

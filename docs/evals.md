@@ -53,21 +53,22 @@ or set triggers a notice and the default comparison. The root URL opens Overview
 
 ## Grade recorded outputs
 
-Suppose you verified a defect and its fix independently. To check whether
-the starter's Review automation reached the right verdict on each commit:
+Suppose a parser drops the last row of a file without a final newline.
+You reproduced the bug and verified the fix independently. To check what
+Review reported about each commit:
 
 1. Open the run on **Overview**. Inspect the trigger, timeline, GitHub
    history, result comments and available logs. Go back to the map.
 2. Select **Review**, check both sessions for the issue and choose **Create
    eval set**. From a session you can also choose **Add to eval set**.
 3. Name the set. Enter one case-sensitive substring per line. A leading `!`
-   requires absence. For each case, include the reviewed head's commit URL
-   from the report as well as the expected verdict:
+   requires absence. Include the reviewed commit URL and a phrase you
+   expect for each case. For example:
 
-   | Case | Required text |
+   | Case | Example substring |
    | --- | --- |
-   | Before the fix | `Review: CHANGES REQUESTED` |
-   | After the fix | `Review: NO BLOCKERS` |
+   | Before the fix | `expected 3 rows, got 2` |
+   | After the fix | `read all 3 rows` |
 
 4. Choose **Save set**, then **Grade 2 cases**. Inspect each trial's output,
    evidence, grading inputs and Vally trajectory. **Open session** returns
@@ -77,9 +78,9 @@ Each grade creates an experiment. Under **Evals**, create a study to link
 sets and experiments that ask different questions about the same recording.
 
 **Grade the whole run as one case** combines result comments in session-start
-order instead of grading individual sessions. Checking for `Factory revision`
-and `Review: NO BLOCKERS` proves both strings appear. It can't prove one
-worker used another's output.
+order instead of grading individual sessions. Matching both phrases proves
+only that they appear. A different description of the same result can miss
+the check. Read the evidence before judging the review or handoff.
 
 **Missing comment?** Use **Select for import** on the session or **Select
 the whole run for import**. Save the set and open **Compare revisions**.

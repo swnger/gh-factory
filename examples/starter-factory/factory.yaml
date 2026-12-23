@@ -45,7 +45,7 @@ blueprint:
       worker: spec
       inputs: An explicit planning request, current requirements and available triage evidence.
       prompt: {file: stages/spec.md}
-      outputs: One proposal or question on the issue. Link only the PRDs, RFCs or ADRs the decision needs.
+      outputs: A proposal for the maintainer to approve or a question they need to answer.
       gates:
         plan_approval:
           when: The proposal has no open questions.
@@ -70,7 +70,7 @@ blueprint:
       worker: review
       inputs: The open PR, the approved proposal and the revision history.
       prompt: {file: stages/review.md}
-      outputs: One PR report with independent findings, test results and both verdicts.
+      outputs: A PR comment explaining any blockers and whether the change passed independent checks.
       to:
         - stage: implement
           when: Review requests an in-scope correction with an unused automatic round.

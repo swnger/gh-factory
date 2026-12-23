@@ -201,8 +201,8 @@ creation and issue artifact writes to the initial implementation.
 | `report_progress`, `create_pull_request` and issue artifact writes | No | Yes |
 
 [Implementation](../examples/starter-factory/stages/implement.md) and
-[Review](../examples/starter-factory/stages/review.md) use the
-`Factory implementation` comment because [Copilot can replace
+[Review](../examples/starter-factory/stages/review.md) use an issue comment
+to link the approval, PR and commit because [Copilot can replace
 the PR description](https://github.blog/changelog/2025-11-05-copilot-coding-agent-now-supports-pull-request-templates/).
 See the starter for [issue linking](../examples/starter-factory/README.md#check-publication)
 and [revision limits](../examples/starter-factory/README.md#request-or-check-a-revision).

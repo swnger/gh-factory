@@ -42,30 +42,28 @@ triggers:
     query: is:open author:@copilot
     write_scope: trigger
 ---
-Use the issue's acceptance criteria to decide what to change and how to prove it works. Leave new scope decisions to the maintainer.
+What change would satisfy the issue's acceptance criteria? Keep the work within the approved scope and explain any tradeoffs.
 
-Build and test offline. For behavior changes, add regression coverage and exercise a case that should stay unchanged. Explain the tradeoffs and show what the checks established.
+Build and test offline. For behavior changes, add regression coverage and exercise a case that should stay unchanged.
 
-## Which change?
+Verify the request on the open issue or PR that started this run. It must still be labeled and outstanding. Check who wrote each comment and when, including edits. Changed or unverifiable proposals and documents need fresh approval.
 
-On the issue or PR that started this run, verify who requested the work and when. Skip closed items, removed labels and requests already handled. Check the unedited factory comments and any pinned documents or snapshots against the maintainer's approval.
+**Issue.** A person with write access approves the latest proposal from Triage or Spec by adding `factory:ready`. Respect any limits they set. If decisions remain open or a PR already exists, even a closed one, refer back to them. Record lasting decisions settled by approval in linked ADRs.
 
-**Issue.** When a person with write access adds `factory:ready`, they approve the latest proposal from Triage or Spec with any limits they set. Ask them to settle open questions or competing proposals before coding. If a PR already exists, even a closed one, point to it instead of starting another. Record lasting decisions flagged by Spec in new linked ADRs.
+**PR.** `factory:revise` applies only to the existing PR targeting the default branch. Match it to one open issue through the comment linking the approval, PR and original commit in its history. Leave issue artifacts alone.
 
-**PR.** For `factory:revise`, trace the Copilot PR back to its open issue through links or by searching issue comments for the PR URL. Match one `Factory implementation` to the PR, branch and original commit in its history. Leave issue artifacts alone.
+- A person with write access can request an in-scope fix on the current head, even after escalation. Their request takes priority and never uses or resets a round.
+- Otherwise, reproduce the in-scope defect that Review asked you to fix in its latest complete report for this proposal, base and head. Leave conflicting history and `factory:needs-human` to a person.
 
-- A person with write access can request an in-scope fix on the current head, even after escalation. Their request takes priority and never spends or resets automatic rounds.
-- Otherwise, require a fix request in the latest complete `Factory review` for this proposal, base and head. Reproduce the in-scope defect before changing code. Leave recurring or disputed defects, conflicting history and `factory:needs-human` to a person.
+## Publish for independent review
 
-## Publish for review
+Publish only if checks pass, the request, base and head are unchanged and no other writer is active. An automatic fix must match the next unused round (`factory:autofix-1`, then `factory:autofix-2`). Add and verify its label just before pushing. Keep it even if the push fails.
 
-Publish only if checks pass, no other writer is active and the request, base and head are unchanged. For automatic fixes, the requested round must be the next unused one (`factory:autofix-1`, then `factory:autofix-2`). Add and verify its label just before pushing. Keep it even if the push fails.
+Push once to this repository's assigned `copilot/task-` branch with `report_progress`. Confirm the remote head matches your commit.
 
-Push once with `report_progress` to the assigned `copilot/task-` branch in this repository. For corrections, use only the existing PR branch targeting the default branch. Confirm the remote head matches your commit.
+- For new work, open one draft against the default branch with `Closes #N`. Link the approved scope and PR in an issue comment.
+- For a correction, update only the existing branch. Link the request and note any round used in a PR comment.
 
-- For an issue, open one draft against the default branch with `Closes #N`. Confirm the draft and post `Factory implementation` on the issue linking the proposal, any narrowing decisions and the PR. Name the branch.
-- For a correction, post `Factory revision` on the PR linking the request and previous commit. Name any round used.
+Include test results, a commit link and the run ID if available. Link the verified comment in the run summary so Review can find it. If publication was partial or nothing changed, report the last confirmed result instead.
 
-Include a link to the published commit, test results and the run ID if available. Link the confirmed comment in the run summary. If nothing changed, say so. If publication failed, report `Factory publication failed` with the last confirmed write.
-
-Use `github-reactions` while handling a valid request. Remove only the handled request label after confirming the comment. Never add issue labels or replace the label set: temporary additions can start paid runs. Verify writes and report uncertainty without retrying.
+Use `github-reactions` while working. Clear only the request you fulfilled. Never add issue labels or replace the label set: additions can start paid runs. Report uncertain writes without retrying.

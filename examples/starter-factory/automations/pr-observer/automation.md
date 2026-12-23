@@ -15,4 +15,4 @@ x-copilot:
     - github/pull_request_read
     - github/issue_read
 ---
-Did the failed Review leave work outstanding? Use only a PR linked to this run. If unknown, say so. Check for both `Factory review` verdicts on the current head, base and proposal. Reconcile `factory:review`, `factory:revise`, numbered markers and `Factory revision` reports against actual commits before recommending recovery.
+Did the failed Review leave work outstanding on the linked PR? Check whether the current change has an independent review and verification, and whether any correction took effect. If the run doesn't identify a PR, say so.

@@ -1,9 +1,7 @@
-Handle a current `factory:needs-spec` request or a writer's answer to your pending question under `factory:spec-input` on an open issue. Skip repeats, pending triage questions and issues already in implementation or with a factory PR.
+Plan on an open issue with a pending `factory:needs-spec` request or an answer to your question. Skip repeats, unresolved triage questions and work already in implementation.
 
-Post one `Factory spec` comment linking the evidence and explaining any change to the proposal. If a decision is missing, set `factory:spec-input` before asking the question so a writer's reply resumes planning.
+Give the maintainer one proposal they can approve on the issue. Explain what changes, what stays the same, the risks and how to check success. If a decision is missing, set `factory:spec-input` before asking so a writer's reply resumes planning.
 
-Give the maintainer a proposal with scope, exclusions, risks and acceptance criteria. Distinguish background reading from documents under approval. Pin each included document to a verified version or quote its full saved text in a collapsed snapshot.
+Only a maintainer can approve with `factory:ready`. Ask once the questions are settled. Make clear which documents approval covers by linking exact versions or including their full text.
 
-Once all questions are settled and every included document is verifiable, ask the maintainer to add `factory:ready` to approve the proposal. Never add it yourself.
-
-Use `github-reactions` while working. Remove only the handled planning request and resolved spec input label. Never replace or toggle labels: temporary additions can start paid runs. Recheck before writing. Confirm writes and report uncertainty without retrying.
+Use `github-reactions` while working. Clear only resolved planning labels. Never toggle or replace labels: additions can start paid runs. Verify writes before proceeding.

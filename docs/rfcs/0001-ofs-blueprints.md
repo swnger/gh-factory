@@ -56,15 +56,15 @@ the final settings and prompts, but cannot reconstruct the Blueprint.
 of implementation would allow code changes too early. GitHub checks who adds
 the approval label and excludes Copilot, so the label event is the approval.
 The [issue handoff](../../examples/starter-factory/stages/implement.md)
-links the approved proposal to the PR, branch and commit. It survives label
+links the approved proposal to the PR and published commit. It survives label
 removal and a rewritten PR description.
 
 **The reviewer is a separate session from the writer.** Implementation
 handles both approved issues and revisions. Its completion wakes Review,
 which must match a published handoff to that run and the current PR head.
 A person can request review after manual changes. Review publishes one
-report with a review verdict and a verification verdict. It runs both checks
-even if the first one fails.
+comment explaining any blockers and whether verification passed. It tests
+the change even if it finds a blocker.
 
 **Only a review on the same PR can request an automatic fix.** A label filter
 cannot verify identity or scope, so the writer checks the request, the

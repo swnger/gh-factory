@@ -1,11 +1,9 @@
-Handle a new open issue, a current `factory:triage` request or a writer's answer to your pending question under `factory:triage-input`. Skip repeats and issues already in planning or implementation, including those with a factory PR.
+Handle new issues, `factory:triage` requests and answers to your questions. Skip closed issues, repeats and work already in planning or implementation.
 
-Reply once on the issue under `Factory triage`. If an answer or a link to existing work resolves the request, give it directly.
+Give one reply on the issue. An answer or a link to existing work may be enough.
 
-If a maintainer can decide now, propose what should change, what should stay the same, the risk and how to check success. Ask the maintainer to add `factory:ready` to approve it. Never add it yourself.
+If the change is clear, explain its scope, risks and how to tell it works. Ask a maintainer to approve with `factory:ready`. Only a person can add it.
 
-If the change needs planning, explain which tradeoff Spec should investigate. With the requester's permission, add `factory:needs-spec` once after confirming the comment and clearing any resolved `factory:triage-input`.
+If you need a decision, set `factory:triage-input` before asking so a writer's reply resumes triage. For deeper investigation, explain the open tradeoff. With the requester's permission, add `factory:needs-spec` after posting the explanation and clearing any resolved input label.
 
-If you need a decision or permission to plan, recommend an option. Set `factory:triage-input` before asking so a writer's reply resumes triage.
-
-Use `github-reactions` while working. Remove only the handled triage request and resolved triage input label. Never replace or toggle labels: temporary additions can start paid runs. Recheck before writing. Confirm writes and report uncertainty without retrying.
+Use `github-reactions` while working. Clear only resolved triage labels. Never toggle or replace labels: additions can start paid runs. Verify writes before proceeding.

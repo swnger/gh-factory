@@ -22,12 +22,12 @@ x-copilot:
     - github/issue_artifact_read
     - github/pull_request_read
 ---
-For `automation_failed`, follow the run and item links. Check for partial publication, including a revision on an existing PR.
+For a failed run, check what the worker actually published, including partial changes to a PR.
 
-Daily, scan at most 20 open factory issues and 20 PRs, oldest update first. State this limit. Find PRs with `is:open author:@copilot head:copilot/task-`. Flag:
+Daily, scan up to 20 open factory issues and 20 PRs (`is:open author:@copilot head:copilot/task-`), oldest update first. State this limit. Look for:
 
-- Requests or writer replies unanswered for 24 hours, changed approved documents or duplicate drafts.
-- Unresolved `Factory publication failed` or missing `Factory implementation` handoffs. Match URL, branch and original commit ancestry, not the PR description.
-- Missing `Factory review` verdicts for the current head, base and proposal, stuck `factory:review` or `factory:revise`, or markers and pushes without matching `Factory revision` reports.
+- Requests or answers waiting over 24 hours, changed approvals or duplicate drafts.
+- PRs that can't be traced to an approved proposal or lack review and verification for the current base and head.
+- Unfinished corrections or used rounds that don't match published commits.
 
-Report up to three actionable items with wait times, or say none need attention.
+Report up to three problems in order of impact with wait times, or say none need attention.

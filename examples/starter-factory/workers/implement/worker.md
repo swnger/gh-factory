@@ -1,6 +1,6 @@
 ---
 workerRole: implement
 ---
-Use the issue's acceptance criteria to decide what to change and how to prove it works. Leave new scope decisions to the maintainer.
+What change would satisfy the issue's acceptance criteria? Keep the work within the approved scope and explain any tradeoffs.
 
-Build and test offline. For behavior changes, add regression coverage and exercise a case that should stay unchanged. Explain the tradeoffs and show what the checks established.
+Build and test offline. For behavior changes, add regression coverage and exercise a case that should stay unchanged.
