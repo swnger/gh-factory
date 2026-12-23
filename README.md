@@ -9,6 +9,10 @@ definition with another team and they can deploy it to their own repository.
 When you change a prompt, [compare the recorded outputs](docs/evals.md#compare-two-recorded-revisions)
 of both versions on the same test cases.
 
+> **Proof of concept.** GitHub's new automations API doesn't yet expose
+> everything in the web UI. Set AI credit limits in **Agents → Automations**.
+> CLI support for [automation groups](docs/operations.md#use-automation-groups) is experimental.
+
 [Try offline](#try-it-offline) · [Write a factory](docs/copilot-profile.md#define-a-factory) · [Costs and limits](#go-live)
 
 ## Try it offline
@@ -68,9 +72,9 @@ GitHub runs the automations. **OFS gates and transitions are metadata.**
 Use GitHub triggers, tool restrictions and branch protection for rules you
 need to enforce.
 
-This proof of concept targets
-[OFS 0.2.0](https://github.com/warpdotdev/open-factory-spec/blob/131a6e04ef01c287967a0470a55a9cf48b05b907/SPEC.md).
-See [RFC 0001](docs/rfcs/0001-ofs-blueprints.md) for the design.
+See [RFC 0001](docs/rfcs/0001-ofs-blueprints.md) for how the CLI maps
+[OFS 0.2.0](https://github.com/warpdotdev/open-factory-spec/blob/131a6e04ef01c287967a0470a55a9cf48b05b907/SPEC.md)
+to Copilot automations.
 
 ## Go live
 
@@ -89,7 +93,7 @@ cloud agent and automations.
 
 Follow the [first deployment guide](docs/deploy.md) to deploy with
 `enabled: false`, set credit limits on GitHub and enable only the triggers
-you want. `gh factory` sets no spending limit.
+you want.
 
 ## After deployment
 
