@@ -100,18 +100,12 @@ func Import(ctx context.Context, api source, repo githubapi.Repo, options Import
 		if f.Type == "" {
 			f.Type = "personal"
 		}
-		for slug, s := range f.Automations {
-			for _, opts := range s.Triggers {
-				if refs, ok := opts["automation_ids"].([]any); ok {
-					for i, ref := range refs {
-						id, ok := ref.(string)
-						if !ok || idToSlug[id] == "" {
-							return fmt.Errorf("%s references an upstream outside this factory: %v", slug, ref)
-						}
-						refs[i] = idToSlug[id]
-					}
-				}
+		for _, slug := range f.Slugs() {
+			spec, err := translateUpstreams(f.Automations[slug], idToSlug)
+			if err != nil {
+				return fmt.Errorf("%s references an upstream outside this factory: %w", slug, err)
 			}
+			f.Automations[slug] = spec
 		}
 		if err := ofs.Write(tmp, f); err != nil {
 			return err

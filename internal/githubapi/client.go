@@ -74,6 +74,15 @@ func (c *Client) do(ctx context.Context, method, endpoint string, input, result 
 	return nil
 }
 
+// Status returns the status from a GitHub HTTP error, or 0 for other errors.
+func Status(err error) int {
+	var httpErr *api.HTTPError
+	if errors.As(err, &httpErr) {
+		return httpErr.StatusCode
+	}
+	return 0
+}
+
 func responseError(resp *http.Response) error {
 	if resp.StatusCode != http.StatusConflict {
 		return api.HandleHTTPError(resp)
@@ -126,7 +135,7 @@ func (c *Client) ListIDs(ctx context.Context, group string) ([]string, error) {
 		}
 		for _, a := range result.Automations {
 			if a.ID == "" || seen[a.ID] {
-				return nil, fmt.Errorf("missing or duplicate ID on page %d; retry pull", page)
+				return nil, fmt.Errorf("missing or duplicate ID on page %d; run the command again", page)
 			}
 			seen[a.ID] = true
 			ids = append(ids, a.ID)
@@ -135,7 +144,7 @@ func (c *Client) ListIDs(ctx context.Context, group string) ([]string, error) {
 			return ids, nil
 		}
 		if len(result.Automations) == 0 {
-			return nil, fmt.Errorf("automation listing ended before total_count; retry pull")
+			return nil, fmt.Errorf("automation listing ended before total_count; run the command again")
 		}
 	}
 }
@@ -169,8 +178,7 @@ func (c *Client) CheckGroupAccess(ctx context.Context) error {
 		Total *int    `json:"total_count"`
 	}
 	if err := c.request(ctx, "GET", "automation-tags?per_page=1", nil, &catalog); err != nil {
-		var httpErr *api.HTTPError
-		if errors.As(err, &httpErr) && (httpErr.StatusCode == http.StatusForbidden || httpErr.StatusCode == http.StatusNotFound) {
+		if s := Status(err); s == http.StatusForbidden || s == http.StatusNotFound {
 			return fmt.Errorf("cannot access automation groups for %s through GitHub's public REST API; check group API availability and token permissions (an empty-body 404 can indicate a public endpoint rollout gate, even when groups work in Copilot): %w", c.repo, err)
 		}
 		return err

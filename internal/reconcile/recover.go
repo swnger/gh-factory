@@ -2,12 +2,11 @@ package reconcile
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 
-	"github.com/cli/go-gh/v2/pkg/api"
 	"github.com/swnger/gh-factory/internal/githubapi"
 	"github.com/swnger/gh-factory/internal/lockfile"
 	"github.com/swnger/gh-factory/internal/ofs"
@@ -18,10 +17,7 @@ type reader interface {
 	Automation(context.Context, string, bool) (githubapi.Automation, error)
 }
 
-func notFound(err error) bool {
-	var httpErr *api.HTTPError
-	return errors.As(err, &httpErr) && httpErr.StatusCode == 404
-}
+func notFound(err error) bool { return githubapi.Status(err) == http.StatusNotFound }
 
 // Unlinked lists the automations on GitHub whose IDs are not in the lockfile.
 func Unlinked(ctx context.Context, api reader, l *lockfile.Lock) ([]githubapi.Automation, error) {

@@ -8,8 +8,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-
-	"github.com/cli/go-gh/v2/pkg/api"
 )
 
 type Catalog struct {
@@ -53,8 +51,7 @@ func (c *Client) Catalog(ctx context.Context) (*Catalog, error) {
 	}
 	policyPath := "repos/" + c.repo.FullName() + "/copilot/cloud-agent/configuration"
 	if err := c.do(ctx, "GET", policyPath, nil, &catalog.Policy); err != nil {
-		var httpErr *api.HTTPError
-		if errors.As(err, &httpErr) && (httpErr.StatusCode == http.StatusForbidden || httpErr.StatusCode == http.StatusNotFound) {
+		if s := Status(err); s == http.StatusForbidden || s == http.StatusNotFound {
 			return nil, fmt.Errorf("cannot read repository automation policy; check repository access and the token's 'Copilot agent settings' read permission: %w", err)
 		}
 		return nil, err

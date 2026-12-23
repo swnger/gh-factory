@@ -296,6 +296,31 @@ func TestChainGroupAndPullConverge(t *testing.T) {
 	if err != nil || len(p.Changes) > 0 {
 		t.Fatalf("import plan: %+v, %v", p, err)
 	}
+
+	// A plan can show an unknown ID alongside a known slug. An import must
+	// refuse that same partial translation, even if the ID looks like a slug.
+	s.autos["id-2"].Triggers["automation_completed"]["automation_ids"] = []any{"id-1", "outside"}
+	p, err = Build(ctx, s, f, l, groupsOn)
+	if err != nil || !strings.Contains(p.String(), "outside") || strings.Contains(p.String(), "id-1") {
+		t.Fatalf("expected slug and unknown ID in plan: %v, %v", p, err)
+	}
+	if err := p.Recheck(ctx); err != nil {
+		t.Fatal("showing the plan changed the live snapshot:", err)
+	}
+	partial := filepath.Join(t.TempDir(), "partial")
+	if err := Import(ctx, s, repo, ImportOptions{}, partial); err == nil || !strings.Contains(err.Error(), "outside") {
+		t.Fatalf("expected unknown upstream, got %v", err)
+	}
+	if _, err := os.Stat(partial); !os.IsNotExist(err) {
+		t.Fatal("published incomplete import")
+	}
+
+	// An unknown ID equal to the desired slug must not hide the change.
+	s.autos["id-2"].Triggers["automation_completed"]["automation_ids"] = []any{"duplicate-name"}
+	p, err = Build(ctx, s, f, l, groupsOn)
+	if err != nil || !strings.Contains(p.String(), "triggers.automation_completed.automation_ids:") {
+		t.Fatalf("missing upstream change: %v, %v", p, err)
+	}
 }
 
 func TestAmbiguousCreateIsNotRetried(t *testing.T) {
@@ -450,24 +475,20 @@ func TestPullDoesNotReadGroupsByDefault(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), "import")
 		return dir, Import(ctx, s, repo, opts, dir)
 	}
-	for name, opts := range map[string]ImportOptions{
-		"default": {},
-	} {
-		dir, err := pull(opts)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		f, err := ofs.Load(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		l, err := lockfile.Read(dir, repo.String())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if f.Group != nil || l.Group != "" || len(l.Automations) != 1 {
-			t.Fatalf("%s imported group state: %+v %+v", name, f.Group, l)
-		}
+	dir, err := pull(ImportOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := ofs.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := lockfile.Read(dir, repo.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Group != nil || l.Group != "" || len(l.Automations) != 1 {
+		t.Fatalf("imported group state: %+v %+v", f.Group, l)
 	}
 	for name, opts := range map[string]ImportOptions{
 		"group": {Group: "target"}, "ungrouped": {Ungrouped: true},
@@ -484,7 +505,7 @@ func TestPullDoesNotReadGroupsByDefault(t *testing.T) {
 		t.Fatalf("group API used without opt-in: %v", s.groupCalls)
 	}
 
-	dir, err := pull(ImportOptions{Groups: true, Group: "target"})
+	dir, err = pull(ImportOptions{Groups: true, Group: "target"})
 	if err != nil {
 		t.Fatal(err)
 	}

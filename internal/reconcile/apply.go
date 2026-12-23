@@ -5,9 +5,9 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 
-	"github.com/cli/go-gh/v2/pkg/api"
 	"github.com/swnger/gh-factory/internal/githubapi"
 )
 
@@ -35,9 +35,9 @@ func (p *Plan) Apply(ctx context.Context, dir string) error {
 				return fmt.Errorf("%s: %w", slug, err)
 			}
 		}
-		want, resolved := resolve(p.factory.Automations[slug], p.lock.Automations)
-		if !resolved {
-			return fmt.Errorf("%s: unresolved dependencies after creation", slug)
+		want, err := translateUpstreams(p.factory.Automations[slug], p.lock.Automations)
+		if err != nil {
+			return fmt.Errorf("%s after creation: %w", slug, err)
 		}
 		if !equal(want, a.Spec) {
 			if err := p.client.UpdateAutomation(ctx, a.ID, want); err != nil {
@@ -72,10 +72,8 @@ func (p *Plan) ensureGroup(ctx context.Context, dir string) error {
 		}
 		g, err := p.client.CreateGroup(ctx, *f.Group, l.GroupKey)
 		if err != nil {
-			var httpErr *api.HTTPError
-			permanent := errors.As(err, &httpErr) &&
-				httpErr.StatusCode >= 400 && httpErr.StatusCode < 500 &&
-				httpErr.StatusCode != 408 && httpErr.StatusCode != 429
+			status := githubapi.Status(err)
+			permanent := rejected(status) && status != http.StatusTooManyRequests
 			deleted := errors.Is(err, githubapi.ErrGroupDeleted)
 			// A rejected replay says nothing about whether an earlier create succeeded.
 			if deleted || (fresh && permanent) {
@@ -100,11 +98,16 @@ func (p *Plan) ensureGroup(ctx context.Context, dir string) error {
 	return nil
 }
 
+// A timeout, a server error or a lost response leaves the create outcome unknown.
+func rejected(status int) bool {
+	return status >= 400 && status < 500 && status != http.StatusRequestTimeout
+}
+
 func (p *Plan) create(ctx context.Context, dir, slug string) error {
 	f, l := p.factory, p.lock
-	spec, resolved := resolve(f.Automations[slug], l.Automations)
-	if !resolved {
-		return fmt.Errorf("%s: resolve upstream IDs before creation", slug)
+	spec, err := translateUpstreams(f.Automations[slug], l.Automations)
+	if err != nil {
+		return fmt.Errorf("%s before creation: %w", slug, err)
 	}
 	if p.managed {
 		spec.Enabled = false
@@ -116,8 +119,7 @@ func (p *Plan) create(ctx context.Context, dir, slug string) error {
 	}
 	id, err := p.client.CreateAutomation(ctx, githubapi.Create{Spec: spec, Type: f.Type})
 	if err != nil {
-		var httpErr *api.HTTPError
-		if errors.As(err, &httpErr) && httpErr.StatusCode >= 400 && httpErr.StatusCode < 500 && httpErr.StatusCode != 408 {
+		if rejected(githubapi.Status(err)) {
 			l.Pending = ""
 			return errors.Join(err, l.Save(dir))
 		}

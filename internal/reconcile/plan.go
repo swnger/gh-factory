@@ -77,6 +77,10 @@ func Build(ctx context.Context, api remote, f *ofs.Factory, l *lockfile.Lock, op
 			}
 		}
 	}
+	slugs := map[string]string{}
+	for slug, id := range l.Automations {
+		slugs[id] = slug
+	}
 	for _, slug := range f.Slugs() {
 		id := l.Automations[slug]
 		if id == "" {
@@ -93,9 +97,11 @@ func Build(ctx context.Context, api remote, f *ofs.Factory, l *lockfile.Lock, op
 				return nil, fmt.Errorf("%s: cannot change immutable type %s to %s", slug, a.Type, f.Type)
 			}
 			p.live[slug] = a
-			want, resolved := resolve(f.Automations[slug], l.Automations)
-			if !resolved || !equal(want, a.Spec) {
-				p.add("update automation: "+slug, append(p.drift(slug), describeUpdate(p.named(a.Spec), f.Automations[slug])...)...)
+			want, pending := translateUpstreams(f.Automations[slug], l.Automations)
+			if pending != nil || !equal(want, a.Spec) {
+				// Only the preview can show unmapped IDs alongside known slugs.
+				live, _ := translateUpstreams(a.Spec, slugs)
+				p.add("update automation: "+slug, append(p.drift(slug), describeUpdate(live, f.Automations[slug])...)...)
 			}
 			if p.managed && (len(a.UnavailableTags) > 0 || len(a.Tags) > 1) {
 				return nil, fmt.Errorf("%s: cannot manage unavailable or ambiguous group membership", slug)
@@ -171,29 +177,37 @@ func (p *Plan) drift(slug string) []string {
 	return []string{"WARNING: changed on GitHub since the last apply recorded in this lockfile; apply discards that change"}
 }
 
-// named replaces saved upstream IDs with their slugs, as in local definitions.
-func (p *Plan) named(spec githubapi.Spec) githubapi.Spec {
-	slugs := map[string]string{}
-	for slug, id := range p.lock.Automations {
-		slugs[id] = slug
-	}
-	spec.Triggers = maps.Clone(spec.Triggers)
-	for event, opts := range spec.Triggers {
+// translateUpstreams converts between local slugs and GitHub IDs without
+// changing the source or live state. Only a diff may use a partial result.
+func translateUpstreams(spec githubapi.Spec, lookup map[string]string) (githubapi.Spec, error) {
+	var missing error
+	out := githubapi.Triggers{} // Manual automations send {} rather than null.
+	for _, event := range slices.Sorted(maps.Keys(spec.Triggers)) {
+		opts := spec.Triggers[event]
 		refs, ok := opts["automation_ids"].([]any)
 		if !ok {
+			out[event] = opts
 			continue
 		}
 		refs = slices.Clone(refs)
 		for i, ref := range refs {
-			if id, _ := ref.(string); slugs[id] != "" {
-				refs[i] = slugs[id]
+			key, ok := ref.(string)
+			if ok && lookup[key] != "" {
+				refs[i] = lookup[key]
+				continue
+			}
+			// A live ID can have the same spelling as a different local slug.
+			refs[i] = fmt.Sprintf("unmapped: %v", ref)
+			if missing == nil {
+				missing = fmt.Errorf("unknown upstream %v", ref)
 			}
 		}
 		opts = maps.Clone(opts)
 		opts["automation_ids"] = refs
-		spec.Triggers[event] = opts
+		out[event] = opts
 	}
-	return spec
+	spec.Triggers = out
+	return spec, missing
 }
 
 // Deletes reports whether applying the plan removes any automation.
@@ -237,32 +251,6 @@ func (p *Plan) Summary() string {
 		}
 	}
 	return fmt.Sprintf("Plan: %d to create, %d to update, %d to delete.", created, len(p.Changes)-created-deleted, deleted)
-}
-
-// A partial result indicates pending creations. It must never be sent to GitHub.
-func resolve(spec githubapi.Spec, ids map[string]string) (githubapi.Spec, bool) {
-	out := githubapi.Triggers{}
-	resolved := true
-	for event, opts := range spec.Triggers {
-		refs, ok := opts["automation_ids"].([]any)
-		if ok {
-			values := make([]any, 0, len(refs))
-			for _, ref := range refs {
-				if id := ids[ref.(string)]; id != "" {
-					values = append(values, id)
-				}
-			}
-			if len(values) != len(refs) {
-				resolved = false
-				continue
-			}
-			opts = maps.Clone(opts)
-			opts["automation_ids"] = values
-		}
-		out[event] = opts
-	}
-	spec.Triggers = out
-	return spec, resolved
 }
 
 func equal(a, b githubapi.Spec) bool {
