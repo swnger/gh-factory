@@ -117,7 +117,7 @@ a GitHub setting.
 | Copilot cannot approve its own proposal. | GitHub: the approval trigger ignores labels that Copilot adds |
 | A run uses only the tools in its automation. None can merge. | GitHub, with the tool list |
 | A run that an event starts cannot change unrelated issues or PRs. | GitHub, with the write scope. Scheduled runs can change anything, so the Observer gets read-only tools. |
-| A PR needs reviews and CI before merge. | GitHub, with the branch protection that you set |
+| A PR needs reviews and CI before merge. | GitHub, with branch protection where your plan supports it |
 | The code stays within the approved proposal. | The prompt |
 | At most two automatic fixes, and one writer at a time, per PR. | The prompt |
 | Review runs after each new commit. | GitHub's push trigger, but in tests it started Review after only three of five automatic fixes |
@@ -143,8 +143,9 @@ implement the proposal in any way.
 **Describe goals and handoffs, not methods.** Each worker gets its goal, its
 limits and the evidence that shows success. The model chooses how to reach
 the goal. The prompts state exactly what the next stage or a person reads,
-and leave the rest to the model. Human decisions are labels that only people
-can add.
+and leave the rest to the model. Approvals are labels, attributed to the
+account that adds them. Teams decide whether to delegate approval to their
+own agents.
 
 **Files describe what you want. GitHub stores what runs.** GitHub keeps
 automations outside Git, so a merge changes nothing there until you run
@@ -209,7 +210,10 @@ show the settings and the exact prompts that `apply` sends.
 1. Create the labels from the
    [starter factory guide](examples/starter-factory/README.md#create-the-labels).
    `init` also copies this guide to `.github/factory/README.md`.
-2. Protect the default branch. Require reviews and CI checks.
+2. We recommend protecting the default branch with required reviews and CI
+   checks. In private repositories,
+   [branch protection](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
+   needs a paid GitHub plan. The factory also works without it.
 3. Commit `.github/factory/`, `.github/automations/` and `.github/skills/`,
    and merge them into the default branch. Copilot finds skills only there.
 

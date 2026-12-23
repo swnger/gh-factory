@@ -27,7 +27,8 @@ deployment.
 ## Create the labels
 
 Only events from people with write access count. GitHub ignores
-`factory:ready` when Copilot adds it.
+`factory:ready` when Copilot adds it. Approval is attributed to the account
+that adds the label, including when an agent acts for that account.
 
 | On | Label | Meaning |
 |---|---|---|
