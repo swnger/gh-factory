@@ -75,6 +75,20 @@ func newDirectory(dir string, populate func(string) error, check func(*Factory) 
 	return nil
 }
 
+// Keep temporary files out of Copilot's *.json hook discovery.
+func replaceFile(path string, data []byte, mode os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".gh-factory-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(data)
+	if err = errors.Join(err, tmp.Chmod(mode), tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
 func writeDoc(path string, header any, markdown bool, body string) error {
 	data, err := yaml.Marshal(header)
 	if err != nil {
@@ -146,6 +160,37 @@ func Write(dir string, f *Factory) error {
 	return nil
 }
 
+// Edit the YAML nodes so init preserves comments and the order of stages and gates.
+func targetManifest(data []byte, repo githubapi.Repo) ([]byte, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, err
+	}
+	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("factory.yaml: expected a mapping in the template")
+	}
+	for pair := range slices.Chunk(doc.Content[0].Content, 2) {
+		key, value := pair[0].Value, pair[1]
+		switch {
+		case key == "repositories":
+			if err := value.Encode([]githubapi.Repo{repo}); err != nil {
+				return nil, err
+			}
+		case key == "x-copilot" && repo.Host != "":
+			value.Content = append(value.Content,
+				&yaml.Node{Kind: yaml.ScalarNode, Value: "host"},
+				&yaml.Node{Kind: yaml.ScalarNode, Value: repo.Host})
+		}
+	}
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(&doc); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
 // Init installs the reference factory and its repository skills. Unlike
 // regeneration, initialization must never replace or prune existing skills.
 func Init(dir string, repo githubapi.Repo, template fs.FS) (*Factory, error) {
@@ -153,47 +198,18 @@ func Init(dir string, repo githubapi.Repo, template fs.FS) (*Factory, error) {
 	var installed []string
 	err := newDirectory(dir, func(tmp string) error {
 		return fs.WalkDir(template, ".", func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
+			if err != nil || d.IsDir() {
 				return err
-			}
-			if d.IsDir() {
-				return nil
 			}
 			data, err := fs.ReadFile(template, path)
 			if err != nil {
 				return err
 			}
 			if path == "factory.yaml" {
-				var doc yaml.Node
-				if err := yaml.Unmarshal(data, &doc); err != nil {
+				data, err = targetManifest(data, repo)
+				if err != nil {
 					return err
 				}
-				if len(doc.Content) == 0 {
-					return fmt.Errorf("empty template")
-				}
-				fields := doc.Content[0].Content
-				for i := 0; i+1 < len(fields); i += 2 {
-					switch fields[i].Value {
-					case "repositories":
-						if err := fields[i+1].Encode([]githubapi.Repo{repo}); err != nil {
-							return err
-						}
-					case "x-copilot":
-						if repo.Host != "" {
-							settings := fields[i+1]
-							settings.Content = append(settings.Content,
-								&yaml.Node{Kind: yaml.ScalarNode, Value: "host"},
-								&yaml.Node{Kind: yaml.ScalarNode, Value: repo.Host})
-						}
-					}
-				}
-				var buf bytes.Buffer
-				enc := yaml.NewEncoder(&buf)
-				enc.SetIndent(2)
-				if err := enc.Encode(&doc); err != nil {
-					return err
-				}
-				data = buf.Bytes()
 			}
 			dest := filepath.Join(tmp, filepath.FromSlash(path))
 			if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
@@ -222,16 +238,18 @@ func Init(dir string, repo githubapi.Repo, template fs.FS) (*Factory, error) {
 		}
 		for _, name := range slices.Sorted(maps.Keys(sets)) {
 			path := filepath.Join(root, name)
-			if err := os.Mkdir(path, 0755); os.IsExist(err) {
-				if err := publish(path, sets[name], true, nil); err != nil {
-					return fmt.Errorf("refusing to replace existing skill %s: %w", path, err)
-				}
-				continue
-			} else if err != nil {
+			err := os.Mkdir(path, 0755)
+			exists := os.IsExist(err)
+			if err == nil {
+				installed = append(installed, path)
+			} else if !exists {
 				return err
 			}
-			installed = append(installed, path)
-			if err := publish(path, sets[name], false, nil); err != nil {
+			var g generation
+			if err := g.finish(exists, g.directory(path, sets[name], nil)); err != nil {
+				if exists {
+					return fmt.Errorf("refusing to replace existing skill %s: %w", path, err)
+				}
 				return err
 			}
 		}

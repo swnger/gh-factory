@@ -143,6 +143,53 @@ func TestSkillsSymlinks(t *testing.T) {
 	}
 }
 
+func TestGenerateRefusesUnsafeOutputsBeforeWriting(t *testing.T) {
+	for _, tc := range []struct{ kind, path string }{
+		{"symlink", "skills/technical-writing/link"},
+		{"handwritten", "skills/technical-writing"},
+		{"symlink", "hooks/gh-factory.json"},
+		{"directory", "hooks/gh-factory.json"},
+	} {
+		t.Run(tc.kind+"/"+tc.path, func(t *testing.T) {
+			dir := referenceCopy(t)
+			put(t, dir, ".git", "worktree")
+			f, err := Load(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.Generate(false); err != nil {
+				t.Fatal(err)
+			}
+			put(t, dir, "rendered/spec.md", renderedPrefix+" stale")
+			put(t, dir, ".github/skills/foreman/old.md", "obsolete")
+			path := filepath.Join(dir, ".github", tc.path)
+			if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+				t.Fatal(err)
+			}
+			switch tc.kind {
+			case "handwritten":
+				put(t, path, "SKILL.md", "mine")
+			case "directory":
+				if err := os.Mkdir(path, 0755); err != nil {
+					t.Fatal(err)
+				}
+			case "symlink":
+				if err := os.Symlink("missing", path); err != nil {
+					t.Skip(err)
+				}
+			}
+			if _, err := f.Generate(false); err == nil || !strings.Contains(err.Error(), path) {
+				t.Fatalf("expected a refusal for %s, got %v", path, err)
+			}
+			for path, want := range map[string]string{"rendered/spec.md": renderedPrefix + " stale", ".github/skills/foreman/old.md": "obsolete"} {
+				if b, err := os.ReadFile(filepath.Join(dir, path)); err != nil || string(b) != want {
+					t.Errorf("partial generation changed %s", path)
+				}
+			}
+		})
+	}
+}
+
 func TestForemanNeedsDescription(t *testing.T) {
 	dir := referenceCopy(t)
 	replace(t, dir, workerPath("foreman"), "description:", "x-note:")

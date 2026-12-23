@@ -2,7 +2,6 @@ package ofs
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -79,16 +78,7 @@ func (f *Factory) ReconcileAgents(apply bool) (string, error) {
 		return "", nil
 	}
 	if apply {
-		tmp, err := os.CreateTemp(root, ".gh-factory-*")
-		if err != nil {
-			return "", err
-		}
-		defer os.Remove(tmp.Name())
-		_, err = tmp.WriteString(next)
-		if err = errors.Join(err, tmp.Chmod(mode), tmp.Close()); err != nil {
-			return "", err
-		}
-		if err := os.Rename(tmp.Name(), path); err != nil {
+		if err := replaceFile(path, []byte(next), mode); err != nil {
 			return "", err
 		}
 	}

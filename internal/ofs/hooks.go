@@ -290,6 +290,11 @@ func (f *Factory) HooksDir() (string, error) {
 // Copilot loads for every agent session in the repository. It removes that
 // file when the factory declares no hooks and leaves other files unchanged.
 func (f *Factory) GenerateHooks(dir string, check bool) error {
+	var g generation
+	return g.finish(check, g.hooks(f, dir))
+}
+
+func (g *generation) hooks(f *Factory, dir string) error {
 	dir = filepath.Clean(dir)
 	if err := safeParents(dir); err != nil {
 		return err
@@ -326,27 +331,20 @@ func (f *Factory) GenerateHooks(dir string, check bool) error {
 	switch {
 	case want == nil && !exists, want != nil && exists && bytes.Equal(old, want):
 		return nil
-	case check && want == nil:
-		return fmt.Errorf("unexpected %s", path)
-	case check && !exists:
-		return fmt.Errorf("missing %s", path)
-	case check:
-		return fmt.Errorf("stale %s", path)
 	case want == nil:
-		return os.Remove(path)
+		g.drift = append(g.drift, fmt.Errorf("unexpected %s", path))
+		g.writes = append(g.writes, func() error { return os.Remove(path) })
+		return nil
+	case !exists:
+		g.drift = append(g.drift, fmt.Errorf("missing %s", path))
+	default:
+		g.drift = append(g.drift, fmt.Errorf("stale %s", path))
 	}
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, ".gh-factory-*.json")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(want)
-	err = errors.Join(err, tmp.Chmod(0644), tmp.Close())
-	if err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+	g.writes = append(g.writes, func() error {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			return err
+		}
+		return replaceFile(path, want, 0644)
+	})
+	return nil
 }
