@@ -108,6 +108,10 @@ In a script or CI job, add `--yes`. It stops before any change if a generated
 file is out of date or the plan contains a deletion. To permit deletions too,
 add `--yes --allow-delete`.
 
+The files describe what you want. Only GitHub knows what runs, so a person
+or an agent that reads only the files can report the wrong state. Use
+`gh factory plan` or **Agents → Automations** to check the live state.
+
 `apply` does not commit or push files. It updates `AGENTS.md` before it writes
 to GitHub. If a write to GitHub fails, `AGENTS.md` can describe automations
 that do not exist yet. Look at **Agents → Automations** in the repository to
@@ -146,7 +150,7 @@ update the tool in all checkouts and CI jobs together.
 automations with the same name.
 
 If an older lockfile contains `verify`, read the
-[upgrade instructions](../examples/starter-factory/README.md#upgrading-an-existing-factory)
+[upgrade instructions](../examples/starter-factory/README.md#upgrade-an-existing-factory)
 before you run `apply`.
 
 ## Repair the saved IDs

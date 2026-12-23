@@ -545,8 +545,10 @@ func TestOfflineInit(t *testing.T) {
 					return err
 				}
 				data, err := os.ReadFile(path)
+				// Links to this project's documentation are fine; other references assume the source repository.
+				text := strings.NewReplacer("https://github.com/swnger/gh-factory#", "", "https://github.com/swnger/gh-factory/", "").Replace(string(data))
 				for _, bad := range []string{"swnger", "gh-factory", "go test ./...", "go build .", "go vet ./..."} {
-					if strings.Contains(string(data), bad) {
+					if strings.Contains(text, bad) {
 						t.Errorf("source assumption %s in %s", bad, path)
 					}
 				}

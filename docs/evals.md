@@ -7,7 +7,7 @@ a model to judge a result.
 
 ## Start Mission Control
 
-Install the extension as in the [README](../README.md#install). Browsing
+Install the extension as in the [README](../README.md#try-it-offline). Browsing
 requires read access to the repository's agent tasks. Only grading requires
 Node.js 22.15+ and the [Vally CLI](https://microsoft.github.io/vally/reference/cli/grade/).
 To grade, run `npm install -g @microsoft/vally-cli@0.23.0` before starting

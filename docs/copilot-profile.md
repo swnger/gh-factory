@@ -1,5 +1,11 @@
 # GitHub Copilot execution profile for OFS
 
+This page lists the parts of the Open Factory Spec (OFS) that `gh factory`
+translates into Copilot automations, and the parts it rejects. The
+translation adds no prompt text and no permissions. It does not run
+transitions or enforce gates, so each rule that must hold needs a GitHub
+setting.
+
 ## Define a factory
 
 Use one repository on GitHub.com or GitHub Enterprise Cloud with data
