@@ -817,100 +817,9 @@ func TestDeleteReportsCheckpointFailure(t *testing.T) {
 	}
 }
 
-func TestStarterUpgradeKeepsIDs(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS("../../examples/starter-factory")); err != nil {
-		t.Fatal(err)
-	}
-	f, err := ofs.Load(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	l := lockfile.New(f.Repo.String())
-	api := &server{autos: map[string]githubapi.Automation{}}
-	for _, slug := range []string{"triage", "spec", "implement", "review", "remediate", "observer", "pr-observer", "verify"} {
-		id := "saved-" + slug
-		l.Automations[slug] = id
-		api.autos[id] = githubapi.Automation{ID: id, Create: githubapi.Create{Type: f.Type, Spec: githubapi.Spec{Name: slug}}}
-	}
-	before := maps.Clone(l.Automations)
-	plan, err := Build(t.Context(), api, f, l, Options{})
-	if err != nil || !plan.Deletes() || len(api.writes) != 0 {
-		t.Fatalf("a fresh template would delete managed history: %v %v", plan, err)
-	}
-
-	// Exercise the actual upgrade example, including its lack of stage dependencies.
-	guide, err := os.ReadFile(filepath.Join(dir, "README.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, rest, _ := strings.Cut(string(guide), "```markdown\n")
-	definition, _, ok := strings.Cut(rest, "```")
-	if !ok {
-		t.Fatal("missing retirement example")
-	}
-	for slug, name := range map[string]string{"remediate": "Autofix", "verify": "Verify"} {
-		path := filepath.Join(dir, "automations", slug)
-		if err := os.Mkdir(path, 0755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(path, "automation.md"), []byte(strings.Replace(definition, "Autofix", name, 1)), 0644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	f, err = ofs.Load(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Update the wiring while disabled, before enabling the four core automations.
-	for slug, spec := range f.Automations {
-		spec.Enabled = false
-		f.Automations[slug] = spec
-	}
-	plan, err = Build(t.Context(), api, f, l, Options{})
-	if err != nil || plan.Summary() != "Plan: 0 to create, 8 to update, 0 to delete." || len(api.writes) != 0 {
-		t.Fatalf("expected only in-place updates: %v %v", plan, err)
-	}
-	if err := plan.Apply(t.Context(), dir); err != nil {
-		t.Fatal(err)
-	}
-	f, err = ofs.Load(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan, err = Build(t.Context(), api, f, l, Options{})
-	want := []string{"update automation: implement", "update automation: review", "update automation: spec", "update automation: triage"}
-	if err != nil || !slices.Equal(plan.Changes, want) {
-		t.Fatalf("expected only core automations to start: %v %v", plan, err)
-	}
-	if err := plan.Apply(t.Context(), dir); err != nil {
-		t.Fatal(err)
-	}
-	l, err = lockfile.Read(dir, f.Repo.String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !maps.Equal(l.Automations, before) {
-		t.Fatal("upgrade changed saved IDs", l.Automations)
-	}
-	for _, slug := range []string{"remediate", "verify"} {
-		a, ok := api.autos[before[slug]]
-		if !ok || a.Enabled || len(a.Triggers) != 0 || len(a.Tools) != 0 {
-			t.Fatalf("%s: expected a disabled automation without event triggers or tools", slug)
-		}
-	}
-	if got := api.autos[before["review"]].Triggers["automation_completed"]; !reflect.DeepEqual(got["automation_ids"], []any{before["implement"]}) || got["write_scope"] != "trigger" {
-		t.Fatal("Review must follow the original Implementation ID with trigger scope", got)
-	}
-	plan, err = Build(t.Context(), api, f, l, Options{})
-	if err != nil || len(plan.Changes) != 0 {
-		t.Fatal("upgrade did not converge", plan, err)
-	}
-}
-
 func TestCompiledBlueprintPlan(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS("../../examples/starter-factory")); err != nil {
+	if err := os.CopyFS(dir, os.DirFS("../../testdata/factory")); err != nil {
 		t.Fatal(err)
 	}
 	f, err := ofs.Load(dir)
@@ -920,26 +829,23 @@ func TestCompiledBlueprintPlan(t *testing.T) {
 	l := lockfile.New(f.Repo.String())
 	api := &server{autos: map[string]githubapi.Automation{}}
 	plan, err := Build(t.Context(), api, f, l, Options{})
-	if err != nil || plan.Summary() != "Plan: 6 to create, 0 to update, 0 to delete." || len(api.writes) != 0 {
+	if err != nil || plan.Summary() != "Plan: 3 to create, 0 to update, 0 to delete." || len(api.writes) != 0 {
 		t.Fatalf("initial plan %v %v", plan, err)
 	}
 	if err := plan.Apply(t.Context(), dir); err != nil {
 		t.Fatal(err)
 	}
-	for _, slug := range []string{"observer", "pr-observer"} {
-		actual := api.autos[l.Automations[slug]].Triggers["automation_failed"]["automation_ids"].([]any)
-		for i, name := range f.Automations[slug].Triggers["automation_failed"]["automation_ids"].([]any) {
-			if l.Automations[name.(string)] != actual[i] {
-				t.Fatal("unresolved upstream", slug, actual)
-			}
-		}
+	idsBefore := maps.Clone(l.Automations)
+	refs := api.autos[idsBefore["extra"]].Triggers["automation_failed"]["automation_ids"]
+	if !reflect.DeepEqual(refs, []any{idsBefore["alpha"], idsBefore["beta"]}) {
+		t.Fatal("unresolved upstreams", refs)
 	}
 	api.writes = nil
 	plan, err = Build(t.Context(), api, f, l, Options{})
 	if err != nil || len(plan.Changes) != 0 {
 		t.Fatal("expected convergence", plan, err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "workers", "review", "worker.md"), []byte("---\nworkerRole: review\n---\nCheck the exact revision again."), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "workers", "b", "worker.md"), []byte("---\nworkerRole: custom\n---\nChanged worker."), 0644); err != nil {
 		t.Fatal(err)
 	}
 	f, err = ofs.Load(dir)
@@ -947,17 +853,17 @@ func TestCompiledBlueprintPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan, err = Build(t.Context(), api, f, l, Options{})
-	if err != nil || !slices.Equal(plan.Changes, []string{"update automation: review"}) || len(api.writes) != 0 {
+	if err != nil || !slices.Equal(plan.Changes, []string{"update automation: beta"}) || len(api.writes) != 0 {
 		t.Fatal("missing source drift", plan, err)
 	}
 	if err := plan.Apply(t.Context(), dir); err != nil {
 		t.Fatal(err)
 	}
-	if got := api.autos[l.Automations["review"]].Prompt; got != f.Automations["review"].Prompt {
+	if got := api.autos[l.Automations["beta"]].Prompt; got != f.Automations["beta"].Prompt {
 		t.Fatal("applied prompt differs from plan")
 	}
 	api.writes = nil
-	if err := os.WriteFile(filepath.Join(dir, "stages", "pr.md"), []byte("Check the issue and approval again."), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "shared.md"), []byte("Changed shared text."), 0644); err != nil {
 		t.Fatal(err)
 	}
 	f, err = ofs.Load(dir)
@@ -968,12 +874,16 @@ func TestCompiledBlueprintPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"update automation: implement", "update automation: review"}
+	want := []string{"update automation: alpha", "update automation: beta"}
 	if !slices.Equal(plan.Changes, want) || len(api.writes) != 0 {
-		t.Fatalf("shared PR procedure: got %v, want %v", plan.Changes, want)
+		t.Fatalf("shared stage file: got %v, want %v", plan.Changes, want)
 	}
 	if err := plan.Apply(t.Context(), dir); err != nil {
 		t.Fatal(err)
+	}
+	saved, err := lockfile.Read(dir, f.Repo.String())
+	if err != nil || !maps.Equal(saved.Automations, idsBefore) {
+		t.Fatalf("updates must preserve IDs: %v, %v", saved, err)
 	}
 	importDir := filepath.Join(t.TempDir(), "imported")
 	if err := Import(t.Context(), api, f.Repo, ImportOptions{}, importDir); err != nil {

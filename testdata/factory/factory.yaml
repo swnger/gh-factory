@@ -1,0 +1,26 @@
+schemaVersion: "0.2.0"
+name: Test factory
+description: Example description.
+repositories: [{owner: o, name: r}]
+workerDefaults:
+  model: test
+  x-copilot: {write_scope: trigger}
+x-copilot: {type: shared}
+blueprint:
+  worker: lead
+  start: {to: first}
+  stages:
+    first:
+      worker: a
+      inputs: Input
+      prompt: {file: shared.md}
+      outputs: First result
+      gates:
+        choice: {prompt: Ask, outputs: Response}
+      to: second
+    second:
+      worker: b
+      inputs: Input
+      prompt: {file: shared.md}
+      outputs: Second result
+      to: end

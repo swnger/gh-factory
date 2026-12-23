@@ -176,14 +176,35 @@ Worker text.
 	}
 }
 
-func referenceCopy(t *testing.T) string {
+const fixtureDir = "../../testdata/factory"
+
+func fixtureCopy(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS(referenceDir)); err != nil {
+	if err := os.CopyFS(dir, os.DirFS(fixtureDir)); err != nil {
 		t.Fatal(err)
 	}
 	return dir
 }
+
+func TestTriggerOverridesAreLocal(t *testing.T) {
+	t.Setenv("GH_HOST", "other.ghe.com")
+	f, err := Load(fixtureDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Repo.String() != "o/r" {
+		t.Fatalf("GH_HOST changed a hostless manifest: %s", f.Repo)
+	}
+	want := githubapi.Triggers{
+		"issue_labeled": {"labels": []any{"example"}, "allow_copilot_triggers": false, "write_scope": "trigger"},
+		"issue_opened":  {"allow_copilot_triggers": true, "write_scope": "repository"},
+	}
+	if got := f.Automations["alpha"].Triggers; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
 func replace(t *testing.T, dir, path, old, next string) {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(dir, path))
@@ -203,38 +224,25 @@ func TestCompilerDiagnostics(t *testing.T) {
 		{"factory.yaml", "workerDefaults:", "x-mission-control: {candidate_label: false}\nworkerDefaults:", "candidate_label"},
 		{"factory.yaml", "workerDefaults:", "x-mission-control: {candidate_lable: example}\nworkerDefaults:", "candidate_lable"},
 		{"factory.yaml", "workerDefaults:", "defaults:", "workerDefaults"},
-		{"factory.yaml", "worker: foreman", "worker: triage", "blueprint.worker"},
-		{"factory.yaml", "to: triage", "to: end", ""},
-		{"factory.yaml", "to: triage", "to: review", ""},
-		{"factory.yaml", "stages/pr.md", "../pr.md", "relative path"},
-		{"factory.yaml", "stages/pr.md", "stages/gone.md", "prompt.file"},
-		{"factory.yaml", "- stage: review", "- stage: implement", ""},
-		{"factory.yaml", "to: triage", "to: implement", ""},
-		{"factory.yaml", "bounded_approval:", "second: {prompt: Ask, outputs: Response}\n        bounded_approval:", ""},
-		{workerPath("foreman"), "workerRole: foreman", "workerRole: custom", "exactly one foreman"},
-		{workerPath("triage"), "workerRole: triage", "workerRole: foreman", "exactly one foreman"},
-		{workerPath("triage"), "workerRole: triage", "spawnableBy: []", "spawnableBy"},
-		{workerPath("triage"), "workerRole: triage", "networkPolicy: {}", "networkPolicy"},
-		{workerPath("triage"), "workerRole: triage", "runner: missing", "runner"},
-		{workerPath("triage"), "workerRole: triage", "requiredRepos: [{owner: x, name: y}]", "requiredRepos"},
-		{workerPath("triage"), "workerRole: triage", "secrets: [KEY]", "secrets"},
-		{automationPath("review"), "stage: review", "stage: gone", "stage"},
-		{automationPath("review"), "stage: review", "stage: review\nworker: review", "forbids worker"},
-		{automationPath("review"), "stage: review", "stage: review\nmodel: null", "forbids model"},
-		{automationPath("review"), "stage: review", "stage: review\nsecrets: []", "forbids secrets"},
-		{automationPath("spec"), "allow_copilot_triggers: true", "allow_copilot_triggers: false", ""},
-		{automationPath("spec"), "factory:needs-spec", "factory:ready", ""},
-		{automationPath("implement"), "allow_copilot_triggers: false", "allow_copilot_triggers: true", ""},
-		{automationPath("implement"), "tools:", "write_scope: repository\n  tools:", ""},
-		{automationPath("implement"), "report_progress", "report_progress\n    - github/merge_pull_request", ""},
-		{automationPath("review"), "enabled: true", "enabled: false", ""},
-		{workerPath("review"), "workerRole: review", "workerRole: custom", ""},
-		{"factory.yaml", "- stage: implement", "- stage: end", ""},
-		{automationPath("triage"), "github/update_issue_labels", "github/list_label", ""},
-		{automationPath("observer"), "triage, spec, implement", "triage, spec, implement, verify", "automation_ids"},
+		{"factory.yaml", "worker: lead", "worker: a", "blueprint.worker"},
+		{"factory.yaml", "shared.md", "../shared.md", "relative path"},
+		{"factory.yaml", "shared.md", "gone.md", "prompt.file"},
+		{"factory.yaml", "choice:", "other: {prompt: Ask, outputs: Response}\n        choice:", ""},
+		{workerPath("lead"), "workerRole: foreman", "workerRole: custom", "exactly one foreman"},
+		{workerPath("a"), "workerRole: custom", "workerRole: foreman", "exactly one foreman"},
+		{workerPath("a"), "workerRole: custom", "spawnableBy: []", "spawnableBy"},
+		{workerPath("a"), "workerRole: custom", "networkPolicy: {}", "networkPolicy"},
+		{workerPath("a"), "workerRole: custom", "runner: missing", "runner"},
+		{workerPath("a"), "workerRole: custom", "requiredRepos: [{owner: x, name: y}]", "requiredRepos"},
+		{workerPath("a"), "workerRole: custom", "secrets: [KEY]", "secrets"},
+		{automationPath("beta"), "stage: second", "stage: gone", "stage"},
+		{automationPath("beta"), "stage: second", "stage: second\nworker: b", "forbids worker"},
+		{automationPath("beta"), "stage: second", "stage: second\nmodel: null", "forbids model"},
+		{automationPath("beta"), "stage: second", "stage: second\nsecrets: []", "forbids secrets"},
+		{automationPath("extra"), "alpha, beta", "alpha, beta, missing", "automation_ids"},
 	} {
 		t.Run(test.path+" "+test.old, func(t *testing.T) {
-			dir := referenceCopy(t)
+			dir := fixtureCopy(t)
 			replace(t, dir, test.path, test.old, test.new)
 			_, err := Load(dir)
 			if test.want == "" {
@@ -250,36 +258,14 @@ func TestCompilerDiagnostics(t *testing.T) {
 	}
 }
 
-func TestStagesCanRunInIsolation(t *testing.T) {
-	stages := []string{"triage", "spec", "implement", "review"}
-	for _, enabled := range stages {
-		t.Run(enabled, func(t *testing.T) {
-			dir := referenceCopy(t)
-			for _, slug := range stages {
-				if slug != enabled {
-					replace(t, dir, automationPath(slug), "enabled: true", "enabled: false")
-				}
-			}
-			if _, err := Load(dir); err != nil {
-				t.Fatal(err)
-			}
-		})
-	}
-}
-
-func TestWorkflowDiagnosticsAreWarnings(t *testing.T) {
+func TestBlueprintDiagnosticsAreWarnings(t *testing.T) {
 	for _, test := range []struct{ old, next, warning string }{
-		{"to: triage", "to: end", `destination stage "end" does not exist`},
-		{"- stage: end", "- stage: implement", "no declared path to end"},
+		{"to: first", "to: end", `destination stage "end" does not exist`},
+		{"to: end", "to: first", "no declared path to end"},
 	} {
 		t.Run(test.warning, func(t *testing.T) {
-			dir := referenceCopy(t)
-			path := filepath.Join(dir, "factory.yaml")
-			data, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			put(t, dir, "factory.yaml", strings.ReplaceAll(string(data), test.old, test.next))
+			dir := fixtureCopy(t)
+			replace(t, dir, "factory.yaml", test.old, test.next)
 			f, err := Load(dir)
 			if err != nil {
 				t.Fatal(err)
@@ -292,21 +278,22 @@ func TestWorkflowDiagnosticsAreWarnings(t *testing.T) {
 }
 
 func TestComposedPromptLimit(t *testing.T) {
-	dir := referenceCopy(t)
-	put(t, dir, workerPath("spec"), "---\nworkerRole: spec\n---\nA")
+	dir := fixtureCopy(t)
+	replace(t, dir, "factory.yaml", "shared.md", "long.md")
+	put(t, dir, workerPath("a"), "---\nworkerRole: custom\n---\nA")
 	stage := strings.Repeat("é", 9997) // One worker character and two separating newlines.
-	put(t, dir, "stages/spec.md", stage)
+	put(t, dir, "long.md", stage)
 	if _, err := Load(dir); err != nil {
 		t.Fatal(err)
 	}
-	put(t, dir, "stages/spec.md", stage+"x")
+	put(t, dir, "long.md", stage+"x")
 	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "10000") {
 		t.Fatalf("expected the composed prompt to exceed 10000 characters, got %v", err)
 	}
 }
 
 func TestUnsafeFactoryTree(t *testing.T) {
-	dir := referenceCopy(t)
+	dir := fixtureCopy(t)
 	if err := os.Symlink(t.TempDir(), filepath.Join(dir, "unsafe")); err != nil {
 		t.Skip(err)
 	}
@@ -315,10 +302,14 @@ func TestUnsafeFactoryTree(t *testing.T) {
 	}
 }
 
-func TestRevisionLoopWithExit(t *testing.T) {
-	dir := referenceCopy(t)
-	replace(t, dir, "factory.yaml", "- stage: spec", "- stage: triage\n          when: The requester supplied new input.\n        - stage: spec")
-	if _, err := Load(dir); err != nil {
+func TestBlueprintCycleWithExit(t *testing.T) {
+	dir := fixtureCopy(t)
+	replace(t, dir, "factory.yaml", "to: end", "to: [{stage: first, when: Repeat}, {stage: end, when: Done}]")
+	f, err := Load(dir)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if warnings := f.Warnings(); len(warnings) != 0 {
+		t.Fatal(warnings)
 	}
 }

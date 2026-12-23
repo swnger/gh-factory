@@ -1,0 +1,4 @@
+---
+workerRole: custom
+---
+Worker A.

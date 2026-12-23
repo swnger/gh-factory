@@ -9,8 +9,21 @@ import (
 	"testing"
 )
 
+func TestStarterGeneratedFilesAreCurrent(t *testing.T) {
+	f, err := Load("../../examples/starter-factory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.GenerateSkills("../../.github/skills", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.GenerateAutomations(true); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSkillsSafetyAndDrift(t *testing.T) {
-	dir := referenceCopy(t)
+	dir := fixtureCopy(t)
 	put(t, dir, ".copilot-factory.lock.json", "private-lock-id")
 	put(t, dir, "skills/build/SKILL.md", "---\nname: build\ndescription: How to build offline.\n---\nRun the build.\n")
 	put(t, dir, "skills/build/scripts/build.sh", "#!/bin/sh\nmake\n")
@@ -113,7 +126,7 @@ func TestSkillsSafetyAndDrift(t *testing.T) {
 }
 
 func TestSkillsSymlinks(t *testing.T) {
-	f, err := Load(referenceCopy(t))
+	f, err := Load(fixtureCopy(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +157,7 @@ func TestSkillsSymlinks(t *testing.T) {
 }
 
 func TestOrchestrationSkillReplacesGeneratedForeman(t *testing.T) {
-	f, err := Load(referenceCopy(t))
+	f, err := Load(fixtureCopy(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,13 +189,13 @@ func TestOrchestrationSkillReplacesGeneratedForeman(t *testing.T) {
 
 func TestGenerateRefusesUnsafeOutputsBeforeWriting(t *testing.T) {
 	for _, tc := range []struct{ kind, path string }{
-		{"symlink", "skills/technical-writing/link"},
-		{"handwritten", "skills/technical-writing"},
+		{"symlink", "skills/factory-orchestration/link"},
+		{"handwritten", "skills/factory-orchestration"},
 		{"symlink", "hooks/gh-factory.json"},
 		{"directory", "hooks/gh-factory.json"},
 	} {
 		t.Run(tc.kind+"/"+tc.path, func(t *testing.T) {
-			dir := referenceCopy(t)
+			dir := fixtureCopy(t)
 			put(t, dir, ".git", "worktree")
 			f, err := Load(dir)
 			if err != nil {
@@ -191,7 +204,7 @@ func TestGenerateRefusesUnsafeOutputsBeforeWriting(t *testing.T) {
 			if _, err := f.Generate(false); err != nil {
 				t.Fatal(err)
 			}
-			put(t, dir, "rendered/spec.md", renderedPrefix+" stale")
+			put(t, dir, "rendered/alpha.md", renderedPrefix+" stale")
 			put(t, dir, ".github/skills/factory-orchestration/old.md", "obsolete")
 			path := filepath.Join(dir, ".github", tc.path)
 			if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
@@ -212,7 +225,7 @@ func TestGenerateRefusesUnsafeOutputsBeforeWriting(t *testing.T) {
 			if _, err := f.Generate(false); err == nil || !strings.Contains(err.Error(), path) {
 				t.Fatalf("expected a refusal for %s, got %v", path, err)
 			}
-			for path, want := range map[string]string{"rendered/spec.md": renderedPrefix + " stale", ".github/skills/factory-orchestration/old.md": "obsolete"} {
+			for path, want := range map[string]string{"rendered/alpha.md": renderedPrefix + " stale", ".github/skills/factory-orchestration/old.md": "obsolete"} {
 				if b, err := os.ReadFile(filepath.Join(dir, path)); err != nil || string(b) != want {
 					t.Errorf("partial generation changed %s", path)
 				}
@@ -222,8 +235,8 @@ func TestGenerateRefusesUnsafeOutputsBeforeWriting(t *testing.T) {
 }
 
 func TestForemanNeedsDescription(t *testing.T) {
-	dir := referenceCopy(t)
-	replace(t, dir, workerPath("foreman"), "description:", "x-note:")
+	dir := fixtureCopy(t)
+	replace(t, dir, workerPath("lead"), "description:", "x-note:")
 	f, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -231,37 +244,37 @@ func TestForemanNeedsDescription(t *testing.T) {
 	if err := f.GenerateSkills(t.TempDir(), false); err == nil || !strings.Contains(err.Error(), "description") {
 		t.Fatalf("expected a missing description, got %v", err)
 	}
-	f, err = Load(filepath.Join("..", "..", "examples", "repo-triage"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.GenerateSkills(t.TempDir(), false); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestRenderedAutomationDrift(t *testing.T) {
-	dir := referenceCopy(t)
+	dir := fixtureCopy(t)
+	f, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.GenerateAutomations(false); err != nil {
+		t.Fatal(err)
+	}
 	out := filepath.Join(dir, "rendered")
-	spec, retired := filepath.Join(out, "spec.md"), filepath.Join(out, "retired.md")
-	old, err := os.ReadFile(spec)
+	alpha, retired := filepath.Join(out, "alpha.md"), filepath.Join(out, "retired.md")
+	old, err := os.ReadFile(alpha)
 	if err != nil {
 		t.Fatal(err)
 	}
 	put(t, out, "retired.md", string(old))
 	put(t, out, "notes.md", "handwritten")
-	put(t, dir, "stages/spec.md", "Proposed design")
-	f, err := Load(dir)
+	replace(t, dir, workerPath("a"), "Worker A.", "Changed worker.")
+	f, err = Load(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	err = f.GenerateAutomations(true)
-	for _, want := range []string{"stale " + spec, "unexpected " + retired} {
+	for _, want := range []string{"stale " + alpha, "unexpected " + retired} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("want %q, got %v", want, err)
 		}
 	}
-	if strings.Contains(err.Error(), "triage.md") || strings.Contains(err.Error(), "notes.md") {
+	if strings.Contains(err.Error(), "beta.md") || strings.Contains(err.Error(), "notes.md") {
 		t.Fatalf("only the changed and retired automations differ: %v", err)
 	}
 	if err := f.GenerateAutomations(false); err != nil {
@@ -270,15 +283,15 @@ func TestRenderedAutomationDrift(t *testing.T) {
 	if err := f.GenerateAutomations(true); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(spec)
+	data, err := os.ReadFile(alpha)
 	if err != nil {
 		t.Fatal(err)
 	}
 	header, prompt, _ := strings.Cut(string(data), "\n---\n")
-	if prompt != f.Automations["spec"].Prompt || !strings.Contains(prompt, "Proposed design") {
+	if prompt != f.Automations["alpha"].Prompt || !strings.Contains(prompt, "Changed worker.") {
 		t.Fatal("rendered prompt differs from the deployed prompt")
 	}
-	for _, want := range []string{"name: Factory / Spec", "type: shared", "enabled: true", "  - github/issue_artifact_write", "factory:needs-spec"} {
+	for _, want := range []string{"name: Alpha", "type: shared", "enabled: true", "  - github/issue_read", "example"} {
 		if !strings.Contains(header, want) {
 			t.Fatalf("missing setting %q in\n%s", want, header)
 		}
@@ -286,11 +299,11 @@ func TestRenderedAutomationDrift(t *testing.T) {
 	if _, err := os.Stat(retired); !os.IsNotExist(err) {
 		t.Fatal("kept a missing automation")
 	}
-	put(t, out, "spec.md", "handwritten")
+	put(t, out, "alpha.md", "handwritten")
 	if err := f.GenerateAutomations(false); err == nil || !strings.Contains(err.Error(), "did not generate") {
 		t.Fatalf("expected user file protection, got %v", err)
 	}
-	for _, name := range []string{"notes.md", "spec.md"} {
+	for _, name := range []string{"notes.md", "alpha.md"} {
 		if data, _ := os.ReadFile(filepath.Join(out, name)); string(data) != "handwritten" {
 			t.Fatal("changed a handwritten file", name)
 		}

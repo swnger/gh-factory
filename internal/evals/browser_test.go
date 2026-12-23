@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -66,31 +65,31 @@ func TestBrowser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	git := gitCheckout(t)
-	var revs []Revision
-	for _, example := range []string{"starter-factory", "repo-triage"} {
-		if err := os.CopyFS(example, os.DirFS(filepath.Join(here, "../../examples", example))); err != nil {
-			t.Fatal(err)
-		}
-		if example == "repo-triage" {
-			path := filepath.Join(example, "factory.yaml")
-			data, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, append(data, "\nx-mission-control:\n  candidate_label: save for review\n"...), 0600); err != nil {
-				t.Fatal(err)
-			}
-		}
-		git("add", example)
-		git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--no-gpg-sign", "-qm", example)
-		rev, err := revision(t.Context(), "HEAD", example)
-		if err != nil {
-			t.Fatal(err)
-		}
-		revs = append(revs, rev)
+	gitCheckout(t)
+	// The graph needs a branch, an optional return edge and a completion dependency.
+	graph := Revision{
+		SHA: "def5678", Directory: ".", Name: "Graph fixture",
+		Files: map[string]string{"factory.yaml": "name: Graph fixture"},
+		Blueprint: Blueprint{
+			Start: map[string]any{"to": "triage"},
+			Order: []string{"triage", "plan", "implement", "review"},
+			Stages: map[string]map[string]any{
+				"triage":    {"to": []map[string]string{{"stage": "plan"}, {"stage": "implement"}}},
+				"plan":      {"to": "implement"},
+				"implement": {"to": "end"},
+				"review":    {"to": []map[string]string{{"stage": "implement", "when": "Repeat"}, {"stage": "end", "when": "Done"}}},
+			},
+		},
+		Automations: []Automation{
+			{Slug: "implement", Stage: "implement", Name: "Factory / Implementation", Enabled: true},
+			{Slug: "review", Stage: "review", Name: "Factory / Review", Enabled: true, Triggers: completionTrigger("implement")},
+		},
 	}
-	if err := os.WriteFile("starter-factory/.copilot-factory.lock.json", []byte(`{"version":1,"repository":"a/b","automations":{"issue-triage":"alpha","verify":"gamma"}}`), 0600); err != nil {
+	graph.MissionControl.CandidateLabel = "eval: candidate"
+	triage := triageRevision()
+	triage.MissionControl.CandidateLabel = "save for review"
+	revs := []Revision{graph, triage}
+	if err := os.WriteFile(".copilot-factory.lock.json", []byte(`{"version":1,"repository":"a/b","automations":{"issue-triage":"alpha","verify":"gamma"}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")

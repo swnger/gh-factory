@@ -2,7 +2,6 @@ package evals
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -36,20 +35,29 @@ func TestLiveOlderPages(t *testing.T) {
 	}
 }
 
-func TestLiveTriage(t *testing.T) {
+func completionTrigger(slug string) []map[string]any {
+	return []map[string]any{{"event": "automation_completed", "filter": map[string]any{"automation_ids": []string{slug}}}}
+}
+
+// Match the task names returned by testdata/gh.go, independent of the examples.
+func triageRevision() Revision {
+	r := Revision{
+		SHA: "abc1234", Directory: "triage", Name: "Repo Triage Factory",
+		Files: map[string]string{"factory.yaml": "name: Repo Triage Factory"},
+		Automations: []Automation{
+			{Slug: "issue-triage", Name: "Issue Triage", Enabled: true, Triggers: []map[string]any{{"event": "issue_opened"}}},
+			{Slug: "pr-followup", Name: "PR Follow-up", Enabled: true, Triggers: completionTrigger("issue-triage")},
+		},
+	}
+	r.MissionControl.CandidateLabel = "eval: candidate"
+	return r
+}
+
+func TestLiveTaskAttribution(t *testing.T) {
 	fakeGitHub(t)
-	here, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	git := gitCheckout(t)
-	if err = os.CopyFS("triage", os.DirFS(filepath.Join(here, "../../examples/repo-triage"))); err != nil {
-		t.Fatal(err)
-	}
-	git("add", "triage")
-	git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--no-gpg-sign", "-qm", "Factory")
-	rev, err := revision(t.Context(), "HEAD", "triage")
-	if err != nil {
+	gitCheckout(t)
+	rev := triageRevision()
+	if err := os.Mkdir(rev.Directory, 0700); err != nil {
 		t.Fatal(err)
 	}
 	repo := githubapi.Repo{Owner: "a", Name: "b", Host: "octo.ghe.com"}

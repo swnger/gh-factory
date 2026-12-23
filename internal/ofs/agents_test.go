@@ -11,7 +11,7 @@ func TestAgentsPlanAndApply(t *testing.T) {
 	root := t.TempDir()
 	put(t, root, ".git/HEAD", "")
 	dir := filepath.Join(root, "nested", "factory")
-	if err := os.CopyFS(dir, os.DirFS(referenceDir)); err != nil {
+	if err := os.CopyFS(dir, os.DirFS(fixtureDir)); err != nil {
 		t.Fatal(err)
 	}
 	f, err := Load(dir)
@@ -28,18 +28,15 @@ func TestAgentsPlanAndApply(t *testing.T) {
 	}
 	for _, want := range []string{
 		"How this factory works", strings.TrimSpace(f.source.Description),
-		`a_triage --> a_spec`, `a_spec --> a_implement`, "not verified handoffs", "Declared gates, not enforced: plan_approval",
-		"a_implement --> a_review", "a_review --> a_implement", "automation completed [implement]",
-		"factory:spec-input", "factory:revise", "factory:review",
+		"a_alpha --> a_beta", "Declared gates, not enforced: choice",
+		"issue labeled example", "automation completed [alpha]",
 	} {
 		if !strings.Contains(preview, want) {
 			t.Errorf("missing %q in %s", want, preview)
 		}
 	}
-	for _, absent := range []string{"verify", "remediate", "observer", "pull_request_", "human: factory:ready"} {
-		if strings.Contains(preview, absent) {
-			t.Fatal("wrong enabled routes", preview)
-		}
+	if strings.Contains(preview, "extra") {
+		t.Fatal("included disabled automation", preview)
 	}
 	if written, err := f.ReconcileAgents(true); err != nil || written != preview {
 		t.Fatalf("apply differs from plan: %s %v", written, err)
@@ -60,7 +57,7 @@ func TestAgentsPlanAndApply(t *testing.T) {
 }
 
 func TestAgentsRefusesUnsafeReplacement(t *testing.T) {
-	dir := referenceCopy(t)
+	dir := fixtureCopy(t)
 	put(t, dir, ".git/HEAD", "")
 	f, err := Load(dir)
 	if err != nil {
