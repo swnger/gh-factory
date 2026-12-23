@@ -286,7 +286,6 @@ each step, the labels and how to recover failed work.
 
 Try these in a test repository before you depend on them:
 
-- The current prompts. Our live tests used earlier wording.
 - A Slack request beyond Triage, and any request from Teams. The Slack test
   ended at the proposal.
 - A manual `factory:autofix` request after both automatic fixes.
