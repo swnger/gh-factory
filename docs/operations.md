@@ -211,7 +211,14 @@ generate a skill from an import.
 
 ## Use automation groups
 
-Support for GitHub's automation groups is experimental. Add
-`--experimental-groups` to `validate --live`, `plan`, `apply` or `import`.
-Without this option, the tool does not change groups or their members.
-With it, `import` can also select `--group ID` or `--ungrouped`.
+**Manage groups in GitHub's web UI.** GitHub documents the
+[automation tags endpoint](https://docs.github.com/en/rest/agent-automations/agent-automations#list-automation-tags-in-a-repository),
+but our [live requests](https://github.com/swnger/gh-factory/pull/2) returned
+`404` with an empty body even when ordinary automation requests succeeded.
+GitHub can return this response when a feature is disabled during rollout.
+
+By default, `gh factory` leaves groups and memberships untouched. The
+experimental flag opts into those API calls. To check access without
+changing anything, run `gh factory validate --live --experimental-groups`.
+The flag also applies to `plan`, `apply` and `import`. With it, `import`
+can select `--group ID` or `--ungrouped`.
