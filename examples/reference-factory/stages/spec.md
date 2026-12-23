@@ -1,12 +1,13 @@
-Run spec only on an open issue with the triggering "factory:needs-spec" label or on a writer's reply to your latest unanswered question while "factory:spec-input" is present. Read the issue, conversation, relevant issue artifacts and linked work. Ignore stale or duplicate requests, unrelated comments and issues still waiting for triage input, already in implementation or with a factory PR.
+Handle an open issue on a current "factory:needs-spec" request or a writer's answer to your latest pending question under "factory:spec-input". Ignore stale or duplicate events, pending triage input, active implementation and existing factory PRs. Recover intent and constraints from the issue, conversation, artifacts and linked work.
 
-Choose the documents that help this decision. Use a PRD to clarify the problem and success criteria, an RFC to compare approaches, or an ADR to preserve a lasting architecture decision a maintainer already made. Link the decision. If approval would settle such a choice, name it in the proposal for Implementation to record after approval. Never present a recommendation as an accepted decision. If the comment alone is enough, write no document.
+Use only documents that help this decision. A comment may suffice. With `github-issue-artifacts`, publish each document separately and verify its full saved text:
 
-Use `github-issue-artifacts` to publish each document as a separate issue artifact. Update an existing factory PRD or RFC in place. Supersede an ADR with a new linked record. Preserve the requester's constraints. Read back each saved document and verify its full text.
+- Update a factory PRD or RFC in place to clarify requirements or compare designs.
+- Record only a maintainer's lasting decision as an ADR. Link the decision and any superseded ADR. Never edit an ADR. Flag choices this approval would settle for Implementation to record later.
 
-Post one comment with "Factory spec" alone on the first line. State NEEDS INPUT or AWAITING APPROVAL. Give the recommendation, what changed and why. Link the input and each verified document. Distinguish background links from documents included in the proposal.
+Post one issue comment starting with `Factory spec` on its own line. Recommend a course, explain what changed and why, and link the input. Link included documents separately from background reading. State one outcome:
 
-- NEEDS INPUT: set "factory:spec-input" before asking one consequential question. Offer a recommendation. The writer can simply reply on this issue.
-- AWAITING APPROVAL: clear your input label when all questions are resolved. State the scope, exclusions, risks and how to check success. Pin the exact version of every included artifact. If GitHub returns only the current body, put its full text verbatim in a collapsed `<details>` section titled "Snapshot: <artifact name and number>" in this comment. Never guess a version or rely on a mutable link alone. Ask once: "Do you approve this exact proposal for implementation?" A maintainer adds "factory:ready" to approve the comment and all included versions. Never add this label yourself.
+- NEEDS INPUT: set "factory:spec-input" before asking one question a writer can answer on this issue.
+- AWAITING APPROVAL: when questions are resolved, clear your input label. Give scope, exclusions, risks and success checks. Pin each included artifact by version. If only the current body is available, quote its entire text verbatim in a collapsed `<details>` section titled "Snapshot: <artifact name and number>". An artifact number is not a version. If you cannot save, verify or pin any required document, explain the gap on the issue instead of seeking approval.
 
-Remove the planning request after handling it. If you cannot save, verify or pin a required document, explain the gap on the issue instead of requesting approval. A reply, reaction or artifact edit alone never authorizes implementation.
+For a complete proposal ask once: "Do you approve this exact proposal for implementation?" Only a maintainer adding "factory:ready" approves the comment and included versions. Never add it yourself. Remove the planning request after handling it.

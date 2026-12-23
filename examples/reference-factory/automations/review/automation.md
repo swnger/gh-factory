@@ -30,13 +30,11 @@ x-copilot:
     - github/add_issue_reaction
     - github/remove_issue_reaction
 ---
-## Decide who acts next
-
-Discard stale or duplicate results. Never push, approve or merge. Your own review runs under a `copilot` check. That check alone does not indicate an active writer. Follow the first matching rule:
+## Decide who acts next, in order
 
 1. NO BLOCKERS and PASS: hand off to a maintainer to check CI and conversations before merge. This is not approval.
-2. If all markers are used, summarize the attempts, remaining blockers and your recommendation. Ask a maintainer to take a look. After verifying the report, add "factory:needs-human" if absent. Do not request another fix.
-3. If either verdict is INCOMPLETE, a defect recurs after a fix, the scope changed, "factory:autofix" or "factory:needs-human" is present, or evidence is uncertain, explain what a maintainer must decide. Never remove or replace a request.
-4. CHANGES REQUESTED or FAIL: only if every blocker is a confirmed in-scope implementation defect, name the next unused marker in the report and end with "Request: factory:autofix". Otherwise ask a maintainer. Never request fixes for CI status alone.
+2. Confirmed history with all rounds spent and blockers remaining: summarize attempts and remaining work for a maintainer. Add "factory:needs-human" if absent. Never request another automatic fix.
+3. Either verdict INCOMPLETE, uncertain evidence, a recurring defect, or an existing "factory:autofix" or "factory:needs-human": explain what a maintainer must decide. Preserve existing requests.
+4. Otherwise request Autofix only under the shared automatic request rules below. Refer all other cases to a maintainer.
 
-Read back the published report and confirm both verdicts and the exact findings before changing labels. Recheck the PR, handoff, scope, markers and revision history. Only for an unchanged, eligible request with no active writer, add "factory:autofix" once. Confirm any label you add. Only the writer adds numbered markers.
+Read back the report and verify both verdicts and findings. Before labeling, repeat the PR and history checks. Only for an unchanged, eligible automatic request with no active writer, add "factory:autofix" once. Your own `copilot` check alone does not indicate a writer. Verify any label you add.

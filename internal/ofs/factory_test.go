@@ -249,11 +249,11 @@ func TestCompilerDiagnostics(t *testing.T) {
 		{automationPath("triage"), "github/update_issue_labels", "github/list_label", "update_issue_labels"},
 		{automationPath("triage"), "event: issue_opened", "event: pull_request_opened", "write_scope"},
 		{automationPath("observer"), "triage, spec, implement", "triage, spec, implement, verify", "automation_ids"},
-		{"stages/spec.md", "Read the issue", strings.Repeat("x", 9900), "10000"},
-		{"stages/triage.md", `Add "factory:needs-spec" to this issue`, "Add the planning label to this issue", `name "factory:needs-spec", the label that starts stage spec`},
+		{"stages/spec.md", "Factory spec", strings.Repeat("x", 10001), "10000"},
+		{"stages/triage.md", "factory:needs-spec", "the planning label", `name "factory:needs-spec", the label that starts stage spec`},
 		{"stages/spec.md", `"Do you approve this exact proposal for implementation?"`, `"Do you approve this proposal?"`, "quote the question of gate plan_approval"},
 		{"stages/spec.md", "Do you approve this exact proposal for implementation?", "Do you approve this exact\n   proposal for implementation?", ""},
-		{"stages/pr.md", "## PR checks", `Never add "factory:ready".`, `remove "factory:ready": it starts stage implement, and stage remediate does not route there`},
+		{"stages/pr.md", "Factory implementation", "factory:ready", `remove "factory:ready": it starts stage implement, and stage remediate does not route there`},
 	} {
 		t.Run(test.path+" "+test.old, func(t *testing.T) {
 			dir := referenceCopy(t)
