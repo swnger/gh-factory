@@ -10,8 +10,9 @@ When you change a prompt, [compare the recorded outputs](docs/evals.md#compare-t
 of both versions on the same test cases.
 
 > **Proof of concept.** GitHub's new automations API doesn't yet expose
-> everything in the web UI. Set AI credit limits in **Agents → Automations**.
-> CLI support for [automation groups](docs/operations.md#use-automation-groups) is experimental.
+> everything the web UI offers. For example, AI credit limits and
+> [automation groups](docs/operations.md#use-automation-groups) are not yet
+> supported by the standard API.
 
 [Try offline](#try-it-offline) · [Write a factory](docs/copilot-profile.md#define-a-factory) · [Costs and limits](#go-live)
 
