@@ -1,4 +1,4 @@
-# <img src="docs/logo.svg" alt="" width="32" height="32"> gh-factory
+# <img src="internal/evals/icon.svg" alt="" width="32" height="32"> gh-factory
 
 `gh factory` turns a workflow in your Git repository into GitHub Copilot
 automations. You write the workflow in YAML and Markdown. Copilot does the

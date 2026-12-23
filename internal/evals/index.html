@@ -5,13 +5,9 @@
 <title>Mission Control</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
-/* Geist Sans and Geist Mono, bundled under the SIL Open Font License (fonts/OFL.txt). */
-@font-face{font-family:"Geist";src:url(fonts/Geist-Regular.woff2) format("woff2");font-weight:400;font-style:normal;font-display:swap}
-@font-face{font-family:"Geist";src:url(fonts/Geist-Medium.woff2) format("woff2");font-weight:500;font-style:normal;font-display:swap}
-@font-face{font-family:"Geist";src:url(fonts/Geist-SemiBold.woff2) format("woff2");font-weight:600;font-style:normal;font-display:swap}
-@font-face{font-family:"Geist Mono";src:url(fonts/GeistMono-Regular.woff2) format("woff2");font-weight:400;font-style:normal;font-display:swap}
-@font-face{font-family:"Geist Mono";src:url(fonts/GeistMono-Medium.woff2) format("woff2");font-weight:500;font-style:normal;font-display:swap}
-@font-face{font-family:"Geist Mono";src:url(fonts/GeistMono-SemiBold.woff2) format("woff2");font-weight:600;font-style:normal;font-display:swap}
+/* Variable faces from geist@1.10.0, SIL Open Font License (fonts/OFL.txt). */
+@font-face{font-family:"Geist";src:url(fonts/Geist-Variable.woff2) format("woff2");font-weight:400 600;font-display:swap}
+@font-face{font-family:"Geist Mono";src:url(fonts/GeistMono-Variable.woff2) format("woff2");font-weight:400 600;font-display:swap}
 *{box-sizing:border-box}
 /* Neutral and status colors: GitHub Primer Primitives, MIT License, Copyright (c) 2018 GitHub Inc. https://github.com/primer/primitives */
 :root{color-scheme:light dark;--paper:var(--background,#fff);--ink:var(--foreground,#1f2328);--sub:var(--muted-foreground,#59636e);--line:var(--border,#d1d9e0);--wash:var(--card,#f6f8fa);--hover:var(--muted,#eff2f5);--accent:var(--chart-1,#7637eb);--linkInk:var(--link,#5620d5);--good:var(--success,#1a7f37);--bad:var(--destructive,#d1242f);--wait:var(--warning,#9a6700);--half:color-mix(in srgb,var(--ink) 30%,var(--paper));--guide:color-mix(in srgb,var(--line) 70%,transparent);--net:var(--grid,var(--line));--wire:color-mix(in srgb,var(--accent) 80%,var(--ink));--sans:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--regular:400;--medium:500;--semibold:600;--pad:28px}

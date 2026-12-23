@@ -50,7 +50,6 @@ const pre = (x) => `<pre>${esc(typeof x === "string" ? x : JSON.stringify(x, nul
 const disclosure = (label, body, c = "") =>
   `<details class="${c}"><summary>${label}</summary><div class="dbody">${body}</div></details>`;
 const details = (label, x) => disclosure(esc(label), pre(x));
-const hint = (x) => note(x);
 const elapsed = (t) =>
   t < 0
     ? "Unknown"

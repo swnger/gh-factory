@@ -278,8 +278,7 @@ test("pages use the bundled Geist faces and only the three type weights", async 
   const loaded = await page.evaluate(() =>
     [...document.fonts].filter((f) => f.status === "loaded").map((f) => `${f.family} ${f.weight}`),
   );
-  for (const face of ["Geist 400", "Geist 500", "Geist 600", "Geist Mono 400"])
-    assert.ok(loaded.includes(face), `${face} did not load: ${loaded}`);
+  assert.deepEqual(loaded.sort(), ["Geist 400 600", "Geist Mono 400 600"]);
 });
 
 test("visible tabs poll running tasks every 15 seconds and refresh metadata every minute", async () => {
