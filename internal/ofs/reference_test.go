@@ -160,6 +160,15 @@ func TestReferenceHandoffs(t *testing.T) {
 	require("review remediate", "factory:needs-human", "Request: factory:autofix",
 		"CHANGES REQUESTED + PASS", "CHANGES REQUESTED + FAIL", "NO BLOCKERS + FAIL")
 	require("review", "Head SHA", "Base SHA", "Review:", "Verification:", "INCOMPLETE")
+	// The shared Autofix eligibility rule mentions the same verdicts and label.
+	review := strings.TrimSuffix(f.Automations["review"].Prompt, shared)
+	if !slices.ContainsFunc(strings.Split(review, "\n"), func(rule string) bool {
+		return strings.Contains(rule, "factory:needs-human") &&
+			strings.Contains(rule, "CHANGES REQUESTED") && strings.Contains(rule, "NO BLOCKERS + FAIL")
+	}) {
+		t.Error("review: after the last round, escalate both blockers and verification-only failures to factory:needs-human")
+	}
+
 	// A draft can start Review immediately. Check each writer's publication
 	// order without counting references in the shared PR history checks.
 	for slug, sequence := range map[string][]string{

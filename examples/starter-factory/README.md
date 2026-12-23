@@ -30,7 +30,7 @@ labels added by Copilot.
 | Issue | `factory:ready` | A person with write access approves the latest proposal. |
 | PR | `factory:autofix` | Check for a manual or automatic revision request. The label alone cannot authorize a push. |
 | PR | `factory:autofix-1`, `factory:autofix-2` | Reserved automatic rounds. Never remove these. |
-| PR | `factory:needs-human` | Blockers remain after the last round. A maintainer can clear this after resolving them. |
+| PR | `factory:needs-human` | Review confirmed all rounds are spent and reported `CHANGES REQUESTED` or `NO BLOCKERS + FAIL`. A maintainer can clear the label after resolving the problem. |
 
 ```sh
 gh label create factory:triage

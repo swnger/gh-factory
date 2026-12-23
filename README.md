@@ -90,8 +90,9 @@ issue in their own words. The waiting stage listens for that reply. Triage
 can request Specification if the requester authorized planning.
 
 Review can request two automatic rounds per PR. Autofix reserves each round
-before pushing. Even a failed push spends the round. If blockers remain
-after the last round, Review adds `factory:needs-human`.
+before pushing. Even a failed push spends the round. Once Review confirms
+that all rounds are spent, it adds `factory:needs-human` for
+`CHANGES REQUESTED` or `NO BLOCKERS + FAIL`.
 
 You can also ask Copilot for help. The **factory-orchestration** skill tells it how to file
 work, check progress and find the decisions that wait for you.

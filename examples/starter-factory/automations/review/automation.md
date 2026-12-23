@@ -33,7 +33,7 @@ x-copilot:
 ## Decide who acts next, in order
 
 1. NO BLOCKERS and PASS: hand off to a maintainer to check CI and conversations before merge. This is not approval.
-2. Confirmed history with all rounds spent and blockers remaining: summarize attempts and remaining work for a maintainer. Add "factory:needs-human" if absent. Never request another automatic fix.
+2. CHANGES REQUESTED or NO BLOCKERS + FAIL, with history confirming all rounds are spent: summarize attempts and remaining work for a maintainer. Add "factory:needs-human" if absent. Never request another automatic fix.
 3. Either verdict INCOMPLETE, uncertain evidence, a recurring defect, or an existing "factory:autofix" or "factory:needs-human": explain what a maintainer must decide. Preserve existing requests.
 4. Otherwise request Autofix only under the shared automatic request rules below. Refer all other cases to a maintainer.
 
