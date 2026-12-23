@@ -180,8 +180,8 @@ func marker(dir string) string {
 	if err != nil {
 		return ""
 	}
-	if strings.HasPrefix(text, "---\n") {
-		_, text, _ = strings.Cut(text[3:], "\n---\n")
+	if _, body, err := Frontmatter(text); err == nil {
+		text = body
 	}
 	if !strings.HasPrefix(text, markerPrefix) {
 		return ""

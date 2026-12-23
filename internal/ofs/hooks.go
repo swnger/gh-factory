@@ -26,10 +26,8 @@ var cloudEvents = []string{
 	"sessionEnd", "sessionStart", "subagentStart", "subagentStop", "userPromptSubmitted", "userPromptTransformed",
 }
 
-type hookEvent struct {
-	name    string
-	entries []json.RawMessage
-}
+// Copilot orders commands within an event, not the events themselves.
+type hookEvents map[string][]json.RawMessage
 
 // readHooks reads each factory-level hook source. Copilot cloud agent loads
 // .github/hooks/*.json for every session in the repository, so the profile
@@ -42,19 +40,14 @@ func (s *source) readHooks(dir string) error {
 	if err != nil {
 		return err
 	}
+	s.hookEvents = hookEvents{}
 	for i, h := range s.Hooks {
 		path := fmt.Sprintf("factory.yaml hooks[%d]", i)
 		if h.Repository == nil {
 			return &targetError{fmt.Errorf("%s: set repository to the factory repository; Copilot reads hook files only from the repository", path)}
 		}
-		matches := 0
-		for _, r := range s.Repos {
-			if r.Repo == h.Repository.Repo && (h.Repository.Forge == "" || h.Repository.Forge == r.Forge) {
-				matches++
-			}
-		}
-		if matches != 1 {
-			return fmt.Errorf("%s repository: declare %s once in factory.yaml or specify codeForge", path, h.Repository.Repo)
+		if err := s.checkRepository(path+" repository", *h.Repository); err != nil {
+			return err
 		}
 		if h.Path == "" || strings.HasPrefix(h.Path, "/") || strings.Contains(h.Path, `\`) || slices.Contains(strings.Split(h.Path, "/"), "..") {
 			return fmt.Errorf("%s path: use a path relative to the repository root, with / separators and no .. segment", path)
@@ -125,13 +118,11 @@ func (s *source) readHookFiles(dir string) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
-		for _, e := range events {
-			i := slices.IndexFunc(s.hookEvents, func(have hookEvent) bool { return have.name == e.name })
-			if i < 0 {
-				s.hookEvents = append(s.hookEvents, hookEvent{name: e.name})
-				i = len(s.hookEvents) - 1
+		for name, commands := range events {
+			// Appending zero entries to a nil slice would publish null, which disables the file.
+			if len(commands) > 0 {
+				s.hookEvents[name] = append(s.hookEvents[name], commands...)
 			}
-			s.hookEvents[i].entries = append(s.hookEvents[i].entries, e.entries...)
 		}
 		found = true
 	}
@@ -143,7 +134,7 @@ func (s *source) readHookFiles(dir string) error {
 
 // parseHookFile rejects what Copilot cloud agent would drop, ignore or
 // disable, since an entry that does not run fails silently.
-func parseHookFile(text string) ([]hookEvent, error) {
+func parseHookFile(text string) (hookEvents, error) {
 	var doc map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(text), &doc); err != nil {
 		return nil, fmt.Errorf("expected a JSON object: %w", err)
@@ -160,7 +151,7 @@ func parseHookFile(text string) ([]hookEvent, error) {
 	if err := json.Unmarshal(doc["hooks"], &hooks); err != nil || hooks == nil {
 		return nil, fmt.Errorf("hooks: add an object of hook events")
 	}
-	var events []hookEvent
+	events := hookEvents{}
 	for _, name := range slices.Sorted(maps.Keys(hooks)) {
 		if !slices.Contains(cloudEvents, name) {
 			return nil, fmt.Errorf("hooks.%s: use an event that Copilot cloud agent runs: %s", name, strings.Join(cloudEvents, ", "))
@@ -178,7 +169,7 @@ func parseHookFile(text string) ([]hookEvent, error) {
 				return nil, fmt.Errorf("hooks.%s[%d].%w", name, i, err)
 			}
 		}
-		events = append(events, hookEvent{name, entries})
+		events[name] = entries
 	}
 	return events, nil
 }
@@ -283,11 +274,10 @@ func checkHookEntry(m map[string]any) error {
 	}
 }
 
-// HooksDir is the default output: .github/hooks in the factory's repository,
-// wherever the command runs.
 // HasHooks reports whether the factory declares any hook sources.
 func (f *Factory) HasHooks() bool { return len(f.source.hookDirs) > 0 }
 
+// HooksDir is .github/hooks in the factory's repository, wherever the command runs.
 func (f *Factory) HooksDir() (string, error) {
 	root, err := repositoryRoot(f.source.dir)
 	if err != nil {
@@ -313,15 +303,8 @@ func (f *Factory) GenerateHooks(dir string, check bool) error {
 	}
 	path := filepath.Join(dir, hookFile)
 	var want []byte
-	if len(f.source.hookDirs) > 0 {
-		events := map[string][]json.RawMessage{}
-		// Copilot rejects the whole file for a null event list, so omit empty events.
-		for _, e := range f.source.hookEvents {
-			if len(e.entries) > 0 {
-				events[e.name] = e.entries
-			}
-		}
-		if want, err = json.MarshalIndent(map[string]any{"version": 1, "hooks": events}, "", "  "); err != nil {
+	if f.HasHooks() {
+		if want, err = json.MarshalIndent(map[string]any{"version": 1, "hooks": f.source.hookEvents}, "", "  "); err != nil {
 			return err
 		}
 		want = append(want, '\n')

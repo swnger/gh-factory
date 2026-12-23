@@ -27,16 +27,14 @@ func labelNames(t trigger) []string {
 	}
 	return names
 }
+
+// label returns the entry's only label, or "" if a handoff cannot rely on it.
 func (e entry) label() string {
-	labels, _ := e.trigger.Filter["labels"].([]any)
-	if len(labels) != 1 {
+	labels := labelNames(e.trigger)
+	if len(labels) != 1 || labels[0] != strings.TrimSpace(labels[0]) {
 		return ""
 	}
-	label, _ := labels[0].(string)
-	if label != strings.TrimSpace(label) {
-		return ""
-	}
-	return label
+	return labels[0]
 }
 func resource(event string) string {
 	for _, prefix := range []string{"issue", "pull_request"} {

@@ -27,12 +27,8 @@ func (f *Factory) path() string {
 }
 
 func (f *Factory) mark(skill string) string {
-	end := frontmatterEnd(skill)
-	return skill[:end] + markerFrom + f.path() + markerEnd + skill[end:]
-}
-
-func frontmatterEnd(text string) int {
-	return 3 + strings.Index(text[3:]+"\n", "\n---\n") + len("\n---\n")
+	header, body, _ := Frontmatter(skill)
+	return "---" + header + "\n---\n" + markerFrom + f.path() + markerEnd + body
 }
 
 func (f *Factory) foremanSkill() (string, error) {

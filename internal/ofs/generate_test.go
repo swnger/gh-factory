@@ -404,7 +404,7 @@ func TestHooksRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	events, err := parseHookFile(string(data))
-	if err != nil || len(events) != 1 || events[0].name != "preToolUse" || len(events[0].entries) != 2 {
+	if err != nil || len(events) != 1 || len(events["preToolUse"]) != 2 {
 		t.Fatalf("generated file must parse as a source with only non-empty events: %v %s", err, data)
 	}
 }

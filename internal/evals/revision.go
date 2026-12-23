@@ -167,11 +167,9 @@ func revision(ctx context.Context, ref, dir string) (Revision, error) {
 		}
 		r.Files[file] = string(data)
 		if automation || kind == "workers" && name == "worker.md" {
-			text := ofs.NormalizeLineEndings(strings.TrimPrefix(string(data), "\uFEFF"))
-			front, ok := strings.CutPrefix(text, "---\n")
-			front, _, end := strings.Cut("\n"+front+"\n", "\n---\n")
-			if !ok || !end {
-				return r, fmt.Errorf("missing frontmatter in %s", file)
+			front, _, err := ofs.Frontmatter(r.Files[file])
+			if err != nil {
+				return r, fmt.Errorf("%s: %w", file, err)
 			}
 			if !automation {
 				var worker struct {

@@ -34,6 +34,20 @@ var lineEndings = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
 func NormalizeLineEndings(text string) string { return lineEndings.Replace(text) }
 
+// Frontmatter splits a Markdown source from disk or a Git revision. The
+// closing fence may end the file. Preserve all newlines in the prompt body.
+func Frontmatter(text string) (header, body string, err error) {
+	text = NormalizeLineEndings(strings.TrimPrefix(text, "\uFEFF"))
+	if !strings.HasPrefix(text, "---\n") {
+		return "", "", errors.New("missing frontmatter")
+	}
+	header, body, ok := strings.Cut(text[3:]+"\n", "\n---\n")
+	if !ok {
+		return "", "", errors.New("missing closing frontmatter fence")
+	}
+	return header, strings.TrimSuffix(body, "\n"), nil
+}
+
 func readText(path string) (string, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -42,24 +56,25 @@ func readText(path string) (string, error) {
 	if !utf8.Valid(b) {
 		return "", fmt.Errorf("%s: expected UTF-8", path)
 	}
-	text := NormalizeLineEndings(strings.TrimPrefix(string(b), "\uFEFF"))
-	return text, nil
+	return NormalizeLineEndings(strings.TrimPrefix(string(b), "\uFEFF")), nil
 }
+
 func readDoc(path, kind string, dst any) (string, error) {
 	text, err := readText(path)
 	if err != nil {
 		return "", err
 	}
+	return parseDoc(path, text, kind, dst)
+}
+
+func parseDoc(path, text, kind string, dst any) (string, error) {
 	header, body := text, ""
 	if strings.HasSuffix(path, ".md") {
-		if !strings.HasPrefix(text, "---\n") {
-			return "", fmt.Errorf("%s: missing frontmatter", path)
+		var err error
+		header, body, err = Frontmatter(text)
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", path, err)
 		}
-		head, tail, found := strings.Cut(text[3:]+"\n", "\n---\n")
-		if !found {
-			return "", fmt.Errorf("%s: missing closing frontmatter fence", path)
-		}
-		header, body = head, strings.TrimSuffix(tail, "\n")
 		if strings.TrimSpace(header) == "" {
 			header = "{}"
 		}
@@ -148,9 +163,8 @@ type source struct {
 	automations map[string]*automation
 	unsupported string
 	dir         string
-	// hookEvents holds every source's hook entries, in declared order.
-	hookEvents []hookEvent
-	hookDirs   []string
+	hookEvents  hookEvents
+	hookDirs    []string
 }
 
 type targetError struct{ error }
@@ -205,9 +219,14 @@ func readSkills(dir string) (map[string]map[string]string, error) {
 	}
 	result := map[string]map[string]string{}
 	for _, name := range names {
-		path := filepath.Join(root, name, "SKILL.md")
+		skill := filepath.Join(root, name)
+		path := filepath.Join(skill, "SKILL.md")
+		text, err := readText(path)
+		if err != nil {
+			return nil, err
+		}
 		var header struct{ Name, Description string }
-		body, err := readDoc(path, "skill", &header)
+		body, err := parseDoc(path, text, "skill", &header)
 		if err != nil {
 			return nil, err
 		}
@@ -217,12 +236,12 @@ func readSkills(dir string) (map[string]map[string]string, error) {
 		if name == "foreman" {
 			return nil, fmt.Errorf("%s: choose another name; the generated Foreman skill uses foreman", path)
 		}
-		files := map[string]string{}
-		err = filepath.WalkDir(filepath.Join(root, name), func(file string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
+		files := map[string]string{"SKILL.md": text}
+		err = filepath.WalkDir(skill, func(file string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || file == path {
 				return err
 			}
-			rel, err := filepath.Rel(filepath.Join(root, name), file)
+			rel, err := filepath.Rel(skill, file)
 			if err != nil {
 				return err
 			}
@@ -233,11 +252,6 @@ func readSkills(dir string) (map[string]map[string]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		text, err := readText(path)
-		if err != nil {
-			return nil, err
-		}
-		files["SKILL.md"] = text
 		result[name] = files
 	}
 	return result, nil
@@ -410,15 +424,22 @@ func (s *source) checkLayer(dir, path string, l layer) error {
 		}
 	}
 	for _, ref := range l.Required {
-		matches := 0
-		for _, r := range s.Repos {
-			if r.Repo == ref.Repo && (ref.Forge == "" || ref.Forge == r.Forge) {
-				matches++
-			}
+		if err := s.checkRepository(path+" requiredRepos", ref); err != nil {
+			return err
 		}
-		if matches != 1 {
-			return fmt.Errorf("%s requiredRepos: declare %s once in factory.yaml or specify codeForge", path, ref.Repo)
+	}
+	return nil
+}
+
+func (s *source) checkRepository(path string, ref repository) error {
+	matches := 0
+	for _, r := range s.Repos {
+		if r.Repo == ref.Repo && (ref.Forge == "" || ref.Forge == r.Forge) {
+			matches++
 		}
+	}
+	if matches != 1 {
+		return fmt.Errorf("%s: declare %s once in factory.yaml or specify codeForge", path, ref.Repo)
 	}
 	return nil
 }
