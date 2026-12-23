@@ -341,3 +341,8 @@ the skills in this repository.
 After you edit an example, run `gh factory plan --offline` with its folder.
 `init` copies `examples/starter-factory` into the program, so run
 `go build .` after you change that folder.
+
+## License
+
+`gh-factory` is available under the [MIT License](LICENSE). Bundled
+third-party schemas, skills and fonts retain their own licenses.
