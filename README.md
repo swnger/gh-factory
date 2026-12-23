@@ -68,24 +68,25 @@ Seven automations do the work. Each one starts a separate Copilot session,
 called a **run**. Runs share no memory. They read and write their decisions
 on the issue and the PR.
 
-| Automation | Starts when | Result |
+| Automation | Trigger | Expected result |
 | --- | --- | --- |
-| Triage | An issue opens | An answer, a question or a proposed change |
+| Triage | An issue opens or gets `factory:triage` | An answer, a question, a proposed change or a planning request |
 | Specification | Someone adds `factory:needs-spec` to the issue | A plan for a change that needs more thought |
 | Implementation | A person adds `factory:ready` to the issue | A draft PR |
 | Review | Copilot opens a PR, or its PR gets a new commit | Review and test results |
-| Autofix | Someone adds `factory:autofix` to the PR | One fix, pushed to the same PR |
+| Autofix | Someone adds `factory:autofix` to the PR | One authorized push to the same PR or a reason to stop |
 | Observer | Each day at 07:15 UTC, or when one of the first three fails | A report on stopped or failed work |
 | PR failures | Review or Autofix fails | A report with the next safe step |
 
 These automations ignore events from people who do not have write access.
 
-Triage and Specification can ask a question on the issue. Reply in your own
-words. Your reply starts the next run.
+While Triage or Specification waits for input, a writer can reply on the
+issue in their own words. The waiting stage listens for that reply. Triage
+can request Specification if the requester authorized planning.
 
-Triage can request Specification, and Review can request Autofix. Review can
-request two automatic fixes for each PR. If problems remain, it adds
-`factory:needs-human`.
+Review can request two automatic rounds per PR. Autofix reserves each round
+before pushing. Even a failed push spends the round. If blockers remain
+after the last round, Review adds `factory:needs-human`.
 
 You can also ask Copilot for help. The **Foreman** skill tells it how to file
 work, check progress and find the decisions that wait for you.
@@ -99,10 +100,11 @@ tool to merge.**
    `factory:ready`. This label approves that proposal and the document
    versions it lists. The automation accepts the label from any person with
    write access and ignores it from Copilot. Agree who in your team can add it.
-2. **Request a change, if necessary.** Describe the change in a PR comment.
-   Then add `factory:autofix`. This also works after the two automatic fixes.
-3. **Merge the PR.** First make sure that the review covers the newest commit
-   and shows `NO BLOCKERS` and `PASS`. Then check CI and open conversations.
+2. **Request a change, if necessary.** Wait until no writer or request is
+   active. Describe the change on the PR, then add `factory:autofix` once.
+   A verified human request takes priority even after the automatic limit.
+3. **Merge the PR.** Check for `NO BLOCKERS` and `PASS` in one review of the
+   current proposal, base and head. Then check CI and open conversations.
    The PR stays a draft until you mark it as ready. By default, GitHub runs CI
    on a Copilot PR only
    [after a person with write access approves it](https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/about-automations#security-and-safety).
@@ -120,6 +122,7 @@ to require reviews and CI checks.
 
 Try these in a test repository before you depend on them:
 
+- The current prompts. The live tests above used earlier wording.
 - Requests from Teams or Slack.
 - A manual `factory:autofix` request after both automatic fixes.
 - Two requests at the same time, or a repeated or outdated request.
@@ -301,11 +304,12 @@ of a prompt. See [Browse and evaluate factory runs](docs/evals.md).
 
 ## Develop and test
 
-Run these commands in the `gh-factory` folder. You need Node.js for the
-browser tests. The repository has no CI, so run the tests before you push.
+Run these commands in the `gh-factory` folder before pushing. Use Node.js 24.
+The Go suite skips browser and offline grading tests if their tools are missing.
 
 ```sh
 npm ci && npx playwright install chromium  # once, for the browser tests
+npm install -g @microsoft/vally-cli@0.23.0 # once, for the grading tests
 go vet ./...
 go test ./...
 node --test internal/evals/testdata/compare.test.cjs

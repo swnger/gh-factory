@@ -32,9 +32,10 @@ Create `workers/lead/worker.md`. Exactly one worker must have the Foreman role.
 ```markdown
 ---
 workerRole: foreman
+description: Summarizes new issues and finds related work. Use for issue intake.
 ---
-Search for existing work. For a new issue, prepare a draft for a writer.
-Report the issue link and next owner. Do not approve or merge.
+Summarize the request and its success criteria. Link related work when
+available. Identify the next decision and who can make it. Make no changes.
 ```
 
 Create `automations/intake/automation.md`. The directory name is the local
@@ -54,7 +55,7 @@ triggers:
 x-copilot:
   tools: [github/issue_read]
 ---
-Summarize the new issue in the run summary. Make no changes.
+Read the triggering issue. Put the result in the run summary.
 ```
 
 Use UTF-8 and one YAML mapping per file or frontmatter block. Give each
@@ -81,163 +82,134 @@ A stage target selects its worker through `blueprint.stages`. Do not add
 `worker`, `model`, `harness`, `runner`, `secrets`, `mcpServers` or
 `requiredRepos` to a stage automation.
 
-Put skills for every Copilot session in `skills/<name>/SKILL.md`, with a
-matching `name`, a `description` and instructions. Other files in the
-folder, such as scripts, belong to the skill. `gh factory plan`
-copies each folder whole into `.github/skills/<name>/`. Copilot offers a
-repository skill to every session, including code review, the CLI and
-chat, and loads it only when its description fits the task. So a skill
-never goes into a prompt and cannot carry a rule a worker must follow.
-
-The profile rejects `workers/<worker>/skills/`, because Copilot cannot
-limit a skill to one automation. Put a worker's rules in its worker file.
-
-Use inline stage instructions or a relative file such as
-`prompt: {file: stages/pr.md}`.
-The final run prompt must contain 1 to 10,000 characters.
+## Write prompts and skills
 
 The compiler adds no text to a prompt. It joins the worker body, the
-automation body and the stage procedure, in that order. Put the stage
-name, the entry check, the gate question and the next step in the worker
-file or the stage procedure. Write the session and evidence rules in each
-worker file, worded for its role, so you can change and evaluate one
-worker without touching the others. `inputs` and `outputs` are not part
-of the session prompt. `gh factory plan` writes
-each automation's settings and final prompt to `.github/automations/<slug>.md`
-for review, and `apply --yes` refuses when a file is stale.
+automation body and the stage procedure, in that order. The result must have
+1 to 10,000 characters. `inputs` and `outputs` are not part of it. Give a
+stage procedure inline or as a relative file, such as
+`prompt: {file: stages/pr.md}`.
 
-For a Blueprint, `plan` previews and `apply` writes the repository map in
-the checkout's root `AGENTS.md`. It copies the authored `description` and
-stage `outputs`, lists enabled automation events and draws the resolved
-label routes. Dotted lines show possible PR events after publication.
-GitHub still checks the event filters. The map grants no tools or approvals.
-Keep one Blueprint per checkout. The CLI preserves instructions outside
-the `<!-- gh-factory:begin -->` and `<!-- gh-factory:end -->` lines and
-refuses ambiguous markers or a symlink. Commit the map for cloud sessions.
+Give each worker its goal, its limits and the evidence that shows success.
+Leave the approach to the model. Put shared limits in the worker and the
+handoff rules in the stage or automation that needs them. `gh factory plan`
+writes the final prompts to `.github/automations/` or, for a custom factory
+directory, its `rendered/` folder. `apply --yes` refuses stale files.
+
+Put skills in `skills/<name>/SKILL.md`, with a matching `name`, a
+`description` and instructions. Other files in the folder, such as scripts,
+belong to the skill. `gh factory plan` copies each folder to
+`.github/skills/<name>/`. Copilot offers these skills to every session in the
+repository, including code review, the CLI and chat, and loads one only when
+its description fits the task. A skill therefore cannot carry a rule that a
+worker must follow. The profile rejects `workers/<worker>/skills/`, because
+Copilot cannot limit a skill to one automation.
+
+For a Blueprint, `apply` writes a map of the factory to the checkout's root
+`AGENTS.md`, and `plan` previews it. The map copies the `description` and the
+stage `outputs`, lists the enabled events and draws the label routes. Dotted
+lines show possible PR events after publication. The map grants no tools or
+approvals. Keep one Blueprint per checkout. The CLI changes only the text
+between the `<!-- gh-factory:begin -->` and `<!-- gh-factory:end -->` lines
+and refuses ambiguous markers or a symbolic link.
 
 ## Connect events to stages
 
-See the [complete Blueprint](../examples/reference-factory/factory.yaml).
-Use the Foreman for `blueprint.worker`. Assign each leaf stage to a
-separate session. Give each stage an automation target, inputs, a procedure,
-outputs and an exit. A revision loop needs a path to `end`.
-Use `start.to` for intake. A stage can also have direct entry.
+The [reference factory](../examples/reference-factory/factory.yaml) is a
+complete Blueprint. Use the Foreman for `blueprint.worker` and `start.to` for
+intake. Give each leaf stage a separate worker session with an automation
+target, inputs, a procedure, outputs and an exit. A stage can also have direct
+entry. A revision loop needs a path to `end`.
 
 Use a single destination or an ordered list of `stage` and `when` pairs.
-Write the same conditions, in the same order, in the stage procedure.
-Tell the worker to follow the first match, and to stop and ask for
-clarification if evidence is missing or no condition matches.
-The compiler cannot prove that the prose matches the Blueprint.
+Write the same conditions, in the same order, in the stage procedure. Tell the
+worker to follow the first match, and to stop and ask if none matches. The
+compiler cannot prove that the prose matches the Blueprint.
 
-A session can request another stage on the same item. Give the destination
-one matching label trigger. Use one label and compatible query filters.
-Permit Copilot events explicitly. The source needs `github/update_issue_labels`.
-The compiler never grants a tool or increases write scope.
+### Request the next stage
+
+A session requests another stage on the same item with a label. Give the
+destination one trigger with one label, a compatible query filter and
+permission for Copilot events. The source needs `github/update_issue_labels`.
+The compiler never grants a tool or increases the write scope.
+
 Name the label in the stage procedure. Validation fails when a stage prompt
-omits a label that starts the stage or its next stage, omits a gate
-question, or names the label of a stage it does not route to.
+omits a label that starts the stage or its next stage, omits a gate question,
+or names the label of a stage it does not route to.
 
-For approval, put a named gate on the stage that publishes the proposal.
-Give the question and expected answer, and quote the question in the
-stage procedure. Refer to a conditional gate by name
-in the condition for the next stage. Use one destination label event that
-requires write access and excludes Copilot. GitHub checks who adds the
-label, so adding it is the approval of the latest proposal. A comment can
-narrow it in any words. The next session checks that the requirements did
-not change after the proposal and asks in a comment if they did. Manual
-entry cannot replace that event.
+### Ask for approval
 
-The reference triage and spec sessions use `issue_comment` filtered by
-`is:open label:"factory:triage-input"` or `is:open label:"factory:spec-input"`.
-The worker sets its own waiting label before asking a question. GitHub
-excludes Copilot replies and requires write access. Any matching comment
+Put a named gate on the stage that publishes the proposal. Give the question
+and the expected answer, and quote the question in the stage procedure. Name a
+conditional gate in the condition for the next stage. Use one label event that
+requires write access and excludes Copilot. GitHub checks who adds the label,
+so adding it approves the latest proposal. A manual run cannot replace that
+event. A maintainer can narrow the proposal before approval. The next
+session must verify the scope and each included document against its
+approved version or full snapshot. Permission to write an issue artifact
+does not restrict the worker to a particular document.
+
+OFS permits several ordered gates in one stage. The profile rejects them,
+because one label event cannot prove two answers. Use separate stages with
+separate human events.
+
+### Ask a question
+
+The reference triage and spec sessions set a waiting label, then ask. An
+`issue_comment` trigger with the filter `is:open label:"factory:triage-input"`
+or `is:open label:"factory:spec-input"` starts the next session. GitHub
+excludes Copilot replies and requires write access. Any comment that matches
 can start a billable session, so the worker checks that it answers the
-pending question. Spec can use the issue comment alone or include several
-issue artifacts in one proposal. Workers check each included version or full
-text snapshot before acting. Implementation has the issue artifact write tool
-to record an architecture decision after approval. The instruction to create
-only that record does not lock the other documents.
+question.
 
-Workers can signal activity with reactions on the triggering issue, PR or
-request comment. Reactions have no role in routing or approval. Both observers
-remain read-only.
+### Publish to an existing PR
 
-For example, this valid OFS gate list requires two ordered pauses.
+Without a person, a Blueprint can publish only through one route: a `review`
+worker on PR open or synchronize events hands off to an `implement` worker on a
+single label of the same PR. Both need writer-only actors, trigger scope and
+the label tool. The compiler limits their tools:
 
-```yaml
-gates:
-  design: {prompt: "Approve the design?", outputs: APPROVED}
-  release: {prompt: "Approve the release?", outputs: APPROVED}
-```
+| Tool | Reviewer | Writer |
+|---|---|---|
+| Read the PR, the issue, their artifacts and files. Search issues, comment, change labels and react to the PR. | Yes | Yes |
+| Write PR artifacts and upload attachments | Yes | No |
+| React to conversation or inline comments | No | Yes |
+| `report_progress` | No | Yes |
 
-The profile rejects this list. One label event cannot prove both responses.
-Use separate stages with separate human events. The profile also rejects
-nested execution, inline Foreman sessions and unsupported runtime settings.
-These include runners, active secrets, harness credentials, network policies,
-MCP server definitions, webhooks, scorers and benchmarks. The compiler
-resolves no shared Factory components, so it rejects `extends`, `params`,
-`agentDefaults`, `model: router:...`, `imports/`, `routers/` and
-`@<alias>` override paths.
+The compiler checks this configuration. The workers check the event, scope,
+verdicts and history at run time with
+[one shared procedure](../examples/reference-factory/stages/pr.md). They find
+the issue through the `Factory implementation` comment, because
+[Copilot can replace the PR description](https://github.blog/changelog/2025-11-05-copilot-coding-agent-now-supports-pull-request-templates/).
+The [implementation procedure](../examples/reference-factory/stages/implement.md)
+puts `Factory issue: #N` and `Closes #N` in the draft body. Check the
+[issue link](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)
+before merge. GitHub does not enforce the
+[round limit](../examples/reference-factory/README.md#request-or-check-a-revision)
+or guarantee a single writer.
 
-Do not use a transition list for parallel work. The reference reviewer
-checks the diff and runs verification in one session, separate from the
-writer. A human compares both verdicts and required CI for the current
-commits and proposal. GitHub cannot guarantee an automatic join,
-a suspended worker, a parent session or an atomic handoff. Keep required
-reviews and branch protection in GitHub. A prompt cannot enforce human identity.
+### Filter Copilot PRs
 
-## Identify the issue for a PR
+Use `author:@copilot` in PR event filters, and check the `copilot/task-` branch
+prefix in the worker. In our sandbox, two other filters failed:
 
-The reference factory uses `is:open author:@copilot` for PR open,
-synchronize and revision label events. One `remediate` automation targets the
-`implement` worker when a writer adds `factory:autofix`. It allows Copilot
-events too. GitHub filters triggers. The worker chooses what to fix from
-the PR, without looking up who added the label. A fresh, explicit request
-from a verified human writer takes priority. Only that request can authorize
-a manual push after the automatic limit. Otherwise, a current, unhandled
-factory report must name the next unused round. The worker rechecks the
-request and reserves `factory:autofix-1` or `factory:autofix-2` before pushing.
-If the final review still finds blockers, it adds `factory:needs-human`.
-These three labels record state only. GitHub does not enforce the limit.
+- With `author:app/copilot-swe-agent`, a push to a Copilot PR started no run.
+- With `head:copilot/task-` in the event filter, a push to a matching PR
+  started no run. The same qualifier works in a search, so the scheduled
+  observer uses it there.
 
-The only automatic publication route in a Blueprint is an explicit same-PR
-handoff from a `review` worker on open or synchronize to an `implement`
-worker on a single PR label. Both need writer-only actors, trigger scope and
-the label tool. Both may read the PR, issue, their artifacts and files,
-search issues, post a comment, react to the PR and change labels. Only the
-reviewer may write PR artifacts and use `upload_attachment` to add images and
-videos to them. Only the writer may react to conversation
-or inline comments and use `report_progress`.
-The compiler checks configuration. The PR workers check the event, handoff,
-scope, verdicts and history at run time. A completed run alone never requests a fix.
+### What the profile rejects
 
-Use `author:@copilot` in PR event filters. In the sandbox, a push to a
-Copilot PR started no run with `author:app/copilot-swe-agent`.
+The profile rejects nested stages, inline Foreman sessions, runners, active
+secrets, harness credentials, network policies, MCP server definitions,
+webhooks, scorers and benchmarks. It resolves no shared Factory components, so
+it also rejects `extends`, `params`, `agentDefaults`, `model: router:...`,
+`imports/`, `routers/` and `@<alias>` override paths.
 
-Check the branch in the worker. In the sandbox, a search with
-`head:copilot/task-` found the PR. With this qualifier in the event
-filter, a push to the same PR did not start the worker. The scheduled
-observer uses this qualifier only for search.
-
-Both PR automations use [one procedure](../examples/reference-factory/stages/pr.md).
-They search issue comments for the exact PR URL and check the Copilot
-author, branch, original commit and proposal. If the comment is late, an
-open event permits two more reads, then the workers check the linked issue
-for the handoff. Implementation already checked the proposal at the human
-gate. Neither PR worker needs the original label event or a separate approval
-comment. Both stop if they cannot verify the handoff or scope, or if a
-maintainer withdrew approval. The PR description alone cannot authorize a push.
-
-Review and verification cover the full PR diff from the merge base to
-the recorded head. The last commit can be empty. Use the PR base and
-head SHAs for the comparison. If local history is incomplete, check all
-pages of the PR file list. Report missing evidence as `INCOMPLETE`.
-
-The implementation worker still supplies the issue line required by
-[RFC 0001](rfcs/0001-ofs-blueprints.md#5-reference-workflow) and a closing
-reference. [Copilot can replace the PR description](https://github.blog/changelog/2025-11-05-copilot-coding-agent-now-supports-pull-request-templates/).
-Check the [GitHub issue link](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)
-before merge. A description edit alone cannot start the checks.
+Do not use a transition list for parallel work. GitHub cannot guarantee an
+automatic join, a suspended worker, a parent session or an atomic handoff.
+Keep required reviews and CI checks in branch protection, because a prompt
+cannot enforce human identity.
 
 ## Add hooks
 

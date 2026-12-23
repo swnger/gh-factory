@@ -1,11 +1,35 @@
 # Browse and evaluate factory runs
 
-Run `gh factory control` to start Mission Control, the local UI. Open the URL it prints to
-inspect historical sessions, save immutable inputs and check recorded outputs.
+**Mission Control** is a local UI for browsing runs, finding work that needs
+attention and grading saved outputs. It reads GitHub with your `gh` login.
+No eval command deploys a factory, changes an issue, runs a worker or calls
+a model to judge a result.
 
-Mission Control reads GitHub with your existing
-`gh` login. No eval command deploys a factory, changes an issue, runs a
-worker or invokes a model judge.
+## Start Mission Control
+
+Install the extension as in the [README](../README.md#install). Browsing
+requires read access to the repository's agent tasks. Only grading requires
+Node.js 22.15+ and the [Vally CLI](https://microsoft.github.io/vally/reference/cli/grade/).
+To grade, run `npm install -g @microsoft/vally-cli@0.23.0` before starting
+the UI. In the checkout of your factory, run:
+
+```sh
+repo=OWNER/REPO
+gh factory control -R "$repo"
+```
+
+Open the local URL it prints. Stop the server with Ctrl+C.
+
+- **History:** `-R` selects the repository to read. For Enterprise Cloud,
+  set `repo=octocorp.ghe.com/acme/payments` and use it with `control`,
+  `evals` and `evals grade`. The [repository selection rules](operations.md#choose-a-github-host)
+  apply independently of the deployment host in `factory.yaml`.
+- **Map:** Mission Control reads committed files, never uncommitted edits.
+  Give a folder, for example `gh factory control examples/repo-triage`, or
+  let it look for `factory.yaml` in `.github/factory/`, `.copilot-factory/`,
+  the Git root and `examples/reference-factory/`, in that order.
+- **Commits:** The first `--ref` supplies the map. Repeat `--ref` to choose
+  commits to compare. Without it, the UI uses HEAD and recent factory changes.
 
 ## Browse runs
 
@@ -34,37 +58,6 @@ repository. **Load older tasks** and **Include archived tasks** expand the list.
 Open an uninspected row to fetch its sessions. The map and log checks use
 inspected sessions only. Saving an eval set pins the exact evidence you selected.
 
-## Inspect an issue with a review and a re-review
-
-Build and install the extension as in the [README](../README.md). Run these
-commands from this clone with a recent GitHub CLI and read access to the
-repository's agent tasks. For grading, install Node.js 22.15+ and put the
-[Vally CLI](https://microsoft.github.io/vally/reference/cli/grade/) on `PATH`
-before starting the UI. Browsing needs neither Node nor Vally.
-
-```sh
-npm install -g @microsoft/vally-cli@0.23.0
-repo=OWNER/REPO
-gh factory control -R "$repo"
-```
-
-For Enterprise Cloud, set `repo=octocorp.ghe.com/acme/payments` and use it
-on **every** command that reads history: `control`, `evals` and
-`evals grade`. You can
-also use `GH_HOST=octocorp.ghe.com` with `-R acme/payments`. Evals follow
-the [CLI repository selection rules](operations.md#choose-a-github-host)
-independently of the blueprint's deployment host. The UI includes the host
-in copied commands, even for GitHub.com.
-
-Open the loopback URL printed by the CLI. Stop it with Ctrl+C. `-R` identifies
-the **history** repository. The **reference** comes from local Git commits in
-the current checkout, never uncommitted edits. To use a
-different factory, give its folder, for example `gh factory control examples/repo-triage`.
-Without a folder, Factory looks for `factory.yaml` in `.github/factory/`,
-`.copilot-factory/` (for older commits), the Git root, then `examples/reference-factory/` for older checkouts of this project.
-The first `--ref` supplies the map. Repeat `--ref` to choose comparison commits.
-Otherwise the UI uses HEAD and recent factory changes.
-
 The map shows stages in definition order, including nested scopes, and
 automations that run independently of a blueprint. Select a stage to see its
 gates, routes and triggers. Route links show blueprint transitions, explicit
@@ -72,41 +65,38 @@ gates, routes and triggers. Route links show blueprint transitions, explicit
 and another accepts the event from Copilot. Highlighting means the sessions
 ran consecutively in a recording. It does not prove a handoff.
 
-The following example uses the review automation in this project's factory:
+## Grade recorded outputs
 
-1. Substitute your repository above. **Overview** shows
-   the map and the discovered runs. **Needs attention** links to execution
-   signals and to checks that failed in each set's latest recording grade.
-   Open a run to see its timeline, trigger, GitHub history and any available
-   result comment and session log. The
-   session state says whether the worker completed, not whether its grade passed.
-   Browser Back returns to the previous view. Copy the address to reopen the
-   selected stage, session and tab, saved set, experiment trial or study on this server.
-2. Choose **Review** on the blueprint, check both review rows of the issue and
+This example checks that a review found a defect and the next review
+accepted the fix. It uses the reference factory's Review automation.
+
+1. On **Overview**, open a run to see its timeline, trigger, GitHub history
+   and any available result comment and session log. The session state says
+   whether the worker finished. Use Back to return to the map.
+2. Choose **Review** on the map, check both review rows of the issue and
    choose **Create eval set**. You can also choose **Add to eval set** on a
    session in its run. Name the set. Optionally link it to a study created
    under **Evals**.
-3. Enter checks for each session. For example, if you independently verified a
+3. Enter checks for each session. Each line is a case-sensitive substring.
+   Prefix it with `!` to require absence. If you independently verified the
    defect and its fix, require `Review: CHANGES REQUESTED` on the first review
    and `Review: NO BLOCKERS` on the second. Include the full `Head SHA:` line
    when checking the commit, since a later review may mention earlier commits.
 4. Choose **Save set**, then **Grade 2 cases**. Inspect each trial's
    output, check evidence, grading inputs and Vally trajectory. **Open session**
-   opens the pinned session. Choose **Edit in a copy** to change
-   checks. Studies link existing
-   sets and experiments, so one recording can answer several questions.
-5. In a run, choose **Grade the whole run as one case** to freeze all recorded
-   sessions as one case. For
-   example, require `Factory revision` and `Review: NO BLOCKERS` on separate
-   lines. A full-run grade checks the result comments together in session-start order.
-   It cannot verify that one worker consumed another worker's output. A
-   selected whole run replaces its single sessions in the selection.
-6. A session without a matching result comment can't be graded from the recording.
-   Choose **Select for import** on it, or **Select the whole run for import**,
-   to freeze it as a case. Its set then leads to **Compare revisions**, where
-   you import outputs recorded for each commit.
+   opens the pinned session. Choose **Edit in a copy** to change checks.
+   Studies link sets and experiments so that one recording can answer
+   several questions.
 
-Each line is a case-sensitive substring. Prefix it with `!` to require absence.
+**Grade the whole run as one case** replaces the individual sessions in
+your selection. It checks their result comments together in session-start
+order. For example, require `Factory revision` and `Review: NO BLOCKERS` on
+separate lines. This cannot verify that one worker used another's output.
+
+**Missing result comment?** Choose **Select for import** on that session or
+**Select the whole run for import**. The saved set leads to **Compare
+revisions**, where you import outputs recorded for each commit.
+
 Vally grades a minimal ATIF document containing the case hash and output text with
 static `output-contains` graders. Its tool and usage counters describe that
 document, not the cloud worker. Missing outputs, blank checks and execution
@@ -234,6 +224,7 @@ when using default discovery. This example shows one case and one repeat.
   "Name": "Base verdicts",
   "Set": "SET-ID",
   "Revision": "BASE-COMMIT",
+  "FactoryDir": ".github/factory",
   "Model": "MODEL-AND-SETTINGS-DIGEST",
   "Harness": "HARNESS-DIGEST",
   "Events": "SIMULATED-EVENTS-DIGEST",
@@ -258,17 +249,13 @@ failed to execute. Factory resolves local commits and grades the submitted
 text with the frozen checks. It never accepts a supplied pass/fail verdict.
 
 Reload and open **Compare revisions** from the frozen set or an experiment to
-keep that selection. Choose both commits and, if needed, the experiments. Select a row to see both outputs. The UI pairs
-case hashes and one-based repeats. It withholds deltas for unmatched settings,
+keep that selection. Choose both commits and, if needed, the experiments.
+Select a row to see both outputs. The UI pairs case hashes and one-based
+repeats. It withholds deltas for unmatched settings,
 different Vally versions, missing grades or incomplete coverage. Identical
 names or cases in a newly saved set don't reuse results. Inspect individual
 gains and regressions before interpreting the pass-rate difference.
 
-Run `go test ./...` and `node --test internal/evals/testdata/*.cjs` to test
-locally. The offline grading tests skip locally when `vally` is absent. The
-browser tests in `TestBrowser` serve a fixture history and drive the UI with
-Playwright. They skip until you run `npm ci && npx playwright install chromium`
-in the repository root.
-Install Node.js 24 and Vally 0.23.0 (`npm install -g @microsoft/vally-cli@0.23.0`)
-to run the grading tests too. The repository has no CI, so run these tests
-before you push.
+For the offline grading and browser tests, see
+[Develop and test](../README.md#develop-and-test). The browser suite uses
+a fixture history and Playwright.

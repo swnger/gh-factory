@@ -62,13 +62,18 @@ nothing and fails if a generated file is out of date.
   `apply` sends. **GitHub does not read these files.** The tool marks the
   files that it generates and changes only those.
 - **Skills:** Copilot decides when to load a skill. Put mandatory rules in
-  the worker file. The tool marks the skills that it generates and changes
-  only those. It stops if your own skill has the same folder name, or if it
-  finds a symbolic link. See an example of a
-  [handwritten skill](handwritten-foreman/SKILL.md).
+  the worker or stage. For a reusable example, see
+  [technical writing](../examples/reference-factory/skills/technical-writing/SKILL.md).
+  The generator manages only marked folders. A conflicting handwritten skill
+  or a symlink in a generated skill blocks the update before any files change.
 - **Hooks:** Copilot loads hooks only from the default branch. It runs them
   in each session in the repository, not only in the factory. See
   [Add hooks](copilot-profile.md#add-hooks).
+
+Before updating generated files, the tool checks all destinations it owns.
+For example, an invalid hook path stops the update before it changes the
+automations. The writes are separate. If a write fails, inspect `git diff`
+and `git status`, fix the cause, then run `gh factory plan --offline` again.
 
 ### Use more than one factory
 
@@ -99,13 +104,13 @@ In a script or CI job, add `--yes`. It stops before any change if a generated
 file is out of date or the plan contains a deletion. To permit deletions too,
 add `--yes --allow-delete`.
 
-`apply` does not commit or push files. It
-updates `AGENTS.md` before it writes to GitHub. If a write to GitHub fails,
-`AGENTS.md` can describe automations that do not exist yet. Look at
-**Agents → Automations** in the repository to see the real state.
+`apply` does not commit or push files. It updates `AGENTS.md` before it writes
+to GitHub. If a write to GitHub fails, `AGENTS.md` can describe automations
+that do not exist yet. Look at **Agents → Automations** in the repository to
+see the real state.
 
-Run only one `apply` or `delete` at a time, across all checkouts and CI jobs.
-The lock protects only your local checkout.
+Run only one `apply`, `delete`, `link` or `forget` at a time across all
+checkouts and CI jobs. The lock protects only your local factory directory.
 
 If you do not know whether a write was successful, do not run it again. First
 compare GitHub with the lockfile. `apply` saves each confirmed ID before the
@@ -137,7 +142,7 @@ update the tool in all checkouts and CI jobs together.
 automations with the same name.
 
 If an older lockfile contains `verify`, read the
-[upgrade instructions](../examples/reference-factory/README.md#check-the-changes)
+[upgrade instructions](../examples/reference-factory/README.md#upgrading-an-existing-factory)
 before you run `apply`.
 
 ## Repair the saved IDs
