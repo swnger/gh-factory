@@ -85,26 +85,20 @@ and run `gh factory init`. It writes files only. See
 
 ## What costs money
 
-**Only an automation run costs money, and only `gh factory apply` can turn
-one on.**
+**Cost depends on the model, reasoning effort and triggers you choose.** Each
+run uses GitHub AI Credits and GitHub Actions minutes. The starter uses shared
+automations, so GitHub bills the repository owner.
 
-| You run | Needs | Changes | Costs |
-| --- | --- | --- | --- |
-| `init`, `validate`, `plan --offline` | Nothing | Local files only | Nothing |
-| `plan`, `validate --live`, `control`, `import`, `link`, `forget` | A `gh` login | Local files only | Nothing |
-| `apply`, `delete` | A `gh` login with write access | Automations on GitHub | `apply` can enable runs |
-| An automation run | A paid Copilot plan | Issues, PRs and labels | AI Credits and Actions minutes |
+`init`, `validate` and `plan` start no runs. **`apply` can enable all seven
+starter automations.** The daily Observer runs even when there is no work.
+Review also runs on Copilot PRs that the factory did not create.
 
-The starter factory uses *shared* automations, so the repository owner pays.
-A small change uses at least three runs: Triage, Implementation and Review.
-The daily Observer runs even when there is no work. Review also starts for
-Copilot PRs that the factory did not create. One test used 153 AI Credits
-for 14 runs at low reasoning effort. The starter uses high effort.
-
-`gh factory` cannot set a spending limit, because GitHub's API for
-automations has no field for it. Set
+Before you deploy, choose `model` and `reasoningLevel` in
+[`factory.yaml`](examples/starter-factory/factory.yaml) and check which
+events can start each automation. Deploy with `enabled: false`, then set
 [AI credit limits](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/create-automations#setting-ai-credits-limits)
-for each automation on GitHub.
+for each automation in **Agents → Automations** on GitHub. `gh factory`
+does not set a spending limit.
 
 ## What GitHub enforces and what the prompts ask
 
