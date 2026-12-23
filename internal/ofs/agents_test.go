@@ -28,7 +28,7 @@ func TestAgentsPlanAndApply(t *testing.T) {
 	}
 	for _, want := range []string{
 		"How this factory works", "Artifacts provide context",
-		"simplified technical English", "issue and PR comments", "generated documents",
+		strings.TrimSpace(f.source.Description),
 		`a_triage -->|"factory:needs-spec"| a_spec`, `a_spec -->|"human: factory:ready"| a_implement`,
 		"a_implement -. pull_request_opened .-> a_review", "a_remediate -. pull_request_synchronize .-> a_review",
 		"factory:spec-input", "[review remediate]",

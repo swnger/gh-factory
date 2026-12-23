@@ -51,8 +51,8 @@ create the matching labels and update Review and Autofix together.
 ## Check the changes
 
 Edit [workers/](workers/) and [stages/](stages/) for policy. Edit
-[skills/](skills/) for reusable guidance. `init` also generates a Foreman
-skill from [its worker](workers/foreman/worker.md). Run these commands from
+[skills/](skills/) for reusable guidance. `init` also generates the
+`factory-orchestration` skill from [the Foreman worker](workers/foreman/worker.md). Run these commands from
 the repository root, adding the factory path if it differs from `.github/factory`:
 
 ```sh
@@ -105,7 +105,7 @@ a manual override. If you cannot verify a review, use manual revisions only:
 
 ## Process a change
 
-1. Open an issue or ask the Foreman to find or file it. Say whether planning
+1. Open an issue or ask the `factory-orchestration` skill to find or file it. Say whether planning
    is authorized. Workers show 👀 while handling a request when possible.
    Status checks and observers make no writes.
 2. While an input label is present, a person with write access can answer in

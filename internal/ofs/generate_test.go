@@ -37,7 +37,7 @@ func TestSkillsSafetyAndDrift(t *testing.T) {
 	if err := f.GenerateSkills(root, false); err == nil || !strings.Contains(err.Error(), "no generated SKILL.md") {
 		t.Fatalf("expected user folder protection, got %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "foreman")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, orchestrationSkill)); !os.IsNotExist(err) {
 		t.Fatal("partial output")
 	}
 	if err := os.RemoveAll(filepath.Join(root, "build")); err != nil {
@@ -58,32 +58,32 @@ func TestSkillsSafetyAndDrift(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(root, "build", "SKILL.md")); string(data) != "---\nname: build\ndescription: How to build offline.\n---\n"+markerFrom+f.path()+markerEnd+"Run the build.\n" {
 		t.Fatalf("unexpected published skill %q", data)
 	}
-	files, err := os.ReadDir(filepath.Join(root, "foreman"))
+	files, err := os.ReadDir(filepath.Join(root, orchestrationSkill))
 	if err != nil || len(files) != 1 || files[0].Name() != "SKILL.md" {
-		t.Fatalf("expected only foreman/SKILL.md, got %v: %v", files, err)
+		t.Fatalf("expected only factory-orchestration/SKILL.md, got %v: %v", files, err)
 	}
-	data, err := os.ReadFile(filepath.Join(root, "foreman", "SKILL.md"))
+	data, err := os.ReadFile(filepath.Join(root, orchestrationSkill, "SKILL.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	skill := string(data)
 	if strings.Contains(skill, "private-lock-id") || strings.Contains(skill, dir) || strings.Contains(skill, "Run the build.") {
-		t.Fatal("unrelated data in foreman/SKILL.md")
+		t.Fatal("unrelated data in factory-orchestration/SKILL.md")
 	}
-	if !strings.HasPrefix(skill, "---\nname: foreman\ndescription: ") || !strings.Contains(skill, "\n---\n"+markerFrom+f.path()+markerEnd) {
+	if !strings.HasPrefix(skill, "---\nname: factory-orchestration\ndescription: ") || !strings.Contains(skill, "\n---\n"+markerFrom+f.path()+markerEnd) {
 		t.Fatal("frontmatter must precede ownership")
 	}
 	// Older releases bundled the manifest and automation definitions.
-	put(t, root, "foreman/SKILL.md", skill+"stale")
-	put(t, root, "foreman/factory.yaml", "old")
-	put(t, root, "foreman/automations/spec/automation.md", "old")
+	put(t, root, "factory-orchestration/SKILL.md", skill+"stale")
+	put(t, root, "factory-orchestration/factory.yaml", "old")
+	put(t, root, "factory-orchestration/automations/spec/automation.md", "old")
 	if err := os.RemoveAll(filepath.Join(dir, "skills", "build")); err != nil {
 		t.Fatal(err)
 	}
 	if f, err = Load(dir); err != nil {
 		t.Fatal(err)
 	}
-	obsolete := []string{filepath.Join(root, "foreman", "automations"), filepath.Join(root, "foreman", "factory.yaml"), filepath.Join(root, "build")}
+	obsolete := []string{filepath.Join(root, orchestrationSkill, "automations"), filepath.Join(root, orchestrationSkill, "factory.yaml"), filepath.Join(root, "build")}
 	err = f.GenerateSkills(root, true)
 	if err == nil || !strings.Contains(err.Error(), "stale") {
 		t.Fatalf("expected stale skill, got %v", err)
@@ -93,7 +93,7 @@ func TestSkillsSafetyAndDrift(t *testing.T) {
 			t.Fatalf("expected unexpected %s, got %v", path, err)
 		}
 	}
-	if data, _ := os.ReadFile(filepath.Join(root, "foreman", "SKILL.md")); string(data) != skill+"stale" {
+	if data, _ := os.ReadFile(filepath.Join(root, orchestrationSkill, "SKILL.md")); string(data) != skill+"stale" {
 		t.Fatal("check changed skill")
 	}
 	if err := f.GenerateSkills(root, false); err != nil {
@@ -129,17 +129,48 @@ func TestSkillsSymlinks(t *testing.T) {
 	if err := f.GenerateSkills(filepath.Join(link, "nested"), false); err == nil {
 		t.Fatal("followed symlink parent")
 	}
-	if err := os.MkdirAll(filepath.Join(dest, "foreman"), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dest, orchestrationSkill), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Join(root, "missing"), filepath.Join(dest, "foreman", "SKILL.md")); err != nil {
+	if err := os.Symlink(filepath.Join(root, "missing"), filepath.Join(dest, orchestrationSkill, "SKILL.md")); err != nil {
 		t.Skip(err)
 	}
 	if err := f.GenerateSkills(dest, false); err == nil {
 		t.Fatal("followed output symlink")
 	}
-	if files, err := os.ReadDir(filepath.Join(dest, "foreman")); err != nil || len(files) != 1 {
+	if files, err := os.ReadDir(filepath.Join(dest, orchestrationSkill)); err != nil || len(files) != 1 {
 		t.Fatal("partial output")
+	}
+}
+
+func TestOrchestrationSkillReplacesGeneratedForeman(t *testing.T) {
+	f, err := Load(referenceCopy(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, generated := range []bool{true, false} {
+		t.Run(fmt.Sprintf("generated=%t", generated), func(t *testing.T) {
+			root := t.TempDir()
+			old := "---\nname: foreman\ndescription: Old skill.\n---\n"
+			if generated {
+				old += markerFrom + f.path() + markerEnd
+			}
+			old += "Instructions.\n"
+			put(t, root, "foreman/SKILL.md", old)
+			if err := f.GenerateSkills(root, false); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.Join(root, orchestrationSkill, "SKILL.md")); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(filepath.Join(root, "foreman", "SKILL.md"))
+			if generated && !os.IsNotExist(err) {
+				t.Fatalf("generated old skill remains: %v", err)
+			}
+			if !generated && (err != nil || string(data) != old) {
+				t.Fatalf("handwritten old skill changed: %v", err)
+			}
+		})
 	}
 }
 
@@ -161,7 +192,7 @@ func TestGenerateRefusesUnsafeOutputsBeforeWriting(t *testing.T) {
 				t.Fatal(err)
 			}
 			put(t, dir, "rendered/spec.md", renderedPrefix+" stale")
-			put(t, dir, ".github/skills/foreman/old.md", "obsolete")
+			put(t, dir, ".github/skills/factory-orchestration/old.md", "obsolete")
 			path := filepath.Join(dir, ".github", tc.path)
 			if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 				t.Fatal(err)
@@ -181,7 +212,7 @@ func TestGenerateRefusesUnsafeOutputsBeforeWriting(t *testing.T) {
 			if _, err := f.Generate(false); err == nil || !strings.Contains(err.Error(), path) {
 				t.Fatalf("expected a refusal for %s, got %v", path, err)
 			}
-			for path, want := range map[string]string{"rendered/spec.md": renderedPrefix + " stale", ".github/skills/foreman/old.md": "obsolete"} {
+			for path, want := range map[string]string{"rendered/spec.md": renderedPrefix + " stale", ".github/skills/factory-orchestration/old.md": "obsolete"} {
 				if b, err := os.ReadFile(filepath.Join(dir, path)); err != nil || string(b) != want {
 					t.Errorf("partial generation changed %s", path)
 				}

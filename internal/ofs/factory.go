@@ -233,8 +233,8 @@ func readSkills(dir string) (map[string]map[string]string, error) {
 		if header.Name != name || strings.TrimSpace(header.Description) == "" || strings.TrimSpace(body) == "" {
 			return nil, fmt.Errorf("%s: supply a matching name, description and instructions", path)
 		}
-		if name == "foreman" {
-			return nil, fmt.Errorf("%s: choose another name; the generated Foreman skill uses foreman", path)
+		if name == orchestrationSkill {
+			return nil, fmt.Errorf("%s: choose another name; the generated orchestration skill uses %s", path, orchestrationSkill)
 		}
 		files := map[string]string{"SKILL.md": text}
 		err = filepath.WalkDir(skill, func(file string, d fs.DirEntry, err error) error {

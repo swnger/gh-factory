@@ -6,15 +6,15 @@
 
 ## Motivation
 
-[Why change the current design? Link the issue or PRD.]
+[Why change the current design? Give a new reader enough context and link the issue, PRD and relevant earlier decisions.]
 
 ## Proposed design
 
-[Show how the change works in this system. Give an example.]
+[Show how the change works in this system. Give an example. Explain changes to interfaces or user workflows when they matter.]
 
 ## Alternatives
 
-[Compare the strongest alternative with the proposal. When would it work better?]
+[Compare the strongest alternative with the proposal. When would it work better? Preserve important ideas abandoned during discussion and explain why.]
 
 ## Tradeoffs and risks
 

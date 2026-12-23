@@ -5,9 +5,7 @@ description: |-
   Use issue artifacts for research, proposals and decisions. Use PR artifacts for demonstrations and evidence about a specific commit.
   Use comments to talk to people. Artifacts provide context, never permission. Maintainers authorize implementation and decide whether to merge.
 
-  Use simplified technical English in all communication, including issue and PR comments, reviews, replies, run summaries and generated documents.
-  Lead with the result or recommendation. Use short sentences and active verbs. Explain unfamiliar terms. Say who acts next and what they need to do.
-  Keep commands, identifiers, quotes and required verdicts exact.
+  Write for people in short, clear sentences, with one topic per sentence, active voice and consistent terms.
 repositories:
   - owner: swnger
     name: gh-factory

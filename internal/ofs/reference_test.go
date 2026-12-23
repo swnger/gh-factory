@@ -133,11 +133,6 @@ func TestReferencePermissions(t *testing.T) {
 // session is free to change; a substring cannot prove a worker follows it.
 func TestReferenceHandoffs(t *testing.T) {
 	f := loadReference(t)
-	for name, worker := range f.source.workers {
-		if !strings.Contains(worker.Body, "technical-writing") {
-			t.Errorf("%s: missing writing skill", name)
-		}
-	}
 	for _, name := range []string{"triage", "spec"} {
 		gates := f.source.stages[name].Gates
 		if len(gates) != 1 || !strings.Contains(f.source.stages["implement"].Procedure, gates[0].Value.Prompt) {

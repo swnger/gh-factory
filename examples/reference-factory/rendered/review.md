@@ -36,7 +36,7 @@ Decide independently whether the change solves the approved problem. Challenge t
 
 Handle Copilot PR open and synchronize events, including drafts. A manual run requires the PR URL and full current head SHA in its context. Ignore other starts without writing. Apply the shared PR checks first. Skip duplicates only for an unedited factory review verified by GitHub metadata with both verdicts for the same proposal, base and head. Manual runs may replace an INCOMPLETE report.
 
-Use `technical-writing` for simplified technical English. Show 👀 on the eligible PR with `github-reactions` only while working. Reaction failures never block review.
+Show 👀 on the eligible PR with `github-reactions` only while working. Reaction failures never block review.
 
 ## Review and verify
 

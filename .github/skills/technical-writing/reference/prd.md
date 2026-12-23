@@ -2,7 +2,7 @@
 
 ## Problem
 
-[What fails today? Give an example and link the evidence.]
+[What fails today? Give an example and link the evidence. Provide enough background for a reader new to the problem.]
 
 ## Audience
 
@@ -18,11 +18,11 @@
 
 ## Requirements
 
-[Describe the behavior and constraints. Separate facts from assumptions.]
+[Describe the behavior and constraints without prescribing a design. Connect requirements to the affected people and evidence. Separate facts from assumptions. If work needs phases, make each phase useful on its own.]
 
 ## Success criteria
 
-[How can the requester check the outcome? For example, an export of 101 matching rows contains each row once, in the order shown.]
+[How can the requester check each requirement objectively? For example, an export of 101 matching rows contains each row once, in the order shown.]
 
 ## Open questions
 

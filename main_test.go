@@ -420,7 +420,7 @@ func TestOfflineInit(t *testing.T) {
 				t.Fatal("installed guide differs from the reference factory")
 			}
 			for _, path := range []string{
-				"foreman/SKILL.md", "github-issue-artifacts/SKILL.md", "github-issue-artifacts/LICENSE",
+				"factory-orchestration/SKILL.md", "github-issue-artifacts/SKILL.md", "github-issue-artifacts/LICENSE",
 				"github-pr-artifacts/SKILL.md", "github-pr-artifacts/LICENSE", "github-reactions/SKILL.md", "technical-writing/SKILL.md",
 				"technical-writing/reference/prd.md", "technical-writing/reference/rfc.md", "technical-writing/reference/adr.md",
 			} {
@@ -514,7 +514,7 @@ func TestInitProtectsRepositorySkills(t *testing.T) {
 	if _, err := cli(t, "init", dir, "-R", "a/b"); err == nil || !strings.Contains(err.Error(), "github-issue-artifacts") {
 		t.Fatalf("expected a skill conflict, got %v", err)
 	}
-	for _, path := range []string{dir, root + "foreman", ".github"} {
+	for _, path := range []string{dir, root + "factory-orchestration", ".github"} {
 		if _, err := os.Lstat(path); !os.IsNotExist(err) {
 			t.Fatalf("unexpected output %s: %v", path, err)
 		}

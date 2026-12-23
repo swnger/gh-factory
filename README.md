@@ -88,7 +88,7 @@ Review can request two automatic rounds per PR. Autofix reserves each round
 before pushing. Even a failed push spends the round. If blockers remain
 after the last round, Review adds `factory:needs-human`.
 
-You can also ask Copilot for help. The **Foreman** skill tells it how to file
+You can also ask Copilot for help. The **factory-orchestration** skill tells it how to file
 work, check progress and find the decisions that wait for you.
 
 ### What people decide
@@ -325,7 +325,7 @@ After you edit an example, run `gh factory plan --offline` with its folder to
 update the generated files.
 
 `init` copies `examples/reference-factory`. Run `go build .` after you change
-that folder. Both examples target this repository, so tell Foreman which
+that folder. Both examples target this repository, so tell the skill which
 folder to use.
 
 ## Where everything runs

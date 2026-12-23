@@ -58,7 +58,7 @@ func (f *Factory) skillFiles() (map[string]map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	sets := map[string]map[string]string{"foreman": {"SKILL.md": f.mark(foreman)}}
+	sets := map[string]map[string]string{orchestrationSkill: {"SKILL.md": f.mark(foreman)}}
 	for name, files := range f.source.skills {
 		sets[name] = maps.Clone(files)
 		sets[name]["SKILL.md"] = f.mark(files["SKILL.md"])
@@ -134,7 +134,7 @@ func (f *Factory) otherProvider() string {
 	return ""
 }
 
-// GenerateSkills writes the Foreman skill and each shared skill into its own
+// GenerateSkills writes the factory orchestration skill and each shared skill into its own
 // folder under root, such as .github/skills. It manages only folders whose
 // SKILL.md carries the generated marker: it refuses to write into any other
 // nonempty folder and removes marked folders whose source is gone. Folders

@@ -54,7 +54,7 @@ nothing and fails if a generated file is out of date.
 | Generated file | Source |
 | --- | --- |
 | `.github/automations/<automation>.md` | `factory.yaml`, the worker, the automation and the stage instructions |
-| `.github/skills/foreman/SKILL.md` | The Foreman worker |
+| `.github/skills/factory-orchestration/SKILL.md` | The Foreman worker |
 | Other marked folders in `.github/skills/` | `skills/` in the factory folder |
 | `.github/hooks/gh-factory.json` | The folders under `hooks` in `factory.yaml` |
 
