@@ -1,8 +1,7 @@
 # Operate a factory
 
 Use this page when you select a GitHub host, change generated files or manage
-the automations on GitHub. To set up a factory, start with the
-[README](../README.md#go-live).
+the automations on GitHub. For setup, see [First deployment](deploy.md).
 
 All commands use `.github/factory/` by default. To use a different folder,
 give it to each command, for example `gh factory plan ./factory`.
