@@ -45,11 +45,15 @@ gh factory validate examples/reference-factory
 You see this result:
 
 ```text
-OFS validity — passed
-Target support — passed for swnger/gh-factory (7 automations)
+File structure — passed
+Automation settings — passed for swnger/gh-factory (7 automations)
 Generated files — current
 Live availability — unchecked
 ```
+
+OFS gates describe approval but do not pause Copilot automations. Configure
+approval separately. The reference factory restricts its approval trigger to
+people with write access and asks the worker to check the proposal.
 
 The command changes no files and needs no GitHub login or Copilot plan. You
 have nothing to clean up. Now read what the factory contains:

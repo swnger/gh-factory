@@ -89,6 +89,105 @@ func cli(t *testing.T, args ...string) (string, error) {
 	return output.String(), err
 }
 
+func TestDisabledHandoffWarnings(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if _, err := cli(t, "init", "-R", "example/repo"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := cli(t, "validate"); err != nil || strings.Contains(out, "warning:") {
+		t.Fatalf("enabled factory: %v\n%s", err, out)
+	}
+	for _, slug := range []string{"spec", "implement", "review", "remediate", "observer", "pr-observer"} {
+		path := filepath.Join(".github", "factory", "automations", slug, "automation.md")
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(strings.Replace(string(data), "enabled: true", "enabled: false", 1)), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := cli(t, "plan", "--offline")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"warning:", `stage "spec" are disabled`, `stage "implement" are disabled`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %s", want, out)
+		}
+	}
+	if out, err := cli(t, "validate"); err != nil || !strings.Contains(out, `stage "spec" are disabled`) || !strings.Contains(out, "File structure — passed") {
+		t.Fatalf("validate: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "blueprint.stages.review: all automations") || strings.Contains(out, "blueprint.stages.spec: all automations") {
+		t.Fatalf("disabled sources should not produce disabled destination warnings: %s", out)
+	}
+	for slug, enabled := range map[string]bool{"triage": false, "observer": true} {
+		path := filepath.Join(".github", "factory", "automations", slug, "automation.md")
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		old, next := "enabled: true", "enabled: false"
+		if enabled {
+			old, next = next, old
+		}
+		if err := os.WriteFile(path, []byte(strings.Replace(string(data), old, next, 1)), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err = cli(t, "plan", "--offline")
+	if err != nil || strings.Contains(out, "are disabled") {
+		t.Fatalf("standalone observer: %v\n%s", err, out)
+	}
+}
+
+func TestPlanWarnsAboutMissingStage(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if _, err := cli(t, "init", "-R", "example/repo"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(".github", "factory", "factory.yaml")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Replace(string(data), "- stage: spec", "- stage: missing", 1)), 0644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := cli(t, "plan", "--offline")
+	if err != nil || !strings.Contains(out, `destination stage "missing" does not exist`) {
+		t.Fatalf("plan: %v\n%s", err, out)
+	}
+}
+
+func TestPlanWarnsAboutMissingAutomationAndProcedure(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if _, err := cli(t, "init", "-R", "example/repo"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(".github", "factory", "automations", "review", "automation.md")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Replace(string(data), "stage: review", "worker: review", 1)), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(".github", "factory", "stages", "spec.md"), nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := cli(t, "plan", "--offline")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"blueprint.stages.review: stage has no automation", "blueprint.stages.spec: stage procedure is empty"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %s", want, out)
+		}
+	}
+}
+
 func TestControlCommands(t *testing.T) {
 	t.Chdir(t.TempDir())
 	// A missing ref exercises UI startup without leaving a server running.

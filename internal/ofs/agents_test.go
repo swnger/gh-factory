@@ -29,7 +29,7 @@ func TestAgentsPlanAndApply(t *testing.T) {
 	for _, want := range []string{
 		"How this factory works", "Artifacts provide context",
 		strings.TrimSpace(f.source.Description),
-		`a_triage -->|"factory:needs-spec"| a_spec`, `a_spec -->|"human: factory:ready"| a_implement`,
+		`a_triage --> a_spec`, `a_spec --> a_implement`, "not verified handoffs", "Declared gates, not enforced: plan_approval",
 		"a_implement -. pull_request_opened .-> a_review", "a_remediate -. pull_request_synchronize .-> a_review",
 		"factory:spec-input", "[review remediate]",
 	} {
@@ -37,7 +37,7 @@ func TestAgentsPlanAndApply(t *testing.T) {
 			t.Errorf("missing %q in %s", want, preview)
 		}
 	}
-	if strings.Contains(preview, "verify") || strings.Count(preview, "human: factory:ready") != 2 {
+	if strings.Contains(preview, "verify") || strings.Contains(preview, "human: factory:ready") {
 		t.Fatal("wrong enabled routes", preview)
 	}
 	if written, err := f.ReconcileAgents(true); err != nil || written != preview {

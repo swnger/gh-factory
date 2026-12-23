@@ -33,15 +33,14 @@ not claim full OFS runtime conformance.
    user controls and OFS cannot express. A proposal for a new key needs a
    failing example, the standard alternatives, the exact scope and a test.
 2. **Add no text to a prompt.** The source files show everything a session
-   reads. The compiler checks that the text names the right labels and quotes
-   the approval questions.
-3. **Reject what GitHub cannot preserve.** Report the file, the field, the
-   reason and the fix. Never drop a gate or change the order of the stages.
+   reads. The compiler does not check prompt wording.
+3. **Report target limits.** Reject fields that cannot be translated into a
+   valid automation. Document that gates are not enforced and transitions are
+   not executed.
 4. **Never widen authority.** The compiler grants no tool, raises no write
    scope and enables no Copilot event on its own.
-5. **Report three results separately.** OFS validity and target support work
-   offline. Live availability needs GitHub. A valid factory can still fail
-   the second check.
+5. **Report checks separately.** File structure and automation settings work
+   offline. Live availability needs GitHub. Warnings identify workflow limits.
 6. **Use one compiled result everywhere.** `validate`, `plan` and `apply`
    share it. Equal inputs produce equal bytes, so a review of the generated
    files is a review of what GitHub receives.

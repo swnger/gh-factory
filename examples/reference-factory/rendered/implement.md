@@ -44,8 +44,8 @@ Act only when a person with write access adds "factory:ready" to an open issue. 
 
 The label approves the latest proposal at the time of the event. Require an unedited comment from the Copilot app posted before approval. A maintainer can narrow it in their own words before approval. Verify authors and timing from GitHub metadata. Require one clear choice:
 
-- Factory triage, BOUNDED: "Do you approve this change without a separate spec?"
-- Factory spec, AWAITING APPROVAL: "Do you approve this exact proposal for implementation?"
+- Factory triage, BOUNDED: a proposed change for implementation without a separate spec.
+- Factory spec, AWAITING APPROVAL: a complete proposal for implementation.
 
 Check before editing and again before publication:
 

@@ -162,11 +162,12 @@ func command() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		printFactoryWarnings(cmd, f)
 		unit := "automations"
 		if len(f.Automations) == 1 {
 			unit = "automation"
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "OFS validity — passed\nTarget support — passed for %s (%d %s)\n", f.Repo, len(f.Automations), unit)
+		fmt.Fprintf(cmd.OutOrStdout(), "File structure — passed\nAutomation settings — passed for %s (%d %s)\n", f.Repo, len(f.Automations), unit)
 		if groups && !live {
 			return fmt.Errorf("--experimental-groups only applies to --live validation")
 		}
@@ -293,11 +294,18 @@ func checkLive(cmd *cobra.Command, client *githubapi.Client, f *ofs.Factory, app
 
 type applyOptions struct{ groups, yes, allowDelete, offline bool }
 
+func printFactoryWarnings(cmd *cobra.Command, f *ofs.Factory) {
+	for _, warning := range f.Warnings() {
+		fmt.Fprintln(cmd.ErrOrStderr(), "warning:", warning)
+	}
+}
+
 func runReconcile(cmd *cobra.Command, dir string, apply bool, opts applyOptions) (err error) {
 	f, err := ofs.Load(dir)
 	if err != nil {
 		return err
 	}
+	printFactoryWarnings(cmd, f)
 	outdated := generate(cmd, f, true)
 	if outdated != nil {
 		if !apply {

@@ -180,7 +180,7 @@ func Load(dir string) (*Factory, error) {
 	}
 	f, err := s.compile()
 	if err != nil {
-		return nil, fmt.Errorf("OFS valid; target support: %w", err)
+		return nil, fmt.Errorf("target support: %w", err)
 	}
 	return f, nil
 }

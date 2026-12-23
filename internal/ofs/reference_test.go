@@ -133,12 +133,6 @@ func TestReferencePermissions(t *testing.T) {
 // session is free to change; a substring cannot prove a worker follows it.
 func TestReferenceHandoffs(t *testing.T) {
 	f := loadReference(t)
-	for _, name := range []string{"triage", "spec"} {
-		gates := f.source.stages[name].Gates
-		if len(gates) != 1 || !strings.Contains(f.source.stages["implement"].Procedure, gates[0].Value.Prompt) {
-			t.Errorf("issue implementation must recognize the %s approval question", name)
-		}
-	}
 	shared := f.source.stages["review"].Procedure
 	if f.runs["remediate"].Worker != "implement" || f.runs["remediate"].Stage != "remediate" || shared != f.source.stages["remediate"].Procedure {
 		t.Fatal("Autofix must reuse the writer and share PR checks with Review")

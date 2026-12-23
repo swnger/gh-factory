@@ -204,14 +204,14 @@ func TestCompilerDiagnostics(t *testing.T) {
 		{"factory.yaml", "workerDefaults:", "x-mission-control: {candidate_lable: example}\nworkerDefaults:", "candidate_lable"},
 		{"factory.yaml", "workerDefaults:", "defaults:", "workerDefaults"},
 		{"factory.yaml", "worker: foreman", "worker: triage", "blueprint.worker"},
-		{"factory.yaml", "to: triage", "to: end", "start.to"},
+		{"factory.yaml", "to: triage", "to: end", ""},
 		{"factory.yaml", "to: triage", "to: review", ""},
 		{"factory.yaml", "stages/pr.md", "../pr.md", "relative path"},
 		{"factory.yaml", "stages/pr.md", "stages/gone.md", "prompt.file"},
-		{"factory.yaml", "to: end", "to: implement", "reachable end"},
+		{"factory.yaml", "to: end", "to: implement", ""},
 		{"factory.yaml", "to: triage", "to: implement", ""},
-		{"factory.yaml", "granted bounded_approval", "granted a decision", "allow_copilot_triggers"},
-		{"factory.yaml", "bounded_approval:", "second: {prompt: Ask, outputs: Response}\n        bounded_approval:", "multiple ordered pauses"},
+		{"factory.yaml", "granted bounded_approval", "granted a decision", ""},
+		{"factory.yaml", "bounded_approval:", "second: {prompt: Ask, outputs: Response}\n        bounded_approval:", ""},
 		{workerPath("foreman"), "workerRole: foreman", "workerRole: custom", "exactly one foreman"},
 		{workerPath("triage"), "workerRole: triage", "workerRole: foreman", "exactly one foreman"},
 		{workerPath("triage"), "workerRole: triage", "spawnableBy: []", "spawnableBy"},
@@ -223,37 +223,20 @@ func TestCompilerDiagnostics(t *testing.T) {
 		{automationPath("review"), "stage: review", "stage: review\nworker: review", "forbids worker"},
 		{automationPath("review"), "stage: review", "stage: review\nmodel: null", "forbids model"},
 		{automationPath("review"), "stage: review", "stage: review\nsecrets: []", "forbids secrets"},
-		{automationPath("spec"), "allow_copilot_triggers: true", "allow_copilot_triggers: false", "allow_copilot_triggers"},
-		{automationPath("spec"), "factory:needs-spec", "factory:ready", "conflicts"},
-		{automationPath("spec"), "is:open", "is:closed", "query"},
-		{automationPath("spec"), `is:open label:"factory:spec-input"`, `is:open label:"factory:spec-input" OR is:closed`, "query"},
-		{automationPath("implement"), "allow_copilot_triggers: false", "allow_copilot_triggers: true", "allow_copilot_triggers"},
-		{automationPath("implement"), "github/update_issue_labels", "github/list_label", "update_issue_labels"},
-		{automationPath("remediate"), "github/update_issue_labels", "github/list_label", "update_issue_labels"},
-		{automationPath("remediate"), "allow_copilot_triggers: true", "allow_copilot_triggers: false", "allow_copilot_triggers"},
-		{automationPath("remediate"), "tools:", "require_actor_write_permission: false\n  tools:", "require_actor_write_permission"},
-		{automationPath("remediate"), "tools:", "write_scope: repository\n  tools:", "trigger write_scope"},
-		{automationPath("remediate"), "report_progress", "create_pull_request", "without create_pull_request"},
-		{automationPath("remediate"), "report_progress", "report_progress\n    - github/merge_pull_request", "outside the automatic revision"},
-		{automationPath("remediate"), "github/pull_request_artifact_read", "github/pull_request_artifact_write", "outside the automatic revision"},
-		{automationPath("remediate"), "github/add_issue_reaction", "github/issue_artifact_write", "outside the automatic revision"},
-		{automationPath("remediate"), "github/add_issue_reaction", "upload_attachment", "outside the automatic revision"},
-		{automationPath("review"), "github/add_issue_reaction", "github/add_issue_comment_reaction", "outside the automatic revision"},
-		{automationPath("review"), "github/pull_request_artifact_write", "github/issue_artifact_write", "outside the automatic revision"},
-		{automationPath("review"), "github/update_issue_labels", "github/list_label", "update_issue_labels"},
-		{automationPath("review"), "tools:", "write_scope: repository\n  tools:", "trigger write_scope"},
-		{automationPath("review"), "pull_request_opened", "pull_request_reopened", "PR open or synchronize"},
-		{automationPath("review"), "enabled: true", "enabled: false", "matching review handoff"},
-		{workerPath("review"), "workerRole: review", "workerRole: custom", "only a review worker"},
-		{"factory.yaml", "- stage: remediate", "- stage: end", "matching review handoff"},
-		{automationPath("triage"), "github/update_issue_labels", "github/list_label", "update_issue_labels"},
-		{automationPath("triage"), "event: issue_opened", "event: pull_request_opened", "write_scope"},
+		{automationPath("spec"), "allow_copilot_triggers: true", "allow_copilot_triggers: false", ""},
+		{automationPath("spec"), "factory:needs-spec", "factory:ready", ""},
+		{automationPath("implement"), "allow_copilot_triggers: false", "allow_copilot_triggers: true", ""},
+		{automationPath("remediate"), "tools:", "write_scope: repository\n  tools:", ""},
+		{automationPath("remediate"), "report_progress", "report_progress\n    - github/merge_pull_request", ""},
+		{automationPath("review"), "enabled: true", "enabled: false", ""},
+		{workerPath("review"), "workerRole: review", "workerRole: custom", ""},
+		{"factory.yaml", "- stage: remediate", "- stage: end", ""},
+		{automationPath("triage"), "github/update_issue_labels", "github/list_label", ""},
 		{automationPath("observer"), "triage, spec, implement", "triage, spec, implement, verify", "automation_ids"},
 		{"stages/spec.md", "Factory spec", strings.Repeat("x", 10001), "10000"},
-		{"stages/triage.md", "factory:needs-spec", "the planning label", `name "factory:needs-spec", the label that starts stage spec`},
-		{"stages/spec.md", `"Do you approve this exact proposal for implementation?"`, `"Do you approve this proposal?"`, "quote the question of gate plan_approval"},
-		{"stages/spec.md", "Do you approve this exact proposal for implementation?", "Do you approve this exact\n   proposal for implementation?", ""},
-		{"stages/pr.md", "Factory implementation", "factory:ready", `remove "factory:ready": it starts stage implement, and stage remediate does not route there`},
+		{"stages/triage.md", "factory:needs-spec", "the planning label", ""},
+		{"stages/spec.md", "ask once for approval to implement it", "ask whether to proceed", ""},
+		{"stages/pr.md", "Factory implementation", "factory:ready", ""},
 	} {
 		t.Run(test.path+" "+test.old, func(t *testing.T) {
 			dir := referenceCopy(t)
@@ -272,25 +255,42 @@ func TestCompilerDiagnostics(t *testing.T) {
 	}
 }
 
-func TestAutomaticWriterRequiresItsOwnHandoff(t *testing.T) {
-	dir := referenceCopy(t)
-	data, err := os.ReadFile(filepath.Join(dir, automationPath("remediate")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, test := range []struct{ old, next, want string }{
-		{"is:open author:@copilot", "is:open", "matching review handoff"},
-		{"allow_copilot_triggers: true", "allow_copilot_triggers: false", "conflicts"},
-		{"factory:autofix", "factory:other", "ambiguous"},
-	} {
-		put(t, dir, automationPath("other"), strings.Replace(string(data), test.old, test.next, 1))
-		if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), test.want) {
-			t.Fatalf("second writer with %q: want %q, got %v", test.next, test.want, err)
-		}
+func TestStagesCanRunInIsolation(t *testing.T) {
+	for _, enabled := range []string{"triage", "spec", "implement", "review", "remediate"} {
+		t.Run(enabled, func(t *testing.T) {
+			dir := referenceCopy(t)
+			for _, slug := range []string{"triage", "spec", "implement", "review", "remediate", "observer", "pr-observer"} {
+				if slug != enabled {
+					replace(t, dir, automationPath(slug), "enabled: true", "enabled: false")
+				}
+			}
+			if _, err := Load(dir); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
 
-func TestStagePromptNamesItsStartLabel(t *testing.T) {
+func TestWorkflowDiagnosticsAreWarnings(t *testing.T) {
+	for _, test := range []struct{ old, next, warning string }{
+		{"to: triage", "to: end", `destination stage "end" does not exist`},
+		{"to: end", "to: implement", "no declared path to end"},
+	} {
+		t.Run(test.warning, func(t *testing.T) {
+			dir := referenceCopy(t)
+			replace(t, dir, "factory.yaml", test.old, test.next)
+			f, err := Load(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(strings.Join(f.Warnings(), "\n"), test.warning) {
+				t.Fatalf("missing %q: %v", test.warning, f.Warnings())
+			}
+		})
+	}
+}
+
+func TestStagePromptMayOmitStartLabel(t *testing.T) {
 	dir := referenceCopy(t)
 	path := filepath.Join(dir, "stages", "implement.md")
 	data, err := os.ReadFile(path)
@@ -298,21 +298,13 @@ func TestStagePromptNamesItsStartLabel(t *testing.T) {
 		t.Fatal(err)
 	}
 	put(t, dir, "stages/implement.md", strings.ReplaceAll(string(data), `"factory:ready"`, "the label"))
-	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), `name "factory:ready", the label that starts stage implement`) {
-		t.Fatalf("expected a missing start label, got %v", err)
+	if _, err := Load(dir); err != nil {
+		t.Fatal(err)
 	}
 }
 
-func TestAmbiguousAndUnsafe(t *testing.T) {
+func TestUnsafeFactoryTree(t *testing.T) {
 	dir := referenceCopy(t)
-	data, err := os.ReadFile(filepath.Join(dir, automationPath("spec")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	put(t, dir, automationPath("second"), string(data))
-	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "ambiguous") {
-		t.Fatalf("expected ambiguity, got %v", err)
-	}
 	if err := os.Symlink(t.TempDir(), filepath.Join(dir, "unsafe")); err != nil {
 		t.Skip(err)
 	}

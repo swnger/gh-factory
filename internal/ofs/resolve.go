@@ -37,8 +37,6 @@ type run struct {
 	auth    any
 	secrets []string
 	servers map[string]any
-	routes  []route
-	gated   bool
 }
 
 func (r *run) inherit(path string, l layer) {
@@ -168,9 +166,6 @@ func (s *source) compile() (*Factory, error) {
 	if _, err := f.CreationOrder(); err != nil {
 		return nil, err
 	}
-	if err := f.mapRoutes(); err != nil {
-		return nil, err
-	}
 	for _, slug := range f.Slugs() {
 		r := f.runs[slug]
 		r.spec.Prompt, err = f.prompt(r)
@@ -178,9 +173,6 @@ func (s *source) compile() (*Factory, error) {
 			return nil, err
 		}
 		f.Automations[slug] = r.spec
-	}
-	if err := f.checkHandoffs(); err != nil {
-		return nil, err
 	}
 	return f, nil
 }

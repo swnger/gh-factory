@@ -10,4 +10,4 @@ Post one issue comment starting with `Factory spec` on its own line. Recommend a
 - NEEDS INPUT: set "factory:spec-input" before asking one question a writer can answer on this issue.
 - AWAITING APPROVAL: when questions are resolved, clear your input label. Give scope, exclusions, risks and success checks. Pin each included artifact by version. If only the current body is available, quote its entire text verbatim in a collapsed `<details>` section titled "Snapshot: <artifact name and number>". An artifact number is not a version. If you cannot save, verify or pin any required document, explain the gap on the issue instead of seeking approval.
 
-For a complete proposal ask once: "Do you approve this exact proposal for implementation?" Only a maintainer adding "factory:ready" approves the comment and included versions. Never add it yourself. Remove the planning request after handling it.
+For a complete proposal, ask once for approval to implement it. Only a maintainer adding "factory:ready" approves the comment and included versions. Never add it yourself. Remove the planning request after handling it.

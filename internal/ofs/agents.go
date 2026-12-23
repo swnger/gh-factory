@@ -107,7 +107,6 @@ func (f *Factory) factoryMap() string {
 	}
 	slices.SortStableFunc(active, func(a, b *run) int { return cmp.Compare(order[a.Stage], order[b.Stage]) })
 	// Use automation slugs, since several automations can enter one stage.
-	escape := strings.NewReplacer("#", "#35;", `"`, "#34;", "|", "#124;", "<", "#60;", ">", "#62;", "\n", " ", "\r", " ")
 	for _, r := range active {
 		var events []string
 		for _, t := range r.Triggers {
@@ -133,6 +132,13 @@ func (f *Factory) factoryMap() string {
 		b.WriteString(": ")
 		if st := f.source.stages[r.Stage]; st != nil {
 			b.WriteString(strings.TrimSpace(st.Outputs) + " ")
+			if len(st.Gates) > 0 {
+				var names []string
+				for _, g := range st.Gates {
+					names = append(names, g.Name)
+				}
+				fmt.Fprintf(&b, "Declared gates, not enforced: %s. ", strings.Join(names, ", "))
+			}
 			fmt.Fprintf(&graph, "  a_%s[\"%s\"]\n", r.slug, r.slug)
 		}
 		b.WriteString(strings.Join(events, ", ") + "\n")
@@ -144,12 +150,14 @@ func (f *Factory) factoryMap() string {
 		if r.Stage == "" {
 			continue
 		}
-		for _, rt := range r.routes {
-			label := rt.label
-			if f.runs[rt.slug].gated {
-				label = "human: " + label
+		if st := f.source.stages[r.Stage]; st != nil {
+			for _, edge := range st.To {
+				for _, dest := range active {
+					if dest.Stage == edge.Stage && edge.Stage != "end" {
+						fmt.Fprintf(&graph, "  a_%s --> a_%s\n", r.slug, dest.slug)
+					}
+				}
 			}
-			fmt.Fprintf(&graph, "  a_%s -->|\"%s\"| a_%s\n", r.slug, escape.Replace(label), rt.slug)
 		}
 		event := PublicationEvent(r.spec.Tools)
 		if event == "" {
@@ -161,7 +169,7 @@ func (f *Factory) factoryMap() string {
 			}
 		}
 	}
-	return b.String() + "\nSolid arrows show label handoffs. Dotted arrows show possible PR events.\n\n```mermaid\nflowchart TD\n" + graph.String() + "```\n"
+	return b.String() + "\nSolid arrows show declared stage transitions, not verified handoffs. Dotted arrows show possible PR events.\n\n```mermaid\nflowchart TD\n" + graph.String() + "```\n"
 }
 
 // PublicationEvent identifies a possible new entry point after a stage ends.

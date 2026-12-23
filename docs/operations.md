@@ -50,6 +50,10 @@ type `yes`. To update them without a login or network, run
 
 In a pull request check, run `gh factory validate`. It needs no login, writes
 nothing and fails if a generated file is out of date.
+`validate`, `plan` and `apply` warn about missing or disabled destinations and other
+declared workflow problems. These warnings do not block isolated stages.
+OFS gates are metadata: Copilot automations do not enforce them. Configure
+and verify any required approval separately.
 
 | Generated file | Source |
 | --- | --- |

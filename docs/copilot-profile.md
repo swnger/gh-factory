@@ -107,51 +107,41 @@ Copilot cannot limit a skill to one automation.
 
 For a Blueprint, `apply` writes a map of the factory to the checkout's root
 `AGENTS.md`, and `plan` previews it. The map copies the `description` and the
-stage `outputs`, lists the enabled events and draws the label routes. Dotted
-lines show possible PR events after publication. The map grants no tools or
-approvals. Keep one Blueprint per checkout. The CLI changes only the text
+stage `outputs`, lists the enabled events and draws declared stage transitions.
+Dotted lines show possible PR events after publication. Neither proves a
+handoff works. The map grants no tools or approvals. Keep one Blueprint per
+checkout. The CLI changes only the text
 between the `<!-- gh-factory:begin -->` and `<!-- gh-factory:end -->` lines
 and refuses ambiguous markers or a symbolic link.
 
 ## Connect events to stages
 
 The [reference factory](../examples/reference-factory/factory.yaml) is a
-complete Blueprint. Use the Foreman for `blueprint.worker` and `start.to` for
-intake. Give each leaf stage a separate worker session with an automation
-target, inputs, a procedure, outputs and an exit. A stage can also have direct
-entry. A revision loop needs a path to `end`.
+complete Blueprint. Each automation starts an independent session. Blueprint
+transitions do not start sessions: configure the automations and handoffs you
+need. `validate`, `plan` and `apply` warn about missing stages or automations,
+disabled destinations, empty procedures and routes with no declared path to
+`end`.
 
 Use a single destination or an ordered list of `stage` and `when` pairs.
-Write the same conditions, in the same order, in the stage procedure. Tell the
-worker to follow the first match, and to stop and ask if none matches. The
-compiler cannot prove that the prose matches the Blueprint.
+The compiler does not execute transition conditions or check prompt wording.
 
 ### Request the next stage
 
-A session requests another stage on the same item with a label. Give the
-destination one trigger with one label, a compatible query filter and
-permission for Copilot events. The source needs `github/update_issue_labels`.
-The compiler never grants a tool or increases the write scope.
+A session can request another stage with a label. Configure compatible
+triggers and tools for the approach you choose. The compiler never grants a
+tool or increases the write scope.
 
-Name the label in the stage procedure. Validation fails when a stage prompt
-omits a label that starts the stage or its next stage, omits a gate question,
-or names the label of a stage it does not route to.
+Give the worker the context it needs to handle its trigger and request the
+next stage. The compiler cannot verify that a handoff works.
 
 ### Ask for approval
 
-Put a named gate on the stage that publishes the proposal. Give the question
-and the expected answer, and quote the question in the stage procedure. Name a
-conditional gate in the condition for the next stage. Use one label event that
-requires write access and excludes Copilot. GitHub checks who adds the label,
-so adding it approves the latest proposal. A manual run cannot replace that
-event. A maintainer can narrow the proposal before approval. The next
-session must verify the scope and each included document against its
-approved version or full snapshot. Permission to write an issue artifact
-does not restrict the worker to a particular document.
-
-OFS permits several ordered gates in one stage. The profile rejects them,
-because one label event cannot prove two answers. Use separate stages with
-separate human events.
+OFS gates describe intent; Copilot automations do not enforce them. Configure
+and verify approval separately.
+The reference factory uses a label event restricted to writers and excluding
+Copilot, and asks the next session to verify the proposal and its versions.
+Keep required reviews and CI checks in GitHub branch protection.
 
 ### Ask a question
 
@@ -164,10 +154,9 @@ question.
 
 ### Publish to an existing PR
 
-Without a person, a Blueprint can publish only through one route: a `review`
-worker on PR open or synchronize events hands off to an `implement` worker on a
-single label of the same PR. Both need writer-only actors, trigger scope and
-the label tool. The compiler limits their tools:
+The reference factory uses a `review` worker on PR open or synchronize events
+to request an `implement` worker on a label of the same PR. It configures
+writer-only actors, trigger scope and these tools:
 
 | Tool | Reviewer | Writer |
 |---|---|---|
@@ -176,7 +165,7 @@ the label tool. The compiler limits their tools:
 | React to conversation or inline comments | No | Yes |
 | `report_progress` | No | Yes |
 
-The compiler checks this configuration. The workers check the event, scope,
+The compiler does not enforce this workflow. The workers check the event, scope,
 verdicts and history at run time with
 [one shared procedure](../examples/reference-factory/stages/pr.md). They find
 the issue through the `Factory implementation` comment, because
@@ -200,7 +189,7 @@ prefix in the worker. In our sandbox, two other filters failed:
 
 ### What the profile rejects
 
-The profile rejects nested stages, inline Foreman sessions, runners, active
+The profile rejects runners, active
 secrets, harness credentials, network policies, MCP server definitions,
 webhooks, scorers and benchmarks. It resolves no shared Factory components, so
 it also rejects `extends`, `params`, `agentDefaults`, `model: router:...`,
