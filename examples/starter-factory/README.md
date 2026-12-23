@@ -147,7 +147,7 @@ checks cannot prevent two concurrent sessions from racing.
 | Symptom | What to check before you retry |
 |---|---|
 | Finished run, no draft PR | Read the issue, any `Factory publication failed` comment and the run summary. Look for the pushed commit on the remote branch and for an existing PR. A local commit proves nothing. |
-| PR not linked to the issue | Copilot can replace `Factory issue: #N` and `Closes #N` in the description. Link the issue under **Development** in the PR sidebar. The PR workers still need the `Factory implementation` comment, which can arrive after the PR opens. |
+| PR not linked to the issue | Copilot can replace `Closes #N` in the description. Link the issue under **Development** in the PR sidebar. The PR workers still need the `Factory implementation` comment, which can arrive after the PR opens. |
 | `factory:revise` or `factory:review` stays on the PR | Compare the remote head, requests, markers and reports before clearing a handled label. Reconcile any unmatched reservation with a maintainer. |
 | Work failed or stopped | Check the last confirmed write in the run summary and any enabled observer reports. |
 

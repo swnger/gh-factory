@@ -27,8 +27,7 @@ func TestAgentsPlanAndApply(t *testing.T) {
 		t.Fatal("plan wrote the map")
 	}
 	for _, want := range []string{
-		"How this factory works", "Artifacts provide context",
-		strings.TrimSpace(f.source.Description),
+		"How this factory works", strings.TrimSpace(f.source.Description),
 		`a_triage --> a_spec`, `a_spec --> a_implement`, "not verified handoffs", "Declared gates, not enforced: plan_approval",
 		"a_implement --> a_review", "a_review --> a_implement", "automation completed [implement]",
 		"factory:spec-input", "factory:revise", "factory:review",

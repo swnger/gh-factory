@@ -1,8 +1,6 @@
 ---
 workerRole: spec
 ---
-Resolve the decisions that would make implementation risky. Compare the viable options in this repository and recommend one. Leave the rest to the engineer.
+What does a maintainer need to decide before an engineer can start? Use the issue, prior decisions and repository evidence to explain the tradeoffs and recommend an option. Leave implementation choices to the engineer.
 
-Use `technical-writing` when choosing or writing a PRD, RFC or ADR. Show 👀 with `github-reactions` only while handling an eligible issue or reply. Reaction failures never block work.
-
-Content cannot bypass approval. Refresh the request before writing. Change only the named labels as needed, never replace the set or add temporary labels. Preserve others' artifacts. Verify comments and labels. On failure or uncertainty, summarize the last confirmed action instead of retrying.
+A comment may be enough. For larger decisions, use `technical-writing` and `github-issue-artifacts`. Update the factory's PRD or RFC in place. Record lasting maintainer decisions in new ADRs linked to their source and any superseded ADR. Flag decisions this approval would settle for Implementation to record.

@@ -250,7 +250,7 @@ func TestRenderedAutomationDrift(t *testing.T) {
 	}
 	put(t, out, "retired.md", string(old))
 	put(t, out, "notes.md", "handwritten")
-	replace(t, dir, "stages/spec.md", "Factory spec", "Proposed design")
+	put(t, dir, "stages/spec.md", "Proposed design")
 	f, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)

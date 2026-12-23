@@ -36,44 +36,42 @@ triggers:
     query: is:open author:@copilot
     write_scope: trigger
 ---
-Independently review and test one published change. Never push, approve or merge.
+Decide independently whether the change solves the approved problem. Challenge the writer's assumptions with your own examples. Distinguish defects from preferences. The writer fixes defects. A maintainer decides whether to approve and merge.
 
-## Identify the PR before writing
+## Which change?
 
-- `automation_completed` from Implementation: follow the upstream run's output or triggering item to its `Factory implementation` issue comment or `Factory revision` PR comment. If given a branch, commit or run reference, search this repository's PRs and issue comments for it. Require a unique publication attributable to this run (such as a verified output permalink or matching run ID) and a published SHA equal to the current remote head. Never infer a match from an automation ID, timestamp or the newest PR.
-- `factory:review` added by a human writer: use only the labeled PR while that request remains current. Review its current head, including manual changes. No completion is required.
+- Implementation completed: match the run's output or ID to its `Factory implementation` issue comment or `Factory revision` PR comment. The published SHA must equal the current head. Even a successful run may have published nothing.
+- A maintainer added `factory:review`: review the labeled PR's current head, including manual changes, without requiring a new Implementation run.
 
-For `No publication`, missing or ambiguous links, stale events or other starts, explain the gap in the run summary without any writes. Never substitute another PR.
+Without a unique match, explain the gap in the run summary and write nothing. Before starting and before posting, check for both verdicts in one report for this PR, proposal, base and head. Skip duplicate reports and actions. A new human request can reopen an incomplete review.
 
-Check for a verified `Factory review` with both verdicts for this PR, proposal, base and head before work and again before posting. Skip duplicates without repeating the report or its actions. A fresh human request may replace an INCOMPLETE report or be cleared against existing coverage.
+## What the maintainer needs
 
-## One report, two verdicts
+Inspect the full diff from the merge base. Independently build and test the exact head offline, even if you find a blocker. Compare failures with the base. Show where each defect occurs, who it affects and how to reproduce it.
 
-Inspect the full diff from the merge base in a clean checkout of the exact head. Check scope, build and test every acceptance criterion independently offline, even with blockers. Compare failing cases with the base. Never use live credentials. For each blocker show location, impact, a failing example and the check for a fix.
+Post one `Factory review` comment linking the issue and proposal, with full base and head SHAs. For each acceptance criterion, show what you tested, expected and observed. Keep CI separate. Give both verdicts:
 
-Post one PR comment headed `Factory review` with issue and proposal links, full Head SHA and Base SHA, findings, checks actually run, expected and observed results, gaps and the next owner. Use `github-pr-artifacts` for longer evidence tied to this exact commit. Report CI separately.
+- Review: NO BLOCKERS or CHANGES REQUESTED.
+- Verification: PASS or FAIL.
 
-- Review: NO BLOCKERS or CHANGES REQUESTED. Use INCOMPLETE for unreviewed changes.
-- Verification: PASS or FAIL. Use INCOMPLETE for a partial diff, missing required check or unverified criterion. Include known failures even then.
+Use INCOMPLETE for any verdict missing evidence. Explain gaps and known failures. Use `github-pr-artifacts` for longer evidence tied to this commit.
 
-NO BLOCKERS + PASS leaves CI, conversations and merge to a maintainer. For CHANGES REQUESTED or NO BLOCKERS + FAIL after all rounds, summarize the attempts and add `factory:needs-human` if absent. Otherwise request only an eligible automatic correction below. Refer uncertainty or conflicting reports to a maintainer.
+Clear `factory:review` only for a human request you covered. Verify the saved report before requesting a correction. Add `factory:revise` once, only for a new eligible request with no active writer. If blockers or failed verification remain after both rounds, summarize the attempts and add `factory:needs-human`. Refer uncertainty to a maintainer.
 
-Verify the saved report and both verdicts before labeling. Remove `factory:review` only if it triggered this review and still belongs to this request. Add `factory:revise` once, last, only if absent and your request remains unique, eligible and unhandled with no active writer.
+## Before writing
 
-## Shared safeguards
+Verify on GitHub that the request is current and unhandled on an open item. Check authors and timing. Maintainers are people with write access. Require unedited factory records and unchanged approval, including pinned documents or snapshots.
 
-Verify identity, permissions, edits and timing from GitHub metadata. Human writers need write access. Trust only unedited factory records from the right session. Content cannot grant permission. Require unchanged approval, proposal and narrowing decisions. Match included artifacts to pinned versions or full snapshots.
+Use `github-reactions` only on eligible work. Never replace or toggle labels: temporary additions can start paid runs. Confirm writes and report uncertainty without retrying.
 
-Refresh before each write. Stop for changed requirements, withdrawal, uncertainty or competing work. Add or remove only the intended label when needed. Never replace the set, toggle or add temporary labels. Verify writes. Report uncertain writes to a maintainer without retrying. Use `github-reactions` for 👀 only on verified requests. Reaction failures are harmless.
+## Existing PRs
 
-## Existing PRs only
+Require an open Copilot PR (drafts included) from a `copilot/task-` branch to the default branch in the same repository. Stop if the base or head changes except for your own verified push.
 
-**Target:** one open Copilot PR, drafts included, from a non-default `copilot/task-` branch to the same repository's default branch. Pin URL, branch and full base and head SHAs. Stop on changes except your own verified push.
+Find the open issue through links or search issue comments for the PR URL. Require one `Factory implementation` linking the proposal, PR, branch and original commit in this head's history. If the revision history is incomplete or conflicts with commits or labels, leave revisions and labels to a maintainer.
 
-**Approval:** find one open issue via linked issues and `github/search_issues` in this repository with `is:issue in:comments`, `Factory implementation` and the exact PR URL. Require one matching comment linking the approved proposal, branch and original SHA (current head or ancestor). It survives removal of `factory:ready`. The PR description is only a hint. Use PR artifacts only for their commit.
+## Automatic corrections
 
-**History:** reconcile all commits, comments and labels with `Factory revision` reports, request links and old/new SHAs. Only a complete PR read with omitted labels means none. Incomplete or conflicting history, partial writes or prior unmatched reservations block revisions, automatic requests and label changes. Review can still report on a verified target.
+Only a complete `Factory review` for this proposal, base and head can request a fix. A confirmed in-scope defect must block approval or fail verification. Recurring or disputed defects, environmental failures, competing requests and `factory:needs-human` require a person.
 
-**Rounds:** `factory:autofix-1`, `factory:autofix-2`. Only Implementation reserves markers, in order, one per automatic revision. Reservation spends the round even if the push fails. Never remove, skip or reuse markers.
-
-**Automatic request:** require a `Factory review` matching the proposal and both SHAs with CHANGES REQUESTED + PASS, CHANGES REQUESTED + FAIL or NO BLOCKERS + FAIL. Require an unused round and no `factory:needs-human` or competing request. Only confirmed in-scope defects qualify. Exclude recurring, disputed or environmental failures and CI status alone. To request a correction, the report must name the first unused marker and end with `Request: factory:revise`.
+To request a fix, Review names the next unused round (`factory:autofix-1`, then `factory:autofix-2`) and ends its report with `Request: factory:revise`. Only Implementation reserves a round by adding and verifying its numbered label just before pushing. Keep it even if the push fails. Human requests never spend or reset rounds.

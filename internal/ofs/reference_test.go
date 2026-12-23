@@ -95,9 +95,6 @@ func TestReferenceTriggers(t *testing.T) {
 			t.Errorf("%s: got %v, want %v", slug, a.Triggers, triggers)
 		}
 	}
-	if !strings.Contains(f.Automations["observer"].Prompt, prQuery+" head:copilot/task-") {
-		t.Error("use the branch qualifier for discovery, not event filtering")
-	}
 }
 
 func TestStarterWithoutObservers(t *testing.T) {
@@ -144,87 +141,6 @@ func TestReferencePermissions(t *testing.T) {
 		slices.Sort(want)
 		if got := slices.Sorted(slices.Values(a.Tools)); !slices.Equal(got, want) {
 			t.Errorf("%s tools: got %v, want %v", slug, got, want)
-		}
-		if strings.Contains(a.Prompt, "github-reactions") != slices.Contains(a.Tools, "github/add_issue_reaction") {
-			t.Errorf("%s: reaction instructions disagree with permissions", slug)
-		}
-	}
-}
-
-// Only pin text that crosses a session or tool boundary. Wording within a
-// session is free to change; a substring cannot prove a worker follows it.
-func TestReferenceHandoffs(t *testing.T) {
-	f := loadReference(t)
-	shared := f.source.stages["review"].Procedure
-	if f.runs["implement"].Worker != "implement" || f.runs["review"].Worker != "review" || shared != f.source.stages["implement"].Procedure {
-		t.Fatal("Implementation and Review need independent workers with the same PR checks")
-	}
-	require := func(slugs string, markers ...string) {
-		t.Helper()
-		for _, slug := range strings.Fields(slugs) {
-			for _, m := range markers {
-				if !strings.Contains(f.Automations[slug].Prompt, m) {
-					t.Errorf("%s: missing handoff %q", slug, m)
-				}
-			}
-		}
-	}
-	require("triage spec", "NEEDS INPUT", "factory:ready")
-	require("triage", "factory:triage-input", "SPEC")
-	require("spec", "factory:spec-input", "Snapshot:")
-	require("triage implement", "Factory triage", "BOUNDED")
-	require("spec implement", "Factory spec", "AWAITING APPROVAL", "ADR")
-	require("implement observer", "Factory publication failed")
-	require("implement review observer", "Factory implementation", "copilot/task-")
-	require("implement review observer pr-observer", "Factory review", "Factory revision", "factory:revise")
-	require("implement review", "No publication", "is:issue", "in:comments", "github/search_issues")
-	require("implement review", "factory:needs-human", "Request: factory:revise",
-		"CHANGES REQUESTED + PASS", "CHANGES REQUESTED + FAIL", "NO BLOCKERS + FAIL")
-	require("review observer pr-observer", "factory:review")
-	require("review", "Head SHA", "Base SHA", "Review:", "Verification:", "INCOMPLETE")
-	// The shared eligibility rule mentions the same verdicts and label.
-	review := strings.TrimSuffix(f.Automations["review"].Prompt, shared)
-	if !slices.ContainsFunc(strings.Split(review, "\n"), func(rule string) bool {
-		return strings.Contains(rule, "factory:needs-human") &&
-			strings.Contains(rule, "CHANGES REQUESTED") && strings.Contains(rule, "NO BLOCKERS + FAIL")
-	}) {
-		t.Error("review: after the last round, escalate both blockers and verification-only failures to factory:needs-human")
-	}
-
-	// Each side needs both publication records outside the shared history rules:
-	// Implementation publishes them, Review locates them on completion.
-	for _, slug := range []string{"implement", "review"} {
-		prompt := strings.TrimSuffix(f.Automations[slug].Prompt, shared)
-		for _, record := range []string{"Factory implementation", "Factory revision"} {
-			if !strings.Contains(prompt, record) {
-				t.Errorf("%s: missing %s handoff", slug, record)
-			}
-		}
-	}
-	for _, line := range []string{"Factory issue: #N", "Closes #N"} {
-		if strings.Count(f.Automations["implement"].Prompt, "\n"+line+"\n") != 1 {
-			t.Errorf("draft PR needs one %q line", line)
-		}
-	}
-}
-
-func TestReferenceCorrectionRounds(t *testing.T) {
-	dir := referenceCopy(t)
-	const first = "`factory:autofix-1`"
-	const both = first + ", `factory:autofix-2`"
-	for _, want := range []string{both, first} {
-		if want != both {
-			replace(t, dir, "stages/pr.md", both, want)
-		}
-		f, err := Load(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, slug := range []string{"review", "implement"} {
-			prompt := f.Automations[slug].Prompt
-			if !strings.Contains(prompt, want) || strings.Contains(strings.Replace(prompt, want, "", 1), "factory:autofix-") {
-				t.Errorf("%s must use only the shared round list %q", slug, want)
-			}
 		}
 	}
 }

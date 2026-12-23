@@ -561,17 +561,14 @@ func TestOfflineInit(t *testing.T) {
 			if out, err := cli(t, "validate", test.dir); err != nil || !strings.Contains(out, "Generated files — current") {
 				t.Fatalf("validate after init: %q %v", out, err)
 			}
-			for _, name := range []string{filepath.Join("automations", "spec", "automation.md"), filepath.Join("stages", "triage.md"), filepath.Join("stages", "spec.md")} {
-				path := filepath.Join(test.dir, name)
-				data, err := os.ReadFile(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(data), "factory:needs-spec", "request-plan")), 0644); err != nil {
-					t.Fatal(err)
-				}
-			}
 			file := filepath.Join(test.dir, "automations", "spec", "automation.md")
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte(strings.ReplaceAll(string(data), "factory:needs-spec", "request-plan")), 0644); err != nil {
+				t.Fatal(err)
+			}
 			if _, err := cli(t, append([]string{"init"}, test.args...)...); err == nil {
 				t.Fatal("second init succeeded")
 			}
@@ -588,7 +585,7 @@ func TestOfflineInit(t *testing.T) {
 				t.Fatal(err)
 			}
 			if data, err := os.ReadFile(filepath.Join(test.rendered, "spec.md")); err != nil || !strings.Contains(string(data), "request-plan") {
-				t.Fatal("prompt lost the custom label", err)
+				t.Fatal("rendered trigger lost the custom label", err)
 			}
 			if err := os.WriteFile(file, []byte("invalid"), 0644); err != nil {
 				t.Fatal(err)

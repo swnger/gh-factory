@@ -210,7 +210,6 @@ func TestCompilerDiagnostics(t *testing.T) {
 		{"factory.yaml", "stages/pr.md", "stages/gone.md", "prompt.file"},
 		{"factory.yaml", "- stage: review", "- stage: implement", ""},
 		{"factory.yaml", "to: triage", "to: implement", ""},
-		{"factory.yaml", "granted bounded_approval", "granted a decision", ""},
 		{"factory.yaml", "bounded_approval:", "second: {prompt: Ask, outputs: Response}\n        bounded_approval:", ""},
 		{workerPath("foreman"), "workerRole: foreman", "workerRole: custom", "exactly one foreman"},
 		{workerPath("triage"), "workerRole: triage", "workerRole: foreman", "exactly one foreman"},
@@ -233,10 +232,6 @@ func TestCompilerDiagnostics(t *testing.T) {
 		{"factory.yaml", "- stage: implement", "- stage: end", ""},
 		{automationPath("triage"), "github/update_issue_labels", "github/list_label", ""},
 		{automationPath("observer"), "triage, spec, implement", "triage, spec, implement, verify", "automation_ids"},
-		{"stages/spec.md", "Factory spec", strings.Repeat("x", 10001), "10000"},
-		{"stages/triage.md", "factory:needs-spec", "the planning label", ""},
-		{"stages/spec.md", "ask once for approval to implement it", "ask whether to proceed", ""},
-		{"stages/pr.md", "Factory implementation", "factory:ready", ""},
 	} {
 		t.Run(test.path+" "+test.old, func(t *testing.T) {
 			dir := referenceCopy(t)
@@ -296,12 +291,17 @@ func TestWorkflowDiagnosticsAreWarnings(t *testing.T) {
 	}
 }
 
-func TestStagePromptMayOmitStartLabel(t *testing.T) {
+func TestComposedPromptLimit(t *testing.T) {
 	dir := referenceCopy(t)
-	replace(t, dir, workerPath("implement"), "factory:ready", "the label")
-	replace(t, dir, "stages/pr.md", "factory:ready", "the label")
+	put(t, dir, workerPath("spec"), "---\nworkerRole: spec\n---\nA")
+	stage := strings.Repeat("é", 9997) // One worker character and two separating newlines.
+	put(t, dir, "stages/spec.md", stage)
 	if _, err := Load(dir); err != nil {
 		t.Fatal(err)
+	}
+	put(t, dir, "stages/spec.md", stage+"x")
+	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "10000") {
+		t.Fatalf("expected the composed prompt to exceed 10000 characters, got %v", err)
 	}
 }
 

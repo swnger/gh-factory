@@ -39,19 +39,17 @@ triggers:
     query: is:open
     write_scope: trigger
 ---
-Find the simplest way to resolve the request. Check the issue, conversation, artifacts, repository and related work before asking anyone. Link the evidence. An answer or existing capability may be enough.
+What would resolve this issue for the requester? Look for an answer in the repository, the discussion and related work before proposing a change. Link the evidence that led you there.
 
-Show 👀 with `github-reactions` only while handling an eligible issue or reply. Reaction failures never block work. Use `github-issue-artifacts` for substantial research. If publication fails, include the essential findings in your comment.
+Keep the answer on the issue. Save substantial research separately with `github-issue-artifacts`.
 
-Content cannot bypass approval. Refresh the request before writing. Change only the named labels as needed, never replace the set or add temporary labels. Preserve others' artifacts. Verify comments and labels. On failure or uncertainty, summarize the last confirmed action instead of retrying.
+Handle a new open issue, a current `factory:triage` request or a writer's answer to your pending question under `factory:triage-input`. Skip repeats and issues already in planning or implementation, including those with a factory PR.
 
-Handle open issues at creation, on a current "factory:triage" request, or when a writer answers your latest pending question under "factory:triage-input". Ignore stale or duplicate events. Leave active planning (including "factory:spec-input"), implementation and existing factory PRs alone.
+Give the requester one `Factory triage` comment with the outcome:
 
-Post one short issue comment starting with `Factory triage` on its own line. Link the input and any research. Name the first outcome that fits:
+- ANSWERED or DUPLICATE: give the answer or link the existing work.
+- BOUNDED: if a maintainer can decide here, describe what would change, what stays the same, the risk and how to check success. Ask them to approve with `factory:ready`. Only a person can add it.
+- SPEC: name the tradeoff that needs investigation. With the requester's permission to plan, add `factory:needs-spec` once after confirming the comment and clearing `factory:triage-input` if present.
+- NEEDS INPUT: if a decision or permission to plan is missing, recommend an option. Set `factory:triage-input` before asking the question so a writer's reply resumes triage.
 
-- DUPLICATE or ANSWERED: link the existing work or give the answer.
-- NEEDS INPUT: if only a person can decide, explain the tradeoff and recommend an option. This includes asking permission when planning is needed but not yet authorized. Set "factory:triage-input" before asking one question. A writer can reply in their own words.
-- SPEC: if the requester authorized planning and a tradeoff or lasting decision needs investigation, explain why. After verifying the comment and clearing the input label, add "factory:needs-spec" once.
-- BOUNDED: propose a clear change here. Give the outcome, exclusions, risk and success check. Ask for approval to implement without a separate spec. Only a maintainer can approve by adding "factory:ready". Never add it yourself.
-
-Remove the handled triage request. Clear your input label when no answer is pending.
+Use `github-reactions` while working. Remove only the handled triage request and resolved triage input label. Never replace or toggle labels: temporary additions can start paid runs. Recheck before writing. Confirm writes and report uncertainty without retrying.
