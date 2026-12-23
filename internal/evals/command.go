@@ -28,119 +28,151 @@ import (
 
 // Commands returns control for browsing runs and evals for listing and grading frozen sets.
 func Commands(target func(string) (githubapi.Repo, error)) []*cobra.Command {
-	var repo, dir, outputs, factoryDir string
-	var port int
-	var asJSON bool
-	var refs []string
-	run := func(cmd *cobra.Command, args []string) error {
-		targetRepo, err := target(repo)
-		if err != nil {
-			return err
-		}
-		targetRepo.Owner = strings.ToLower(targetRepo.Owner)
-		targetRepo.Name = strings.ToLower(targetRepo.Name)
-		name := targetRepo.String()
-		if dir == "" {
-			base := os.Getenv("XDG_DATA_HOME")
-			if base == "" {
-				home, err := os.UserHomeDir()
-				if err != nil {
-					return err
-				}
-				base = filepath.Join(home, ".local", "share")
-			}
-			dir = filepath.Join(base, "gh-factory", "evals", name)
-		}
-		db, err := open(dir)
-		if err != nil {
-			return err
-		}
-		defer db.Close()
-		ctx := cmd.Context()
-		out := cmd.OutOrStdout()
-		// A frozen set holds everything it needs, so only the other forms take a folder.
-		if len(args) > 0 && (cmd.Name() == "control" || outputs != "") {
-			if factoryDir, err = fromRoot(ctx, args[0]); err != nil {
-				return err
-			}
-		}
-		if cmd.Name() == "control" {
-			dir, err = filepath.Abs(dir)
-			if err != nil {
-				return err
-			}
-			return serve(ctx, out, db, targetRepo, dir, factoryDir, port, refs)
-		}
-		l, err := load(db, name)
-		if err != nil {
-			return err
-		}
-		switch cmd.Name() {
-		case "evals":
-			if asJSON {
-				return json.NewEncoder(out).Encode(l.Sets)
-			}
-			return listSets(out, l.Sets)
-		case "grade":
-			var b Batch
-			if outputs != "" {
-				f, err := os.Open(outputs)
-				if err != nil {
-					return err
-				}
-				defer f.Close()
-				if err = decode(f, &b); err != nil {
-					return err
-				}
-				if b.Revision == "" {
-					return errors.New("revision required")
-				}
-				if factoryDir != "" && b.FactoryDir != "" && path.Clean(factoryDir) != path.Clean(b.FactoryDir) {
-					return errors.New("the factory directory disagrees with FactoryDir in the imported outputs")
-				}
-				rev, err := revision(ctx, b.Revision, cmp.Or(factoryDir, b.FactoryDir))
-				if err != nil {
-					return err
-				}
-				b.Revision, b.FactoryDir = rev.SHA, rev.Directory
-			} else {
-				b.Set = args[0]
-			}
-			id, err := l.grade(ctx, b, "")
-			if err != nil {
-				return err
-			}
-			if err = l.save(db); err != nil {
-				return err
-			}
-			return json.NewEncoder(out).Encode(l.Experiments[id])
-		}
-		return nil
-	}
+	var name, dir string
 	shared := func(c *cobra.Command) *cobra.Command {
-		c.PersistentFlags().StringVarP(&repo, "repo", "R", "", "History repository in the `[HOST/]OWNER/REPO` format")
+		c.PersistentFlags().StringVarP(&name, "repo", "R", "", "History repository in the `[HOST/]OWNER/REPO` format")
 		c.PersistentFlags().StringVar(&dir, "data-dir", "", "Private `directory` for history.sqlite")
 		return c
 	}
-	control := shared(&cobra.Command{Use: "control [dir]", Short: "Open Mission Control, the local UI for factory runs and evals", Args: cobra.MaximumNArgs(1), RunE: run})
+	type history struct {
+		repo githubapi.Repo
+		db   *sql.DB
+		dir  string
+	}
+	withHistory := func(run func(*cobra.Command, []string, history) error) func(*cobra.Command, []string) error {
+		return func(cmd *cobra.Command, args []string) error {
+			repo, err := target(name)
+			if err != nil {
+				return err
+			}
+			repo.Owner, repo.Name = strings.ToLower(repo.Owner), strings.ToLower(repo.Name)
+			data := dir
+			if data == "" {
+				if data, err = defaultDataDir(repo); err != nil {
+					return err
+				}
+			}
+			db, err := open(data)
+			if err != nil {
+				return err
+			}
+			defer db.Close()
+			return run(cmd, args, history{repo, db, data})
+		}
+	}
+
+	var port int
+	var refs []string
+	control := shared(&cobra.Command{Use: "control [dir]", Short: "Open Mission Control, the local UI for factory runs and evals", Args: cobra.MaximumNArgs(1)})
+	control.RunE = withHistory(func(cmd *cobra.Command, args []string, h history) error {
+		factoryDir, err := fromRoot(cmd.Context(), args)
+		if err != nil {
+			return err
+		}
+		data, err := filepath.Abs(h.dir)
+		if err != nil {
+			return err
+		}
+		return serve(cmd.Context(), cmd.OutOrStdout(), h.db, h.repo, data, factoryDir, port, refs)
+	})
 	control.Flags().IntVar(&port, "port", 0, "Loopback port (default: automatic)")
 	control.Flags().StringArrayVar(&refs, "ref", nil, "Local factory `commit`, reference first (repeatable)")
-	sets := shared(&cobra.Command{Use: "evals", Short: "List frozen eval sets", Args: cobra.NoArgs, RunE: run})
+
+	var asJSON bool
+	sets := shared(&cobra.Command{Use: "evals", Short: "List frozen eval sets", Args: cobra.NoArgs})
+	sets.RunE = withHistory(func(cmd *cobra.Command, _ []string, h history) error {
+		l, err := load(h.db, h.repo.String())
+		if err != nil {
+			return err
+		}
+		if asJSON {
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(l.Sets)
+		}
+		return listSets(cmd.OutOrStdout(), l.Sets)
+	})
 	sets.Flags().BoolVar(&asJSON, "json", false, "Print the set manifests as JSON")
-	grade := &cobra.Command{Use: "grade {<set-id> | --outputs file [dir]}", Short: "Grade a frozen set offline with Vally", RunE: run, Args: func(_ *cobra.Command, args []string) error {
+
+	var outputs string
+	grade := &cobra.Command{Use: "grade {<set-id> | --outputs file [dir]}", Short: "Grade a frozen set offline with Vally", Args: func(_ *cobra.Command, args []string) error {
 		if len(args) > 1 || len(args) == 0 && outputs == "" {
 			return errors.New("supply either a set-id, or --outputs and an optional factory directory")
 		}
 		return nil
 	}}
+	grade.RunE = withHistory(func(cmd *cobra.Command, args []string, h history) error {
+		l, err := load(h.db, h.repo.String())
+		if err != nil {
+			return err
+		}
+		// A frozen set holds everything it needs. Only imported outputs take a folder.
+		var b Batch
+		if outputs == "" {
+			b.Set = args[0]
+		} else if b, err = readOutputs(cmd.Context(), outputs, args); err != nil {
+			return err
+		}
+		id, err := l.grade(cmd.Context(), b, "")
+		if err != nil {
+			return err
+		}
+		if err = l.save(h.db); err != nil {
+			return err
+		}
+		return json.NewEncoder(cmd.OutOrStdout()).Encode(l.Experiments[id])
+	})
 	grade.Flags().StringVar(&outputs, "outputs", "", "Grade recorded revision outputs from a JSON `file` instead")
 	sets.AddCommand(grade)
 	return []*cobra.Command{control, sets}
 }
 
-// fromRoot makes a folder argument relative to the Git root, because the
-// factory comes from commits. The folder may be missing from the checkout.
-func fromRoot(ctx context.Context, dir string) (string, error) {
+func defaultDataDir(repo githubapi.Repo) (string, error) {
+	base := os.Getenv("XDG_DATA_HOME")
+	if base == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		base = filepath.Join(home, ".local", "share")
+	}
+	return filepath.Join(base, "gh-factory", "evals", repo.String()), nil
+}
+
+// readOutputs reads recorded outputs and pins their revision to a local commit.
+func readOutputs(ctx context.Context, file string, args []string) (Batch, error) {
+	var b Batch
+	factoryDir, err := fromRoot(ctx, args)
+	if err != nil {
+		return b, err
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return b, err
+	}
+	defer f.Close()
+	if err = decode(f, &b); err != nil {
+		return b, err
+	}
+	if b.Revision == "" {
+		return b, errors.New("revision required")
+	}
+	if factoryDir != "" && b.FactoryDir != "" && path.Clean(factoryDir) != path.Clean(b.FactoryDir) {
+		return b, errors.New("the factory directory disagrees with FactoryDir in the imported outputs")
+	}
+	rev, err := revision(ctx, b.Revision, cmp.Or(factoryDir, b.FactoryDir))
+	if err != nil {
+		return b, err
+	}
+	b.Revision, b.FactoryDir = rev.SHA, rev.Directory
+	return b, nil
+}
+
+// fromRoot makes an optional folder argument relative to the Git root, because
+// the factory comes from commits. The folder may be missing from the checkout.
+func fromRoot(ctx context.Context, args []string) (string, error) {
+	if len(args) == 0 {
+		return "", nil
+	}
+	dir := args[0]
 	out, err := exec.CommandContext(ctx, "git", "rev-parse", "--show-toplevel", "--show-prefix").Output()
 	if err != nil {
 		return "", errors.New("run inside the factory's Git checkout")

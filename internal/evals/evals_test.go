@@ -426,7 +426,7 @@ func TestRevision(t *testing.T) {
 		root := git("rev-parse", "--show-toplevel")
 		t.Chdir(".copilot-factory/automations")
 		for arg, want := range map[string]string{"..": legacyDir, "review": legacyDir + "/automations/review", filepath.Join(root, "gone"): "gone"} {
-			if got, err := fromRoot(t.Context(), arg); err != nil || got != want {
+			if got, err := fromRoot(t.Context(), []string{arg}); err != nil || got != want {
 				t.Errorf("fromRoot(%q) = %q, %v; want %q", arg, got, err, want)
 			}
 		}

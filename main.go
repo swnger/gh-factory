@@ -162,7 +162,11 @@ func command() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "OFS validity — passed\nTarget support — passed for %s (%d automations)\n", f.Repo, len(f.Automations))
+		unit := "automations"
+		if len(f.Automations) == 1 {
+			unit = "automation"
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "OFS validity — passed\nTarget support — passed for %s (%d %s)\n", f.Repo, len(f.Automations), unit)
 		if groups && !live {
 			return fmt.Errorf("--experimental-groups only applies to --live validation")
 		}
@@ -230,11 +234,11 @@ func command() *cobra.Command {
 	}
 	var linkID string
 	linkCmd := &cobra.Command{Use: "link <slug> [dir]", Short: "Save the ID of an automation that already exists on GitHub", Args: cobra.RangeArgs(1, 2), RunE: func(cmd *cobra.Command, args []string) error {
-		return runRecover(cmd, directory(args[1:]), args[0], linkID, true)
+		return runLink(cmd, directory(args[1:]), args[0], linkID)
 	}}
 	linkCmd.Flags().StringVar(&linkID, "id", "", "Automation `id`; omit it to list the automations without a saved ID")
 	forgetCmd := &cobra.Command{Use: "forget <slug> [dir]", Short: "Drop a saved ID or unconfirmed creation without changing GitHub", Args: cobra.RangeArgs(1, 2), RunE: func(cmd *cobra.Command, args []string) error {
-		return runRecover(cmd, directory(args[1:]), args[0], "", false)
+		return runForget(cmd, directory(args[1:]), args[0])
 	}}
 	for _, c := range []*cobra.Command{deleteCmd, linkCmd, forgetCmd} {
 		c.GroupID = "ship"
@@ -423,7 +427,7 @@ func lockFactory(dir string) (func() error, error) {
 	path := filepath.Join(dir, ".factory-applying")
 	guard, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if os.IsExist(err) {
-		return nil, fmt.Errorf("factory write already in progress; remove %s only after confirming no apply or delete is running", path)
+		return nil, fmt.Errorf("factory write already in progress; remove %s only after confirming no apply, delete, link or forget is running", path)
 	}
 	if err != nil {
 		return nil, err
@@ -434,7 +438,11 @@ func lockFactory(dir string) (func() error, error) {
 	return func() error { return os.Remove(path) }, nil
 }
 
-func runDelete(cmd *cobra.Command, dir, slug string, yes bool) (err error) {
+// withLock runs edit on a factory's saved IDs while no other local command can write them.
+func withLock(dir string,
+	read func(dir, repo string) (*lockfile.Lock, error),
+	edit func(*ofs.Factory, *lockfile.Lock, *githubapi.Client) error,
+) (err error) {
 	f, err := ofs.Load(dir)
 	if err != nil {
 		return err
@@ -444,7 +452,7 @@ func runDelete(cmd *cobra.Command, dir, slug string, yes bool) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, unlock()) }()
-	l, err := lockfile.Read(dir, f.Repo.String())
+	l, err := read(dir, f.Repo.String())
 	if err != nil {
 		return err
 	}
@@ -452,49 +460,38 @@ func runDelete(cmd *cobra.Command, dir, slug string, yes bool) (err error) {
 	if err != nil {
 		return err
 	}
-	id := l.Automations[slug]
-	if !yes && id != "" {
-		if err := confirm(cmd, fmt.Sprintf("Delete automation %s (ID %s) and its data from %s? This cannot be undone.", slug, id, f.Repo)); err != nil {
-			return err
-		}
-	}
-	if err := reconcile.Delete(cmd.Context(), api, dir, l, slug); err != nil {
-		return err
-	}
-	fmt.Fprintf(cmd.OutOrStdout(), "Deleted automation %s (ID %s) from %s\n", slug, id, f.Repo)
-	fmt.Fprintln(cmd.OutOrStdout(), "Local definitions are unchanged; apply will recreate any automation still defined locally.")
-	return nil
+	return edit(f, l, api)
 }
 
-// runRecover repairs saved IDs. It reads GitHub but writes only the lockfile.
-func runRecover(cmd *cobra.Command, dir, slug, id string, link bool) (err error) {
-	f, err := ofs.Load(dir)
-	if err != nil {
-		return err
-	}
-	unlock, err := lockFactory(dir)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, unlock()) }()
-	l, err := lockfile.ReadPending(dir, f.Repo.String())
-	if err != nil {
-		return err
-	}
-	api, err := githubapi.New(f.Repo)
-	if err != nil {
-		return err
-	}
-	out := cmd.OutOrStdout()
-	if !link {
-		advice, err := reconcile.Forget(cmd.Context(), api, f, l, dir, slug)
-		if err != nil {
+func runDelete(cmd *cobra.Command, dir, slug string, yes bool) error {
+	return withLock(dir, lockfile.Read, func(f *ofs.Factory, l *lockfile.Lock, api *githubapi.Client) error {
+		id := l.Automations[slug]
+		if !yes && id != "" {
+			if err := confirm(cmd, fmt.Sprintf("Delete automation %s (ID %s) and its data from %s? This cannot be undone.", slug, id, f.Repo)); err != nil {
+				return err
+			}
+		}
+		if err := reconcile.Delete(cmd.Context(), api, dir, l, slug); err != nil {
 			return err
 		}
-		fmt.Fprintf(out, "Removed %s from the lockfile. GitHub is unchanged.\n%s\n", slug, advice)
+		fmt.Fprintf(cmd.OutOrStdout(), "Deleted automation %s (ID %s) from %s\n", slug, id, f.Repo)
+		fmt.Fprintln(cmd.OutOrStdout(), "Local definitions are unchanged; apply will recreate any automation still defined locally.")
 		return nil
-	}
-	if id == "" {
+	})
+}
+
+// runLink reads GitHub but writes only the lockfile, as does runForget.
+func runLink(cmd *cobra.Command, dir, slug, id string) error {
+	return withLock(dir, lockfile.ReadPending, func(f *ofs.Factory, l *lockfile.Lock, api *githubapi.Client) error {
+		out := cmd.OutOrStdout()
+		if id != "" {
+			a, err := reconcile.Link(cmd.Context(), api, f, l, dir, slug, id)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "Linked %s to %q (ID %s). GitHub is unchanged. Run gh factory plan to see what apply would update.\n", slug, a.Name, id)
+			return nil
+		}
 		unlinked, err := reconcile.Unlinked(cmd.Context(), api, l)
 		if err != nil {
 			return err
@@ -509,13 +506,18 @@ func runRecover(cmd *cobra.Command, dir, slug, id string, link bool) (err error)
 		}
 		fmt.Fprintf(out, "To save one, run gh factory link %s --id ID\n", slug)
 		return nil
-	}
-	a, err := reconcile.Link(cmd.Context(), api, f, l, dir, slug, id)
-	if err != nil {
-		return err
-	}
-	fmt.Fprintf(out, "Linked %s to %q (ID %s). GitHub is unchanged. Run gh factory plan to see what apply would update.\n", slug, a.Name, id)
-	return nil
+	})
+}
+
+func runForget(cmd *cobra.Command, dir, slug string) error {
+	return withLock(dir, lockfile.ReadPending, func(f *ofs.Factory, l *lockfile.Lock, api *githubapi.Client) error {
+		advice, err := reconcile.Forget(cmd.Context(), api, f, l, dir, slug)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "Removed %s from the lockfile. GitHub is unchanged.\n%s\n", slug, advice)
+		return nil
+	})
 }
 
 func main() {

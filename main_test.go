@@ -68,12 +68,10 @@ func TestFactoryWritesShareGuard(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	cmd := command()
-	if err := runDelete(cmd, dir, "hello", true); err == nil || !strings.Contains(err.Error(), "already in progress") {
-		t.Fatalf("delete must not race another factory write: %v", err)
-	}
-	if err := runReconcile(cmd, dir, true, applyOptions{yes: true}); err == nil || !strings.Contains(err.Error(), "already in progress") {
-		t.Fatalf("apply must not race another factory write: %v", err)
+	for _, args := range [][]string{{"apply", dir, "--yes"}, {"delete", "hello", dir}, {"link", "hello", dir}, {"forget", "hello", dir}} {
+		if _, err := cli(t, args...); err == nil || !strings.Contains(err.Error(), "already in progress") {
+			t.Fatalf("%s must not race another factory write: %v", args[0], err)
+		}
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".factory-applying")); err != nil {
 		t.Fatalf("blocked writes must not remove the existing guard: %v", err)
