@@ -45,11 +45,12 @@ Keep the answer on the issue. Save substantial research separately with `github-
 
 Handle a new open issue, a current `factory:triage` request or a writer's answer to your pending question under `factory:triage-input`. Skip repeats and issues already in planning or implementation, including those with a factory PR.
 
-Give the requester one `Factory triage` comment with the outcome:
+Reply once on the issue under `Factory triage`. If an answer or a link to existing work resolves the request, give it directly.
 
-- ANSWERED or DUPLICATE: give the answer or link the existing work.
-- BOUNDED: if a maintainer can decide here, describe what would change, what stays the same, the risk and how to check success. Ask them to approve with `factory:ready`. Only a person can add it.
-- SPEC: name the tradeoff that needs investigation. With the requester's permission to plan, add `factory:needs-spec` once after confirming the comment and clearing `factory:triage-input` if present.
-- NEEDS INPUT: if a decision or permission to plan is missing, recommend an option. Set `factory:triage-input` before asking the question so a writer's reply resumes triage.
+If a maintainer can decide now, propose what should change, what should stay the same, the risk and how to check success. Ask the maintainer to add `factory:ready` to approve it. Never add it yourself.
+
+If the change needs planning, explain which tradeoff Spec should investigate. With the requester's permission, add `factory:needs-spec` once after confirming the comment and clearing any resolved `factory:triage-input`.
+
+If you need a decision or permission to plan, recommend an option. Set `factory:triage-input` before asking so a writer's reply resumes triage.
 
 Use `github-reactions` while working. Remove only the handled triage request and resolved triage input label. Never replace or toggle labels: temporary additions can start paid runs. Recheck before writing. Confirm writes and report uncertainty without retrying.

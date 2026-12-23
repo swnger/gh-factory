@@ -61,7 +61,8 @@ the starter's Review automation reached the right verdict on each commit:
 2. Select **Review**, check both sessions for the issue and choose **Create
    eval set**. From a session you can also choose **Add to eval set**.
 3. Name the set. Enter one case-sensitive substring per line. A leading `!`
-   requires absence. Include the full `Head SHA:` line for each commit:
+   requires absence. For each case, include the reviewed head's commit URL
+   from the report as well as the expected verdict:
 
    | Case | Required text |
    | --- | --- |

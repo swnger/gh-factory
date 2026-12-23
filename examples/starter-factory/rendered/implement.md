@@ -42,37 +42,30 @@ triggers:
     query: is:open author:@copilot
     write_scope: trigger
 ---
-**Issue → draft PR.** When a maintainer adds `factory:ready`, implement the latest proposal at that point (`Factory triage` BOUNDED or `Factory spec` AWAITING APPROVAL), including their scope restrictions. Stop for open questions, competing plans or any previous PR, even a closed one. Record lasting decisions flagged by Spec in new linked ADRs.
+Use the issue's acceptance criteria to decide what to change and how to prove it works. Leave new scope decisions to the maintainer.
 
-**PR → correction.** With `factory:revise`, address only the maintainer's outstanding in-scope request on this head, even after escalation. Otherwise require an unhandled automatic request from the latest `Factory review` and reproduce the defect. Work on this PR only. Leave issue artifacts alone.
+Build and test offline. For behavior changes, add regression coverage and exercise a case that should stay unchanged. Explain the tradeoffs and show what the checks established.
 
-Show how the change meets the acceptance criteria and explain the tradeoffs. Build and test offline. For behavior changes, add regression coverage and exercise a case that should stay unchanged.
+## Which change?
 
-## Handoff to Review
+On the issue or PR that started this run, verify who requested the work and when. Skip closed items, removed labels and requests already handled. Check the unedited factory comments and any pinned documents or snapshots against the maintainer's approval.
 
-With passing checks and no competing writer, push once to the assigned non-default `copilot/task-` branch with `report_progress`. Verify the remote head. Leave readiness, approval and merge to a maintainer.
+**Issue.** When a person with write access adds `factory:ready`, they approve the latest proposal from Triage or Spec with any limits they set. Ask them to settle open questions or competing proposals before coding. If a PR already exists, even a closed one, point to it instead of starting another. Record lasting decisions flagged by Spec in new linked ADRs.
 
-- New work: open one draft against the default branch with `Closes #N`. Confirm the draft and post `Factory implementation` on the issue linking the proposal and narrowing decisions.
-- Correction: post `Factory revision` on the PR linking the request, previous head and any round used.
+**PR.** For `factory:revise`, trace the Copilot PR back to its open issue through links or by searching issue comments for the PR URL. Match one `Factory implementation` to the PR, branch and original commit in its history. Leave issue artifacts alone.
 
-Include the PR URL, branch, full published SHA and test evidence in the comment. Add the run ID if available. Link the verified comment, PR and SHA in the run summary.
+- A person with write access can request an in-scope fix on the current head, even after escalation. Their request takes priority and never spends or resets automatic rounds.
+- Otherwise, require a fix request in the latest complete `Factory review` for this proposal, base and head. Reproduce the in-scope defect before changing code. Leave recurring or disputed defects, conflicting history and `factory:needs-human` to a person.
 
-Explain blockers once. For a failed push or draft, report `Factory publication failed` with the last confirmed state. Distinguish no change from partial publication in the summary. Clear only the request label you handled after confirming the comment. Never add issue labels.
+## Publish for review
 
-## Before writing
+Publish only if checks pass, no other writer is active and the request, base and head are unchanged. For automatic fixes, the requested round must be the next unused one (`factory:autofix-1`, then `factory:autofix-2`). Add and verify its label just before pushing. Keep it even if the push fails.
 
-Verify on GitHub that the request is current and unhandled on an open item. Check authors and timing. Maintainers are people with write access. Require unedited factory records and unchanged approval, including pinned documents or snapshots.
+Push once with `report_progress` to the assigned `copilot/task-` branch in this repository. For corrections, use only the existing PR branch targeting the default branch. Confirm the remote head matches your commit.
 
-Use `github-reactions` only on eligible work. Never replace or toggle labels: temporary additions can start paid runs. Confirm writes and report uncertainty without retrying.
+- For an issue, open one draft against the default branch with `Closes #N`. Confirm the draft and post `Factory implementation` on the issue linking the proposal, any narrowing decisions and the PR. Name the branch.
+- For a correction, post `Factory revision` on the PR linking the request and previous commit. Name any round used.
 
-## Existing PRs
+Include a link to the published commit, test results and the run ID if available. Link the confirmed comment in the run summary. If nothing changed, say so. If publication failed, report `Factory publication failed` with the last confirmed write.
 
-Require an open Copilot PR (drafts included) from a `copilot/task-` branch to the default branch in the same repository. Stop if the base or head changes except for your own verified push.
-
-Find the open issue through links or search issue comments for the PR URL. Require one `Factory implementation` linking the proposal, PR, branch and original commit in this head's history. If the revision history is incomplete or conflicts with commits or labels, leave revisions and labels to a maintainer.
-
-## Automatic corrections
-
-Only a complete `Factory review` for this proposal, base and head can request a fix. A confirmed in-scope defect must block approval or fail verification. Recurring or disputed defects, environmental failures, competing requests and `factory:needs-human` require a person.
-
-To request a fix, Review names the next unused round (`factory:autofix-1`, then `factory:autofix-2`) and ends its report with `Request: factory:revise`. Only Implementation reserves a round by adding and verifying its numbered label just before pushing. Keep it even if the push fails. Human requests never spend or reset rounds.
+Use `github-reactions` while handling a valid request. Remove only the handled request label after confirming the comment. Never add issue labels or replace the label set: temporary additions can start paid runs. Verify writes and report uncertainty without retrying.

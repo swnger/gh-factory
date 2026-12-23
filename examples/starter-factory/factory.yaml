@@ -28,17 +28,17 @@ blueprint:
       worker: triage
       inputs: An open issue, the latest decisions and related work.
       prompt: {file: stages/triage.md}
-      outputs: An answer, a question, a bounded proposal or a planning request.
+      outputs: An answer, a question, a proposed change or a planning request.
       gates:
-        bounded_approval:
-          when: The classification is BOUNDED.
+        proposal_approval:
+          when: The issue gives a maintainer enough information to decide.
           prompt: Do you approve this change without a separate spec?
-          outputs: The maintainer adds the implementation label, or comments with requested changes.
+          outputs: The maintainer adds `factory:ready` or comments with requested changes.
       to:
         - stage: spec
-          when: The classification is SPEC and the requester permits planning.
+          when: The change needs investigation and the requester permits planning.
         - stage: implement
-          when: The classification is BOUNDED and a maintainer granted bounded_approval.
+          when: A maintainer approves the triage proposal.
         - stage: end
           when: The issue is a duplicate, needs input, has an answer or lacks authorization.
     spec:
@@ -50,27 +50,27 @@ blueprint:
         plan_approval:
           when: The proposal has no open questions.
           prompt: Do you approve this exact proposal for implementation?
-          outputs: The maintainer adds the implementation label, or comments with requested changes.
+          outputs: The maintainer adds `factory:ready` or comments with requested changes.
       to:
         - stage: implement
-          when: No questions remain and a maintainer granted plan_approval.
+          when: A maintainer approves the completed proposal.
         - stage: end
           when: The proposal needs revision or more information.
     implement:
       worker: implement
-      inputs: An approved issue or a verified correction request on its PR.
-      prompt: {file: stages/pr.md}
-      outputs: A linked draft or a revision on the same branch, with the published head and test evidence.
+      inputs: The open issue, its approved proposal and any requested corrections on the PR.
+      prompt: {file: stages/implement.md}
+      outputs: A draft PR linked to the issue or an update to that PR, with test results.
       to:
         - stage: review
-          when: Implementation published a draft or revision and verified the handoff.
+          when: Implementation confirms the draft or revision on GitHub.
         - stage: end
           when: Nothing was published or the result is uncertain.
     review:
       worker: review
-      inputs: An Implementation completion or a human review request on a factory PR.
-      prompt: {file: stages/pr.md}
-      outputs: Independent findings and verification evidence for the reviewed commit, with both verdicts on the PR.
+      inputs: The open PR, the approved proposal and the revision history.
+      prompt: {file: stages/review.md}
+      outputs: One PR report with independent findings, test results and both verdicts.
       to:
         - stage: implement
           when: Review requests an in-scope correction with an unused automatic round.

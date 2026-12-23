@@ -6,7 +6,7 @@ holds the decision and the pull request holds the evidence for each commit.
 
 | Automation | What starts it | Result |
 |---|---|---|
-| Triage | New issue, triage request or answer | Answer, bounded proposal or request for Spec |
+| Triage | New issue, triage request or answer | Answer, proposed change or request for Spec |
 | Spec | Planning request or answer | Proposal for a maintainer to approve |
 | Implementation | `factory:ready` on an issue or `factory:revise` on a PR | One draft or a correction on the existing branch |
 | Review | Implementation completes successfully or a person adds `factory:review` | Independent review and tests, then a correction request or a handoff to a person |
@@ -51,8 +51,9 @@ gh label create factory:autofix-2
 gh label create factory:needs-human
 ```
 
-The numbered labels count used rounds. They never start work. Implementation
-and Review share the [round list and PR checks](stages/pr.md).
+The numbered labels count used rounds. They never start work.
+[Review](stages/review.md) requests a round. [Implementation](stages/implement.md)
+reserves it just before pushing.
 
 ## Adapt it
 
@@ -91,7 +92,7 @@ from the repository root. Add the factory folder if it is not
    proposal, comment and request triage or planning again. A changed or
    unverifiable document needs a new proposal and approval.
 4. Check the `Factory implementation` comment on the issue. It links the
-   proposal, the PR, the branch and the full head SHA. This comment is the
+   proposal, the PR and the published commit, and names the branch. This is the
    handoff. The worker removes the approval label. Review and in-scope
    corrections need no second approval.
 5. Check the `Factory review` report on the draft PR. It covers the full diff
@@ -114,11 +115,11 @@ it is absent. Name the report findings you want fixed. A request from a
 person with write access works even after the last automatic round. It
 neither uses nor resets a round.
 
-**From Review:** a current report can end with `Request: factory:revise`
-and name the next marker. Review adds the label after verifying the report.
+**From Review:** a current report can request a fix and name the next round.
+Review adds `factory:revise` after verifying the report.
 Implementation reproduces the in-scope defects and reserves a round before
 pushing. A failed push still spends the round. Check `Factory revision`
-on the PR for the request, old and new head SHAs and test results.
+on the PR for the request, links to both commits and test results.
 After two automatic rounds, remaining blockers or failed verification go to
 a person. Recurring defects and uncertain evidence also need a person.
 

@@ -55,7 +55,7 @@ the final settings and prompts, but cannot reconstruct the Blueprint.
 **The gate belongs to the stage that writes the proposal.** A gate at the end
 of implementation would allow code changes too early. GitHub checks who adds
 the approval label and excludes Copilot, so the label event is the approval.
-The [issue handoff](../../examples/starter-factory/workers/implement/worker.md)
+The [issue handoff](../../examples/starter-factory/stages/implement.md)
 links the approved proposal to the PR, branch and commit. It survives label
 removal and a rewritten PR description.
 

@@ -113,7 +113,9 @@ A stage target selects its worker through `blueprint.stages`. Do not add
 **Worker body → automation body → stage procedure.** The compiler adds no
 instructions. The combined prompt must contain 1 to 10,000 characters.
 `inputs` and `outputs` stay out of the prompt. Define the procedure inline
-or by relative path, for example `prompt: {file: stages/pr.md}`.
+or by relative path, for example `prompt: {file: stages/implement.md}`.
+OFS allows stages to share a file. The starter uses one file per stage so
+you can read each handoff from the perspective of the worker making it.
 
 Give each worker its goal, its limits and the evidence that shows success.
 Leave the approach to the model. Put shared limits in the worker and the
@@ -186,6 +188,8 @@ to the PR. Neither opening a PR nor pushing a commit starts Review.
 
 Each trigger inherits `write_scope: trigger` and requires write access.
 `allow_copilot_triggers` belongs under the individual trigger's `x-copilot`.
+Implementation distinguishes an issue from a PR and checks the current
+request on GitHub. It does not need the event to name the label in the prompt.
 Tools apply to the entire automation. Only the prompt restricts draft
 creation and issue artifact writes to the initial implementation.
 
@@ -196,8 +200,9 @@ creation and issue artifact writes to the initial implementation.
 | React to conversation or inline comments | No | Yes |
 | `report_progress`, `create_pull_request` and issue artifact writes | No | Yes |
 
-Both workers [check the event, scope, verdicts and history](../examples/starter-factory/stages/pr.md).
-They use the `Factory implementation` comment because [Copilot can replace
+[Implementation](../examples/starter-factory/stages/implement.md) and
+[Review](../examples/starter-factory/stages/review.md) use the
+`Factory implementation` comment because [Copilot can replace
 the PR description](https://github.blog/changelog/2025-11-05-copilot-coding-agent-now-supports-pull-request-templates/).
 See the starter for [issue linking](../examples/starter-factory/README.md#check-publication)
 and [revision limits](../examples/starter-factory/README.md#request-or-check-a-revision).
