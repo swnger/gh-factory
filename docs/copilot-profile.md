@@ -1,16 +1,26 @@
-# GitHub Copilot execution profile for OFS
+# Write a Copilot automation
 
-This page lists the parts of the Open Factory Spec (OFS) that `gh factory`
-translates into Copilot automations, and the parts it rejects. The
-translation adds no prompt text and no permissions. It does not run
-transitions or enforce gates, so each rule that must hold needs a GitHub
-setting.
+Three files define a factory that summarizes new issues. The automation can
+read the issue and report in the run summary. It has no tool to post a comment.
+You can inspect the entire result offline, without installing the starter.
+
+[Defaults](#set-execution-defaults) · [GitHub](#configure-github) ·
+[Stages](#connect-events-to-stages) · [Hooks](#add-hooks) · [Limits](#what-the-profile-rejects)
 
 ## Define a factory
 
-Use one repository on GitHub.com or GitHub Enterprise Cloud with data
-residency. Put the repository and execution defaults in `factory.yaml`.
-This example defines one worker target without a Blueprint.
+In a clean Git checkout with the [extension installed](../README.md#try-it-offline),
+create the source directories. All paths below are relative to the repository root.
+
+```sh
+mkdir -p .github/factory/workers/lead
+mkdir -p .github/factory/automations/intake
+```
+
+**`.github/factory/factory.yaml`** selects one repository and the model
+defaults. Replace `acme/payments` with your target. An empty model lets
+GitHub choose. For Enterprise Cloud with data residency, also set
+[`x-copilot.host`](operations.md#choose-a-github-host).
 
 ```yaml
 schemaVersion: "0.2.0"
@@ -25,15 +35,9 @@ workerDefaults:
     reasoningLevel: high
 ```
 
-For `octocorp.ghe.com/acme/payments`, keep the same `owner` and `name` and
-add the host to the top-level `x-copilot` mapping in `factory.yaml`:
-
-```yaml
-x-copilot:
-  host: octocorp.ghe.com
-```
-
-Create `workers/lead/worker.md`. Exactly one worker must have the Foreman role.
+**`.github/factory/workers/lead/worker.md`** defines the task. Exactly one
+worker must have the `foreman` role. It handles automations without an
+explicit target.
 
 ```markdown
 ---
@@ -44,12 +48,14 @@ Summarize the request and its success criteria. Link related work when
 available. Identify the next decision and who can make it. Make no changes.
 ```
 
-Create `automations/intake/automation.md`. The directory name is the local
-slug. Without an explicit target, the automation uses the Foreman.
+**`.github/factory/automations/intake/automation.md`** binds the worker to
+an event and grants one tool. The folder name `intake` is the local slug.
+Keep the automation disabled for the first deployment.
 
 ```markdown
 ---
 displayName: Issue intake
+enabled: false
 worker: lead
 triggers:
   - provider: github
@@ -64,43 +70,55 @@ x-copilot:
 Read the triggering issue. Put the result in the run summary.
 ```
 
-Use UTF-8 and one YAML mapping per file or frontmatter block. Give each
-key once. Use regular files inside the factory. Do not use symbolic links.
+From the repository root, compile and check the result:
+
+```sh
+gh factory plan --offline
+gh factory validate
+cat .github/automations/intake.md
+```
+
+Expect one disabled, personal automation with the `issue_opened` trigger,
+`github/issue_read` and both instructions in order. To try a different
+prompt, edit the worker, rerun the commands and compare the generated text.
+See [First deployment](deploy.md) before enabling paid runs.
+
+## Configuration reference
+
+The compiler accepts [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec/tree/131a6e04ef01c287967a0470a55a9cf48b05b907)
+version `0.2.0` only. Use regular UTF-8 files inside the factory, no symlinks,
+and one YAML mapping with unique keys per file or frontmatter block.
 
 ## Set execution defaults
 
-Use `workerDefaults.model` for a model ID or `workerDefaults.harness` for
-an explicit harness. Do not use both. Settings apply in this order.
+Settings flow from `workerDefaults` to `worker.md` to `automation.md` for
+worker targets. Choose either `workerDefaults.model` or `workerDefaults.harness`.
 
-1. Start with `workerDefaults`.
-2. Apply the settings from `workers/<name>/worker.md`.
-3. For a worker target, apply the settings from `automation.md`.
+| Value | Effect |
+| --- | --- |
+| Omitted setting, null model or null harness type | Inherit the previous value. |
+| `harness.model: ""` | Let GitHub choose. |
+| Empty or null `harness.reasoningLevel` | Clear inherited effort. |
+| `harness.auth: null` | Clear inherited credentials. |
+| List or map | Replace the previous value. Use `[]` or `{}` to clear it. |
+| `requiredRepos` on an automation | Add to the worker's requirements. Every reference must match the declared repository. |
 
-Omit a setting to inherit it. A null model or harness type also inherits.
-An empty harness model lets GitHub select a model. An empty or null
-`harness.reasoningLevel` clears inherited effort. The adapter sends the
-result as `reasoning_effort`. Null `harness.auth` clears inherited credentials.
-A list or map replaces the inherited value. Use `[]` or `{}` to clear it.
-An automation adds its required repositories to the worker requirements.
-Each reference must identify the declared repository.
-
+GitHub receives the resolved effort as `reasoning_effort`.
 A stage target selects its worker through `blueprint.stages`. Do not add
 `worker`, `model`, `harness`, `runner`, `secrets`, `mcpServers` or
 `requiredRepos` to a stage automation.
 
 ## Write prompts and skills
 
-The compiler adds no text to a prompt. It joins the worker body, the
-automation body and the stage procedure, in that order. The result must have
-1 to 10,000 characters. `inputs` and `outputs` are not part of it. Give a
-stage procedure inline or as a relative file, such as
-`prompt: {file: stages/pr.md}`.
+**Worker body → automation body → stage procedure.** The compiler adds no
+instructions. The combined prompt must contain 1 to 10,000 characters.
+`inputs` and `outputs` stay out of the prompt. Define the procedure inline
+or by relative path, for example `prompt: {file: stages/pr.md}`.
 
 Give each worker its goal, its limits and the evidence that shows success.
 Leave the approach to the model. Put shared limits in the worker and the
-handoff rules in the stage or automation that needs them. `gh factory plan`
-writes the final prompts to `.github/automations/` or, for a custom factory
-directory, its `rendered/` folder. `apply --yes` refuses stale files.
+handoff rules in the stage or automation that needs them. Review the
+[generated files](operations.md#manage-generated-files) before deployment.
 
 Put skills in `skills/<name>/SKILL.md`, with a matching `name`, a
 `description` and instructions. Other files in the folder, such as scripts,
@@ -110,6 +128,8 @@ repository, including code review, the CLI and chat, and loads one only when
 its description fits the task. A skill therefore cannot carry a rule that a
 worker must follow. The profile rejects `workers/<worker>/skills/`, because
 Copilot cannot limit a skill to one automation.
+
+### The Blueprint map
 
 For a Blueprint, `apply` writes a map of the factory to the checkout's root
 `AGENTS.md`, and `plan` previews it. The map copies the `description` and the
@@ -134,12 +154,9 @@ The compiler does not execute transition conditions or check prompt wording.
 
 ### Request the next stage
 
-A session can request another stage with a label. Configure compatible
-triggers and tools for the approach you choose. The compiler never grants a
-tool or increases the write scope.
-
-Give the worker the context it needs to handle its trigger and request the
-next stage. The compiler cannot verify that a handoff works.
+For a label handoff, give the sender a label tool and configure the receiver
+to listen for that label from that actor. Tell the receiver where to find
+the prior decision. The compiler never grants a tool or widens write scope.
 
 ### Ask for approval
 
@@ -171,35 +188,25 @@ writer-only actors, trigger scope and these tools:
 | React to conversation or inline comments | No | Yes |
 | `report_progress` | No | Yes |
 
-The compiler does not enforce this workflow. The workers check the event, scope,
-verdicts and history at run time with
-[one shared procedure](../examples/starter-factory/stages/pr.md). They find
-the issue through the `Factory implementation` comment, because
-[Copilot can replace the PR description](https://github.blog/changelog/2025-11-05-copilot-coding-agent-now-supports-pull-request-templates/).
-The [implementation procedure](../examples/starter-factory/stages/implement.md)
-puts `Factory issue: #N` and `Closes #N` in the draft body. Check the
-[issue link](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)
-before merge. GitHub does not enforce the
-[round limit](../examples/starter-factory/README.md#request-or-check-a-revision)
-or guarantee a single writer.
+Both workers [check the event, scope, verdicts and history](../examples/starter-factory/stages/pr.md).
+They use the `Factory implementation` comment because [Copilot can replace
+the PR description](https://github.blog/changelog/2025-11-05-copilot-coding-agent-now-supports-pull-request-templates/).
+See the starter for [issue linking](../examples/starter-factory/README.md#check-publication)
+and [revision limits](../examples/starter-factory/README.md#request-or-check-a-revision).
 
 ### Filter Copilot PRs
 
-Use `author:@copilot` in PR event filters, and check the `copilot/task-` branch
-prefix in the worker. In our sandbox, two other filters failed:
+Use `author:@copilot` in PR event filters. Check the `copilot/task-` branch
+prefix in the worker. Neither `author:app/copilot-swe-agent` nor
+`head:copilot/task-` triggered runs on matching pushes in tests. The latter
+works in searches, where the scheduled observer uses it.
 
-- With `author:app/copilot-swe-agent`, a push to a Copilot PR started no run.
-- With `head:copilot/task-` in the event filter, a push to a matching PR
-  started no run. The same qualifier works in a search, so the scheduled
-  observer uses it there.
+## What the profile rejects
 
-### What the profile rejects
-
-The profile rejects runners, active
-secrets, harness credentials, network policies, MCP server definitions,
-webhooks, scorers and benchmarks. It resolves no shared Factory components, so
-it also rejects `extends`, `params`, `agentDefaults`, `model: router:...`,
-`imports/`, `routers/` and `@<alias>` override paths.
+- Execution settings: runners, active secrets, harness credentials, network
+  policies, MCP server definitions, webhooks, scorers and benchmarks.
+- Shared components: `extends`, `params`, `agentDefaults`, `model: router:...`,
+  `imports/`, `routers/` and `@<alias>` override paths.
 
 Do not use a transition list for parallel work. GitHub cannot guarantee an
 automatic join, a suspended worker, a parent session or an atomic handoff.
@@ -208,9 +215,10 @@ cannot enforce human identity.
 
 ## Add hooks
 
-Hooks run commands at fixed points in a Copilot session, such as before
-each tool call, so they can enforce a rule that a prompt can only ask for.
-List hook sources at the top level of `factory.yaml`.
+**Hooks affect every Copilot cloud agent session in the repository.**
+Copilot CLI and other agents also run them in local checkouts. To run a
+command before each tool call, for example, declare the hook source at the
+top level of `factory.yaml`:
 
 ```yaml
 hooks:
@@ -250,15 +258,11 @@ skills and hooks, it leaves the file unchanged. Copilot
 loads hooks only from the default branch, so a hook takes effect after you
 merge the generated file.
 
-Copilot cloud agent runs these hooks in every session in the repository,
-not only in factory automations. Copilot CLI and other Copilot agents also
-run them in local checkouts.
+### Hook failures
 
-Copilot's failure handling differs from OFS for the sources it accepts,
-which are not strict. A `preToolUse` command that crashes or exits with a
-nonzero status denies the tool call, although OFS says an error in a
-non-strict source does not by itself deny the action. A hook that times
-out allows the call. Other events log a failure and continue.
+A crash or nonzero exit in `preToolUse` denies the call, unlike a non-strict
+OFS hook error. **A timeout allows the call.** Other events log failures and
+continue.
 
 The profile rejects hooks that Copilot cannot run as declared:
 
@@ -283,18 +287,22 @@ The adapter supports hourly runs on the hour and daily or weekly runs at
 quarter-hour intervals. Use `provider: github` and `event: manual` alone
 for a manual automation.
 
-Use only the following GitHub settings under `x-copilot`.
+### Supported `x-copilot` settings
 
-| Setting | Location and effect |
-|---|---|
-| `host` | Set the manifest's GitHub web hostname: `github.com` (default) or `TENANT.ghe.com`. |
-| `type` | Select personal or shared ownership in the manifest. The default is personal. |
-| `group` | Give the optional group name and description in the manifest. |
-| `tools` | Set the allowed tools on worker defaults, a worker or an automation. The default list is empty. |
-| `continuous_history` | Set history on the same levels as tools. The default is false. |
-| `require_actor_write_permission` | Set the actor restriction on the manifest or any execution level. The default is true. |
-| `write_scope` | Set the write scope at those levels or on a trigger. The default is trigger scope. |
-| `allow_copilot_triggers` | Set this on a trigger. The default is false. |
+In `factory.yaml`, set `host` (`github.com` by default or `TENANT.ghe.com`),
+`type` (`personal` by default or `shared`) and an optional `group` name and
+description. [Group management](operations.md#use-automation-groups) is off by default.
+
+In worker defaults, a worker or an automation:
+
+- `tools` starts empty. List only the tools this task needs.
+- `continuous_history` defaults to `false`.
+- `require_actor_write_permission` defaults to `true`. You can also set it
+  on the manifest.
+- `write_scope` defaults to `trigger`. You can also set it on the manifest
+  or an individual trigger.
+
+Only triggers accept `allow_copilot_triggers`. It defaults to `false`.
 
 Scheduled runs ignore trigger scope and actor restrictions.
 Limit observer tools to read operations. Never store credentials in source files.

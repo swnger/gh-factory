@@ -1,28 +1,28 @@
 # Use the starter factory
 
-The starter factory takes an issue to a reviewed draft pull request (PR).
-It is one example. Change it to fit your team, or keep only the stages you
-need.
+Copilot proposes a change on an issue. **You approve the proposal and
+decide whether to merge.** Each step runs in a fresh session, so the issue
+holds the decision and the pull request holds the evidence for each commit.
 
-Each event starts a separate Copilot session that remembers nothing. The
-sessions keep decisions on the issue and evidence about a commit on the PR.
-A label requests work. It does not prove that a run started, and a finished
-run does not prove that it published a result.
+```text
+Issue → Triage → Proposal
+                    ↓ factory:ready
+                 Draft PR
+                    ↓
+                 Review ←── Autofix
+                    │          ↑
+                    ├─ defects ┘
+                    ↓
+                 You merge
+```
 
-| Folder | What it decides |
-| --- | --- |
-| [workers/](workers/) | The goal and limits of each role, such as Triage or Review |
-| [stages/](stages/) | What each stage must produce and how it hands off |
-| [automations/](automations/) | When each automation runs and which tools it can use |
-| [skills/](skills/) | Reusable guidance, such as how to write a PRD |
-| [factory.yaml](factory.yaml) | The repository, the model, the stages and the approvals |
+[Labels](#create-the-labels) · [Approve](#process-a-change) ·
+[Request a fix](#request-or-check-a-revision) · [Recover](#check-publication)
 
-To deploy it, follow
-[Go live](https://github.com/swnger/gh-factory#go-live).
-**All seven automations start enabled in this template, and each run costs
-money.** This includes the daily Observer and the reviews of Copilot PRs
-that the factory did not create. Set `enabled: false` for the first
-deployment.
+> **Before [deployment](https://github.com/swnger/gh-factory/blob/main/docs/deploy.md),
+> set `enabled: false` in every automation.** All seven default to enabled.
+> Paid runs include the daily Observer and reviews of Copilot PRs opened
+> outside this workflow.
 
 ## Create the labels
 
@@ -58,13 +58,17 @@ matching labels and update Review and Autofix together.
 
 ## Adapt it
 
-- Give the workers your offline build and test commands.
-- Check the tools, actor restrictions and write scope in each
-  `automation.md`. Keep both observers read-only, because scheduled runs
-  ignore the write scope.
-- `init` generates the `factory-orchestration` skill from
-  [the Foreman worker](workers/foreman/worker.md). Change the worker, not the
-  skill.
+| To change | Edit |
+| --- | --- |
+| Repository, model, stages and approvals | [factory.yaml](factory.yaml) |
+| Role limits and offline build or test commands | [workers/](workers/) |
+| Required outputs and handoffs | [stages/](stages/) |
+| Triggers, tools, actor restrictions and write scope | [automations/](automations/) |
+| Reusable guidance, such as how to write a PRD | [skills/](skills/) |
+
+Keep both observers read-only. Scheduled runs ignore write scope.
+To change the generated `factory-orchestration` skill, edit
+[the Foreman worker](workers/foreman/worker.md).
 
 After each change, run `gh factory plan --offline` and `gh factory validate`
 from the repository root. Add the factory folder if it is not
@@ -119,6 +123,9 @@ These are instructions in the prompts. GitHub does not enforce the limit or
 prevent two writers at the same time.
 
 ## Check publication
+
+Labels request work. Check the run actually started and published a result
+before you retry.
 
 **Keep the PR in draft until the current commit has a review.** In our
 tests, GitHub started Review after only three of five automatic pushes. If

@@ -1,224 +1,102 @@
-# Browse and evaluate factory runs
+# Compare automations in Mission Control
 
-**Mission Control** is a local UI for browsing runs, finding work that needs
-attention and grading saved outputs. It reads GitHub with your `gh` login.
-No eval command deploys a factory, changes an issue, runs a worker or calls
-a model to judge a result.
+Did a new review prompt catch a defect the old one missed? Compare the
+definitions in Git, then grade both sets of recorded outputs against the
+same cases. **Mission Control doesn't replay runs or call a model.**
+
+[Compare revisions](#compare-two-recorded-revisions) · [Grade a run](#grade-recorded-outputs) ·
+[Investigate a run](#browse-runs) · [Local storage](#keep-recordings-private)
 
 ## Start Mission Control
 
-Install the extension as in the [README](../README.md#try-it-offline). Browsing
-requires read access to the repository's agent tasks. Only grading requires
-Node.js 22.15+ and the [Vally CLI](https://microsoft.github.io/vally/reference/cli/grade/).
-To grade, run `npm install -g @microsoft/vally-cli@0.23.0` before starting
-the UI. In the checkout of your factory, run:
+The [extension](../README.md#try-it-offline) uses your `gh` login to read
+agent tasks. It doesn't deploy a factory or edit issues. For grading only,
+install Node.js 22.15+ and [Vally](https://microsoft.github.io/vally/reference/cli/grade/)
+with `npm install -g @microsoft/vally-cli@0.23.0` before startup.
+
+From your factory checkout, substitute your repository for `OWNER/REPO`:
 
 ```sh
 repo=OWNER/REPO
 gh factory control -R "$repo"
 ```
 
-Open the local URL it prints. Stop the server with Ctrl+C.
-
-- **History:** `-R` selects the repository to read. For Enterprise Cloud,
-  set `repo=octocorp.ghe.com/acme/payments` and use it with `control`,
-  `evals` and `evals grade`. The [repository selection rules](operations.md#choose-a-github-host)
-  apply independently of the deployment host in `factory.yaml`.
-- **Map:** Mission Control reads committed files, never uncommitted edits.
-  Give a folder, for example `gh factory control examples/repo-triage`, or
-  let it look for `factory.yaml` in `.github/factory/`, `.copilot-factory/`,
-  the Git root and `examples/starter-factory/`, in that order. Older commits
-  may use `examples/reference-factory/`.
-- **Commits:** The first `--ref` supplies the map. Repeat `--ref` to choose
-  commits to compare. Without it, the UI uses HEAD and recent factory changes.
-
-## Browse runs
-
-Open **Overview**. **Factory runs** uses the selected factory directory’s
-`.copilot-factory.lock.json` from the working checkout to ask GitHub which
-tasks each automation created. The lock must match the chosen repository
-and host. For automations without IDs, a unique automation display name in
-the loaded definitions can suggest a match. These rows say **Inferred by
-name**. GitHub permits duplicate names. Choose **All agent tasks** to see
-other visible tasks, or **Saved** to see frozen evidence and older recordings.
-
-The list groups numbered automation triggers by issue or PR, joining a pair
-only on a reciprocal, unique closing link or a recorded association. A label
-or Foreman interaction alone never makes a task part of a factory. Scheduled,
-manual and completion-triggered tasks without a known subject appear separately.
-
-The UI shows cached history first. On Overview and run details it checks for
-task and label changes every minute. It inspects the ten most recently updated
-factory runs and active runs in the background, including session logs. Running
-tasks refresh every 15 seconds. Polling pauses in hidden tabs, while selecting
-cases and during edits. **Refresh** checks immediately. GitHub rate limits pause
-requests for five minutes. If GitHub is unavailable, cached evidence remains readable.
-
-The first page includes up to 100 recent tasks per automation and 100 from the
-repository. **Load older tasks** and **Include archived tasks** expand the list.
-Open an uninspected row to fetch its sessions. The map and log checks use
-inspected sessions only. Saving an eval set pins the exact evidence you selected.
-
-The map shows stages in definition order, including nested scopes, and
-automations that run independently of a blueprint. Select a stage to see its
-gates, routes and triggers. Route links show blueprint transitions, explicit
-`automation_ids` dependencies and possible PR events when a stage can publish
-and another accepts the event from Copilot. Highlighting means the sessions
-ran consecutively in a recording. It does not prove a handoff.
-
-## Grade recorded outputs
-
-This example checks that a review found a defect and the next review
-accepted the fix. It uses the starter factory's Review automation.
-
-1. On **Overview**, open a run to see its timeline, trigger, GitHub history
-   and any available result comment and session log. The session state says
-   whether the worker finished. Use Back to return to the map.
-2. Choose **Review** on the map, check both review rows of the issue and
-   choose **Create eval set**. You can also choose **Add to eval set** on a
-   session in its run. Name the set. Optionally link it to a study created
-   under **Evals**.
-3. Enter checks for each session. Each line is a case-sensitive substring.
-   Prefix it with `!` to require absence. If you independently verified the
-   defect and its fix, require `Review: CHANGES REQUESTED` on the first review
-   and `Review: NO BLOCKERS` on the second. Include the full `Head SHA:` line
-   when checking the commit, since a later review may mention earlier commits.
-4. Choose **Save set**, then **Grade 2 cases**. Inspect each trial's
-   output, check evidence, grading inputs and Vally trajectory. **Open session**
-   opens the pinned session. Choose **Edit in a copy** to change checks.
-   Studies link sets and experiments so that one recording can answer
-   several questions.
-
-**Grade the whole run as one case** replaces the individual sessions in
-your selection. It checks their result comments together in session-start
-order. For example, require `Factory revision` and `Review: NO BLOCKERS` on
-separate lines. This cannot verify that one worker used another's output.
-
-**Missing result comment?** Choose **Select for import** on that session or
-**Select the whole run for import**. The saved set leads to **Compare
-revisions**, where you import outputs recorded for each commit.
-
-Vally grades a minimal ATIF document containing the case hash and output text with
-static `output-contains` graders. Its tool and usage counters describe that
-document, not the cloud worker. Missing outputs, blank checks and execution
-errors stay ungraded. Each session shows its latest grade once its result
-comment passes or fails. A grade of the session alone takes priority over a
-full-run grade. Imported outputs appear in experiments and revision
-comparisons, but never fill gaps in the original recording.
-
-## Flag an eval candidate on GitHub
-
-Add the `eval: candidate` label to an issue or PR. Wait for the next refresh
-or choose **Refresh**. Mission Control checks open and closed issues and PRs,
-including merged PRs. It pairs an
-issue and PR when GitHub reports a unique closing link in both directions in
-the same repository. A pair counts once, even if both carry the label.
-Ambiguous links stay separate unless an older recording already pairs them.
-
-Under **Runs**, choose **Eval candidates** to filter the list. Candidates
-without matching sessions in the loaded history appear separately with links
-to GitHub. A label doesn't affect **Needs attention**, create a case or assign
-a grade. Removing it clears the live nomination on refresh. Saved recordings
-and frozen cases keep their original evidence.
-
-To use a different label, commit this top-level setting in `factory.yaml`
-and restart Mission Control:
-
-```yaml
-x-mission-control:
-  candidate_label: "save for review"
-```
-
-The first `--ref` (HEAD by default) supplies the label name. Matching ignores
-case but keeps internal spaces. Mission Control never creates labels.
-
-## What the recording proves
-
-The **Result** tab links a comment when exactly one nonblank, unedited Copilot
-comment on the triggering issue or PR falls inside the session and matches
-only that session. No heading is required. Look under **History → Comments**
-for the recorded conversation. Previously saved recordings keep their
-original links. A completed session without a linked comment still counts as
-complete. For example, repo-triage's PR Follow-up writes only a task summary.
-
-Live tasks map to the blueprint by automation slug. For recordings without
-a slug, the map matches automation display names in the first reference. For
-names missing there, the other loaded revisions must agree on a stage that
-still exists. For example, `Factory / Revision` counts toward **Remediate**
-when an older reference supplies that mapping. The UI shows the original
-name and mapping commit. These attempts never highlight a route in the
-reference blueprint, including Autofix. Removed stages such as separate
-verification, conflicting fallback mappings and unknown workers stay outside
-the map. The current PR description and events may include later changes.
-A reference commit does not establish the deployed automation revision.
-
-## What needs attention
-
-Mission Control checks the latest session of each automation in a run.
-Earlier attempts stay on the timeline. Open a flag to inspect its evidence:
-
-- GitHub reported a failed, stopped, cancelled or timed-out session.
-- GitHub says the session is waiting for input.
-- A session log shows a nonzero shell exit or a tool result with `isError: true`.
-  A successful retry of the same shell command clears that signal. Some commands
-  use nonzero exits for expected results. Without a session log this check is unavailable.
-- A completed session has no recorded follow-up for an enabled completion trigger
-  or an unconditional, ungated route to another automated stage. Work may have
-  happened inline or outside the recording. Live discovery skips the completion
-  trigger check because GitHub doesn't identify the parent task in its listing.
-- A completed task resumed in another session. This doesn't identify who
-  requested it. Agents can use personal accounts, so comment authors and text
-  don't establish human intervention.
-
-These signals point to sessions worth inspecting. They don't grade the work.
-**Sessions complete** means the latest sessions finished without these signals.
-No factory settings, result comments or verdicts are required. Eval checks live
-in saved sets and apply only to recorded or imported outputs.
-
-## Keep recordings private
-
-Mission Control caches inspected logs automatically. **Clear local cache**
-removes this factory’s cached activity and logs and pauses refresh in that tab.
-It preserves older recordings, frozen cases and experiments. Choose **Refresh**
-or reopen the UI to resume. Logs, prompts, comments, grades and imported traces can
-contain private information. The CLI creates `history.sqlite` under
-`$XDG_DATA_HOME/gh-factory/evals/owner/repo` for GitHub.com or
-`$XDG_DATA_HOME/gh-factory/evals/octocorp.ghe.com/owner/repo` for that tenant.
-`XDG_DATA_HOME` defaults to `~/.local/share`. To choose a private directory,
-pass `--data-dir` on every command. Even in a shared database, each host has
-its own recordings, sets, studies and experiments.
-Keep it outside Git. The browser runs on IPv4 loopback only; do not forward
-its port. The local app loads the selected repository's whole history into
-memory. Use a trusted machine and close the UI before copying the directory.
-
-Frozen snapshots survive refreshes. A stale tab must reload before writing. Each grade makes
-a new experiment. The SQLite library keeps Factory's manifests and Vally's
-JSON results directly, independent of a running Vally server. To regrade
-offline or inspect the manifests (stdout may contain private data):
-
-```sh
-gh factory evals -R "$repo" --json
-gh factory evals grade -R "$repo" SET-ID
-```
+Open the printed URL. The server [caches private logs](#keep-recordings-private)
+locally. Don't forward its port. Stop it with Ctrl+C.
 
 ## Compare two recorded revisions
 
-Copy the browser address to reopen a comparison on the same local server.
-Reloading keeps the tab, revisions, rule or file, frozen set, experiments and
-open case. If a linked revision or set is unavailable, Factory shows a notice
-and opens the default comparison. The bare server address opens Overview.
+Open **Revisions**. By default you get HEAD and recent factory changes.
+To compare HEAD with its parent, add `--ref HEAD --ref HEAD~1` at startup.
+The first ref supplies the map. Uncommitted edits never appear.
 
-**Revisions → Rules** reads stage outputs, routes, gates, triggers
-and changed definitions side by side. **Performance** requires separately
-recorded outputs with known revisions. Historical grades alone don't qualify.
-There is no live replay executor. Select a frozen set in **Performance** to copy
-the JSON templates for missing imports, with case hashes and commits already filled in.
-To import an offline recorder's output, use
-one JSON file per side, replacing the placeholders with values from `gh factory evals --json`
-and your recorder. Each template includes `FactoryDir` so imports at the same
-commit stay separate by factory. If you give `evals grade --outputs` a factory folder,
-it must agree with the template. Older imports without a directory appear only
-when using default discovery. This example shows one case and one repeat.
+**Rules** compares triggers, gates, routes, stage outputs and files from
+two local commits. **Performance** compares the results for each case.
+It requires a frozen eval set and separately recorded outputs for both commits.
+
+1. [Save a set](#grade-recorded-outputs) with checks for each case. Use the
+   same set on both sides. A new set with identical cases has its own results.
+2. In **Performance**, select the set and copy the JSON templates. They
+   include the commits and case hashes. [Import your recorder's outputs](#import-recorded-outputs)
+   for each side. Historical grades alone don't qualify.
+3. Reload and open **Compare revisions** from the set or an experiment.
+   Pick both commits and, if necessary, the experiments. Open a row to read
+   both answers before interpreting the change in pass rate.
+
+**Missing delta?** Mission Control pairs trials by case hash and repeat
+number, starting at 1. It withholds differences for mismatched settings,
+different Vally versions, missing grades or incomplete coverage.
+
+Bookmark the comparison URL on the same local server to keep the tab,
+revisions, rule or file, set, experiments and open case. A missing revision
+or set triggers a notice and the default comparison. The root URL opens Overview.
+
+## Grade recorded outputs
+
+Suppose you verified a defect and its fix independently. To check whether
+the starter's Review automation reached the right verdict on each commit:
+
+1. Open the run on **Overview**. Inspect the trigger, timeline, GitHub
+   history, result comments and available logs. Go back to the map.
+2. Select **Review**, check both sessions for the issue and choose **Create
+   eval set**. From a session you can also choose **Add to eval set**.
+3. Name the set. Enter one case-sensitive substring per line. A leading `!`
+   requires absence. Include the full `Head SHA:` line for each commit:
+
+   | Case | Required text |
+   | --- | --- |
+   | Before the fix | `Review: CHANGES REQUESTED` |
+   | After the fix | `Review: NO BLOCKERS` |
+
+4. Choose **Save set**, then **Grade 2 cases**. Inspect each trial's output,
+   evidence, grading inputs and Vally trajectory. **Open session** returns
+   to the pinned evidence. **Edit in a copy** lets you change the checks.
+
+Each grade creates an experiment. Under **Evals**, create a study to link
+sets and experiments that ask different questions about the same recording.
+
+**Grade the whole run as one case** combines result comments in session-start
+order instead of grading individual sessions. Checking for `Factory revision`
+and `Review: NO BLOCKERS` proves both strings appear. It can't prove one
+worker used another's output.
+
+**Missing comment?** Use **Select for import** on the session or **Select
+the whole run for import**. Save the set and open **Compare revisions**.
+Imports contribute to comparisons and experiments without altering the recording.
+
+### What a grade measures
+
+Vally applies static `output-contains` checks to a minimal ATIF document
+with the case hash and text. Its usage and tool counters describe that
+document, not the worker. Missing outputs, blank checks and execution
+errors stay ungraded. Sessions show the latest pass or fail for the result
+comment. A session grade takes precedence over a whole-run grade.
+
+## Import recorded outputs
+
+Save one template per side as `base.json` and `target.json`. Fill in the
+values from `gh factory evals -R "$repo" --json` and your recorder. For
+one case and one repeat:
 
 ```json
 {
@@ -236,27 +114,140 @@ when using default discovery. This example shows one case and one repeat.
 }
 ```
 
+- The recorder must attest to identical model settings, harness and event
+  stream. You can't infer those from the answer text.
+- `FactoryDir` distinguishes factories at the same commit. Any folder passed
+  to `evals grade --outputs` must match it. Older imports without a folder
+  appear only with default discovery.
+- For each trial, report `Tokens` across workers and wall-clock `ElapsedMS`
+  if known. Count overlapping time once. Missing metrics stay unknown.
+  Use `Trace` for JSON evidence or `Error` instead of `Report` for a failed trial.
+
 ```sh
 gh factory evals grade -R "$repo" --outputs base.json
 gh factory evals grade -R "$repo" --outputs target.json
 ```
 
-Use the same frozen set, model settings, harness and event stream. The recorder
-must attest to those inputs; Factory cannot infer them from the text. Supply
-the total `Tokens` across workers and wall-clock `ElapsedMS` per trial if
-known. Count overlapping time only once. Omitted metrics stay unknown.
-`Trace` can hold JSON evidence. Supply `Error` instead of `Report` if a trial
-failed to execute. Factory resolves local commits and grades the submitted
-text with the frozen checks. It never accepts a supplied pass/fail verdict.
+The CLI resolves local commits and grades the text with the frozen checks.
+It never accepts a supplied pass/fail verdict.
 
-Reload and open **Compare revisions** from the frozen set or an experiment to
-keep that selection. Choose both commits and, if needed, the experiments.
-Select a row to see both outputs. The UI pairs case hashes and one-based
-repeats. It withholds deltas for unmatched settings,
-different Vally versions, missing grades or incomplete coverage. Identical
-names or cases in a newly saved set don't reuse results. Inspect individual
-gains and regressions before interpreting the pass-rate difference.
+## Browse runs
 
-For the offline grading and browser tests, see
-[Develop and test](../README.md#develop-and-test). The browser suite uses
-a fixture history and Playwright.
+On **Overview**, choose the evidence you need:
+
+| View | Source |
+| --- | --- |
+| Factory runs | Tasks for automation IDs in the checkout's `.copilot-factory.lock.json`. The host and repository must match. |
+| All agent tasks | Tasks visible to your login in this repository. |
+| Saved | Frozen evidence and older recordings. |
+
+**Inferred by name** means there's no saved ID and one loaded definition
+matches the display name. GitHub permits duplicates, so verify the match.
+
+`-R` selects history independently of `factory.yaml`. For Enterprise Cloud,
+use `repo=octocorp.ghe.com/acme/payments` with `control`, `evals` and
+`evals grade`. See [repository selection](operations.md#choose-a-github-host).
+
+To select a map, run `gh factory control examples/repo-triage` or let the
+CLI look for `factory.yaml` in `.github/factory/`, `.copilot-factory/`, the
+Git root and `examples/starter-factory/`, in order. Older commits may use
+`examples/reference-factory/`.
+
+### History and refresh
+
+Mission Control groups numbered triggers by issue or PR. It joins an
+issue and PR only for a unique reciprocal closing link or a recorded
+association. A label or Foreman interaction alone doesn't establish a factory
+run. Scheduled, manual and completion triggers without a subject stay separate.
+
+Overview and run details show cached history first, even offline. They check
+tasks and labels every minute and running tasks every 15 seconds. Background
+inspection covers active runs and the ten most recently updated factory runs,
+including logs. Hidden tabs, case selection and edits pause polling. **Refresh**
+checks immediately. Rate limits pause requests for five minutes.
+
+The first page covers up to 100 tasks per automation and 100 for the repo.
+Choose **Load older tasks** or **Include archived tasks** for more. Open a
+row to fetch its sessions. Only inspected sessions feed map and log checks.
+
+## Flag an eval candidate on GitHub
+
+Add `eval: candidate` to an issue or PR and choose **Refresh**, then
+**Runs → Eval candidates**. The filter includes closed issues and merged
+PRs. Unique reciprocal pairs count once, even with two labels. Ambiguous
+links stay separate unless an older recording pairs them. Candidates without
+loaded sessions appear separately with links to GitHub.
+
+The label doesn't create a case, assign a grade or affect **Needs attention**.
+Removing it clears the nomination on refresh but preserves saved evidence.
+To rename it, commit this top-level setting in `factory.yaml` and restart:
+
+```yaml
+x-mission-control:
+  candidate_label: "save for review"
+```
+
+The first `--ref` supplies the name. Matching ignores case but preserves
+internal spaces. Mission Control never creates labels.
+
+## What the recording proves
+
+**A highlighted route means consecutive sessions, not a verified handoff.**
+The map follows definition order, including nested stages and independent
+automations. Select a stage to see gates, triggers, declared transitions,
+`automation_ids` dependencies and possible PR events from Copilot.
+
+- **Result** links a comment only if exactly one nonblank, unedited Copilot
+  comment on the triggering issue or PR falls within the session and matches
+  that session alone. No heading is required. Older recordings keep their
+  links. See **History → Comments** for the conversation. A completed run
+  can have only a task summary, as in repo triage's PR Follow-up.
+- **Map** uses automation slugs for live tasks. Without a slug it tries the
+  display name in the first ref, then requires agreement across other refs
+  on a surviving stage. Historical matches show the original name and mapping
+  commit but don't highlight routes. Removed stages, conflicts and unknown
+  workers stay off the map. A reference commit doesn't prove what ran.
+  Current PR descriptions and events may include later changes.
+
+## What needs attention
+
+Only the latest session per automation determines the flags. Earlier
+attempts stay on the timeline. Open a flag to see the evidence.
+
+| Signal | Interpretation |
+| --- | --- |
+| Failed, stopped, cancelled, timed out or waiting for input | GitHub reported the session state. |
+| Nonzero shell exit or `isError: true` | Requires a log. Some exits are expected. A successful retry of the same command clears its signal. |
+| Missing follow-up | No recorded successor for an enabled completion trigger or unconditional, ungated automated route. Work may have happened inline or outside the recording. Live listings omit parent IDs, so live discovery skips completion checks. |
+| Resumed task | A completed task continued in another session. Authors and comment text can't prove who requested it. Agents can use personal accounts. |
+
+**Sessions complete** means the latest sessions finished without these
+signals. It requires no factory settings, result comments or passing grades.
+
+## Keep recordings private
+
+Logs, prompts, comments, grades and imported traces may contain private data.
+Use a trusted machine. Keep `history.sqlite` outside Git and close the UI
+before copying it. The app binds to IPv4 loopback and loads the selected
+repository's entire local history into memory.
+
+The database lives under `$XDG_DATA_HOME/gh-factory/evals/` (default base:
+`~/.local/share`). GitHub.com uses `owner/repo/`; enterprise tenants use
+`octocorp.ghe.com/owner/repo/`. To override the location, pass `--data-dir`
+on every command. Hosts keep separate recordings, sets, studies and experiments
+even in a shared database.
+
+**Clear local cache** removes cached activity and logs for this factory and
+pauses refresh in that tab. Recordings, frozen cases and experiments survive.
+Choose **Refresh** or reopen to resume. Stale tabs must reload before writing.
+
+SQLite stores manifests and Vally JSON results without a Vally server.
+To inspect or regrade offline (stdout may contain private data):
+
+```sh
+gh factory evals -R "$repo" --json
+gh factory evals grade -R "$repo" SET-ID
+```
+
+See [Develop and test](../README.md#develop-and-test) for offline grading
+and Playwright tests with fixture history.

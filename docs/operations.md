@@ -1,199 +1,126 @@
 # Operate a factory
 
-Use this page when you select a GitHub host, change generated files or manage
-the automations on GitHub. For setup, see [First deployment](deploy.md).
+Edit `.github/factory/`, review the generated diff, then compare it with
+GitHub. **A merge alone doesn't update live automations.** For a new
+repository, start with [First deployment](deploy.md).
 
-All commands use `.github/factory/` by default. To use a different folder,
-give it to each command, for example `gh factory plan ./factory`.
+| Command | Effect |
+| --- | --- |
+| `gh factory validate` | Fails on stale files. Writes nothing. |
+| `gh factory plan --offline` | Regenerates local files. |
+| `gh factory plan` | Regenerates files and previews changes against GitHub. |
+| `gh factory apply` | Updates local files and GitHub after confirmation. |
 
-## Choose a GitHub host
-
-GitHub.com is the default. For GitHub Enterprise Cloud with data residency,
-use the web hostname of your tenant:
-
-```sh
-gh auth login --hostname octocorp.ghe.com
-gh factory init -R octocorp.ghe.com/acme/payments
-gh factory validate
-```
-
-`gh factory` sends API requests to `https://api.octocorp.ghe.com`. Our tests
-check this address, but not whether your tenant offers Copilot automations.
-Ask your administrator. GitHub Enterprise Server is not supported.
-
-`init`, `import`, `control` and `evals` look for the repository in this order:
-
-1. The `-R [HOST/]OWNER/REPO` option.
-2. The [`GH_REPO`](https://cli.github.com/manual/gh_help_environment)
-   environment variable.
-3. The Git remote. `origin` has priority. The remote URL also supplies the
-   host, for example `octocorp@octocorp.ghe.com:acme/payments.git`.
-
-If `-R` or `GH_REPO` gives no host, `GH_HOST` supplies it. Without `GH_HOST`,
-the host is GitHub.com.
-
-`init` and `import` save the host in `factory.yaml` under `x-copilot.host`.
-`validate`, `plan`, `apply` and `delete` read the repository and host only
-from that file. Use a separate factory folder for each repository. The tool
-rejects a lockfile that belongs to a different repository or host.
-
-`gh` uses `GH_TOKEN` or `GITHUB_TOKEN` before a stored login. Unset these
-variables when you change between stored accounts.
+[Recover IDs](#repair-the-saved-ids) · [Delete](#delete-an-automation) ·
+[Import](#import-automations) · [Hosts](#choose-a-github-host)
 
 ## Manage generated files
 
-Edit the source files. Do not edit the generated files. `gh factory plan`
-updates them from the source, and `gh factory apply` does the same after you
-type `yes`. To update them without a login or network, run
-`gh factory plan --offline`. Commit the source and the generated files together.
+After editing a worker, trigger or stage, run from the checkout root:
 
-In a pull request check, run `gh factory validate`. It needs no login, writes
-nothing and fails if a generated file is out of date.
-`validate`, `plan` and `apply` warn about missing or disabled destinations and other
-declared workflow problems. These warnings do not block isolated stages.
-OFS gates are metadata: Copilot automations do not enforce them. Configure
-and verify any required approval separately.
+```sh
+gh factory plan --offline
+gh factory validate
+git status --short -uall
+git diff -- .github
+```
 
-| Generated file | Source |
-| --- | --- |
-| `.github/automations/<automation>.md` | `factory.yaml`, the worker, the automation and the stage instructions |
-| `.github/skills/factory-orchestration/SKILL.md` | The Foreman worker |
-| Other marked folders in `.github/skills/` | `skills/` in the factory folder |
-| `.github/hooks/gh-factory.json` | The folders under `hooks` in `factory.yaml` |
+Neither CLI command needs a login. Inspect new files separately because
+`git diff` skips untracked files. Commit source and generated files together.
+For a custom folder, pass it to each command, for example `gh factory plan --offline ./factory`.
 
-- **Automations:** Each file shows the settings and the exact prompt that
-  `apply` sends. **GitHub does not read these files.** The tool marks the
-  files that it generates and changes only those.
-- **Skills:** Copilot decides when to load a skill. Put mandatory rules in
-  the worker or stage. For a reusable example, see
-  [technical writing](../examples/starter-factory/skills/technical-writing/SKILL.md).
-  The generator manages only marked folders. A conflicting handwritten skill
-  or a symlink in a generated skill blocks the update before any files change.
-- **Hooks:** Copilot loads hooks only from the default branch. It runs them
-  in each session in the repository, not only in the factory. See
-  [Add hooks](copilot-profile.md#add-hooks).
+The generator manages only its marked files and folders:
 
-Before updating generated files, the tool checks all destinations it owns.
-For example, an invalid hook path stops the update before it changes the
-automations. The writes are separate. If a write fails, inspect `git diff`
-and `git status`, fix the cause, then run `gh factory plan --offline` again.
+- `.github/automations/<slug>.md` combines `factory.yaml`, worker,
+  automation and stage instructions.
+- `.github/skills/factory-orchestration/SKILL.md` comes from the Foreman.
+  Other generated skills come from the factory's `skills/` folder.
+- `.github/hooks/gh-factory.json` combines the `hooks` sources in `factory.yaml`.
+
+GitHub doesn't read the generated automation files. They show exactly what
+`apply` sends. Skills and [hooks](copilot-profile.md#add-hooks) work across
+the repository once merged into the default branch. Copilot loads skills
+selectively, so put mandatory instructions in a worker or stage. See the
+[technical writing skill](../examples/starter-factory/skills/technical-writing/SKILL.md).
+
+The generator checks its destinations before writing. A conflicting
+handwritten skill, symlink in a generated skill or invalid hook path blocks
+the update. Writes are separate: after a partial failure, inspect `git diff`
+and `git status`, fix the cause and rerun `gh factory plan --offline`.
 
 ### Use more than one factory
 
-A factory outside `.github/factory/` writes its automations to `rendered/` in
-its own folder. Skills and hooks apply to the complete repository, so only one
-factory can provide them. The first factory that writes them keeps them. The
-marker in each generated `SKILL.md` names that factory. Other factories leave
-the skills and hooks unchanged and tell you so.
+Outside `.github/factory/`, each factory writes automations to its own
+`rendered/` folder. The first factory to generate skills and hooks owns
+them for the repository. Check the marker in a generated `SKILL.md` for its
+name. Other factories report the existing owner and leave those files alone.
 
 ## Update the automations on GitHub
 
-`gh factory plan` updates the generated files, then compares the factory with
-GitHub. It never changes GitHub. If `factory.yaml` has a
-`blueprint`, `plan` also shows the new section for `AGENTS.md`. Edit the
-`description` and the stage `outputs` in `factory.yaml` to change that text.
+1. Pull the latest commit. Run `gh factory plan` and check changed settings,
+   prompt lines, deletions and paid triggers. A Blueprint also previews the
+   root `AGENTS.md` section from `description` and stage `outputs`.
+2. Resolve drift warnings. Someone may have edited GitHub since the last
+   recorded deployment, or your checkout may be stale. **`apply` overwrites
+   remote edits.** Bring any changes you want to keep into the source first.
+3. Run `gh factory apply`. Review the plan again before typing `yes`. The
+   CLI rechecks GitHub and stops if an automation changed during review.
+   Commit the resulting files yourself. The CLI never commits or pushes.
 
-`gh factory apply` shows the same plan and asks you to confirm it. Only `yes`
-starts the changes. `apply` then reads GitHub again and stops if an automation
-changed while you read the plan.
+Missing or disabled destinations produce warnings in `validate`, `plan` and
+`apply` so you can deploy isolated stages. Enforce approvals separately:
+Copilot doesn't enforce OFS gates.
 
-For each update, the plan shows the old and new settings and the changed prompt
-lines. It marks a change that can start paid runs. **A warning tells you if
-someone edited the automation on GitHub** after the last `apply` that your
-lockfile recorded. `apply` replaces that edit with your local files. An old
-checkout can cause the same warning, so pull the latest commit first.
+In CI, `apply --yes` refuses stale generated files and deletions before
+writing. Only add `--allow-delete` if you intend to delete live data.
+Run only one `apply`, `delete`, `link` or `forget` at a time across checkouts
+and jobs. The directory lock protects only one local factory.
 
-In a script or CI job, add `--yes`. It stops before any change if a generated
-file is out of date or the plan contains a deletion. To permit deletions too,
-add `--yes --allow-delete`.
+### If a write fails
 
-The files describe what you want. Only GitHub knows what runs, so a person
-or an agent that reads only the files can report the wrong state. Use
-`gh factory plan` or **Agents → Automations** to check the live state.
-
-`apply` does not commit or push files. It updates `AGENTS.md` before it writes
-to GitHub. If a write to GitHub fails, `AGENTS.md` can describe automations
-that do not exist yet. Look at **Agents → Automations** in the repository to
-see the real state.
-
-Run only one `apply`, `delete`, `link` or `forget` at a time across all
-checkouts and CI jobs. The lock protects only your local factory directory.
-
-If you do not know whether a write was successful, do not run it again. First
-compare GitHub with the lockfile. `apply` saves each confirmed ID before the
-next write.
-
-## Move a factory from `.copilot-factory/`
-
-Earlier versions used `.copilot-factory/`. Move the complete folder,
-**including the lockfile**. Without its IDs, `apply` creates duplicates.
-
-```sh
-git rm -r .copilot-factory/prompts
-mkdir -p .github
-git mv .copilot-factory .github/factory
-```
-
-Replace the old path in the Foreman worker and in hook paths. Then run
-`gh factory plan`. It shows no changes to the automations if you changed only
-paths.
+**Check GitHub before retrying.** `apply` writes `AGENTS.md` before GitHub
+and saves each confirmed ID before the next request. Compare **Agents →
+Automations** with the lockfile. A lost response can leave a live automation
+without a saved ID. [Link it](#repair-the-saved-ids) before retrying.
 
 ## Keep the automation IDs
 
-`.copilot-factory.lock.json` in the factory folder connects each automation
-folder to its ID on GitHub. It also records a fingerprint of the last applied
-configuration. Commit it after each `apply`, `import`, `delete`, `link` or
-`forget`. Older versions of this tool reject a lockfile with fingerprints, so
-update the tool in all checkouts and CI jobs together.
-**Without the ID, `apply` creates a new automation.** GitHub permits two
-automations with the same name.
+GitHub allows duplicate names. `apply` uses `.copilot-factory.lock.json` in
+the factory folder to match local folders to live IDs and detect edits via
+the last applied configuration's fingerprint. **Without the ID, `apply`
+creates a new automation.**
 
-If an older lockfile contains `verify`, read the
-[upgrade instructions](../examples/starter-factory/README.md#upgrade-an-existing-factory)
-before you run `apply`.
+Commit the lockfile after `apply`, `import`, `delete`, `link` or `forget`.
+Upgrade all checkouts and CI jobs together: older versions reject fingerprints.
+If the lockfile lists `verify`, follow the [starter upgrade instructions](../examples/starter-factory/README.md#upgrade-an-existing-factory)
+before applying.
 
 ## Repair the saved IDs
 
-Do not edit the lockfile. These commands change only the lockfile, not GitHub.
+Use the automation folder name for `SLUG`. These commands never write to
+GitHub. Don't edit the lockfile by hand.
 
-```sh
-gh factory link SLUG
-gh factory link SLUG --id ID
-gh factory forget SLUG
-```
+| Command | When to use it |
+| --- | --- |
+| `gh factory link SLUG` | List unmatched automations after losing an ID or a create response. |
+| `gh factory link SLUG --id ID` | Save the ID once you've confirmed the match. |
+| `gh factory forget SLUG` | Drop the ID after confirming deletion on GitHub. The next `apply` recreates the automation. |
 
-- `link` without `--id` lists the automations that have no saved ID. With
-  `--id`, it connects an automation to your local folder. Use it if `apply`
-  lost the response to a create request, or if you lost an ID.
-- `forget` removes a saved ID. Use it if someone deleted the automation on
-  GitHub. The next `apply` creates it again. **If the automation still exists,
-  the next `apply` creates a duplicate.** `forget` tells you what it found.
-
-GitHub also reports "not found" if your token has no access. Check your access
-before you use `forget`.
+Check token access before `forget`. GitHub can report “not found” for an
+inaccessible automation. Forgetting a live ID leads to duplicates.
 
 ## Delete an automation
 
-Delete its folder in `automations/`. If other automations use its name in
-`automation_ids`, remove the name too. Then run:
+**Deletion permanently removes the automation and its data on GitHub.**
+To pause new runs instead, [disable it](deploy.md#stop-new-runs).
 
-```sh
-gh factory plan
-gh factory apply
-```
-
-`plan` lists the automation as a deletion. After you confirm, `apply` makes
-all other changes first, then deletes the automation and its data on GitHub.
-**You cannot undo this.** A bad merge can keep an ID in the lockfile but lose
-its folder, so check each deletion in the plan.
-
-`plan` and `apply` delete only automations with an ID in the lockfile. They
-ignore other automations in the repository.
-
-To delete one automation and keep its local files, run
-`gh factory delete SLUG`. `SLUG` is the folder name. The command asks you to
-confirm. Add `--yes` to skip the question. The next `apply`
-creates the automation again.
+- To remove it from the factory, delete its folder under `automations/`
+  and its references in `automation_ids`. Run `gh factory plan`. Check
+  every deletion: a bad merge can drop a folder but keep its ID. After
+  confirmation, `gh factory apply` deletes only tracked IDs and only after
+  all other changes succeed.
+- To keep the local definition, run `gh factory delete SLUG`. It asks for
+  confirmation unless you pass `--yes`. The next `apply` recreates it.
 
 ## Import automations
 
@@ -201,24 +128,65 @@ creates the automation again.
 gh factory import imported -R OWNER/REPO
 ```
 
-This command copies the automations on GitHub into the new folder `imported`.
-Commit the folder with its rendered automations and lockfile. A factory contains one type of
-automation. If the repository has both, add `--type shared` or `--type personal`.
+Commit the new `imported/` folder, including rendered automations and the
+lockfile. If the repository mixes ownership types, choose `--type shared`
+or `--type personal`. Each factory holds one type.
 
-An import contains the final prompts. It cannot restore the original workers,
-approval rules or stages. Add instructions to the Foreman worker before you
-generate a skill from an import.
+Imports preserve final prompts. They can't reconstruct workers, approvals
+or stages. Add Foreman instructions before generating a skill.
 
 ## Use automation groups
 
-**Manage groups in GitHub's web UI.** GitHub documents the
-[automation tags endpoint](https://docs.github.com/en/rest/agent-automations/agent-automations#list-automation-tags-in-a-repository),
-but our [live requests](https://github.com/swnger/gh-factory/pull/2) returned
-`404` with an empty body even when ordinary automation requests succeeded.
-GitHub can return this response when a feature is disabled during rollout.
+Use GitHub's web UI. Our [live requests](https://github.com/swnger/gh-factory/pull/2)
+to the [automation tags endpoint](https://docs.github.com/en/rest/agent-automations/agent-automations#list-automation-tags-in-a-repository)
+returned empty `404` responses even when ordinary automation requests worked.
+GitHub can return this during rollout.
 
-By default, `gh factory` leaves groups and memberships untouched. The
-experimental flag opts into those API calls. To check access without
-changing anything, run `gh factory validate --live --experimental-groups`.
-The flag also applies to `plan`, `apply` and `import`. With it, `import`
-can select `--group ID` or `--ungrouped`.
+By default the CLI leaves groups and memberships untouched. Test read access
+with `gh factory validate --live --experimental-groups`. The flag also opts
+`plan`, `apply` and `import` into group calls. With it, `import` accepts
+`--group ID` or `--ungrouped`.
+
+## Choose a GitHub host
+
+GitHub.com is the default. For Enterprise Cloud with data residency, use
+your tenant's web hostname. GitHub Enterprise Server isn't supported.
+
+```sh
+gh auth login --hostname octocorp.ghe.com
+gh factory init -R octocorp.ghe.com/acme/payments
+gh factory validate
+```
+
+The CLI sends requests to `https://api.octocorp.ghe.com`. Tests verify URL
+construction only. Confirm automation availability with your administrator.
+
+`init`, `import`, `control` and `evals` resolve the target in this order:
+
+1. `-R [HOST/]OWNER/REPO`
+2. [`GH_REPO`](https://cli.github.com/manual/gh_help_environment)
+3. Git remote, preferring `origin`. The URL supplies the host, for example
+   `octocorp@octocorp.ghe.com:acme/payments.git`.
+
+If `-R` or `GH_REPO` omits the host, the CLI uses `GH_HOST`, then GitHub.com.
+`GH_TOKEN` and `GITHUB_TOKEN` override stored logins. Unset them when switching
+stored accounts.
+
+`init` and `import` save the host as `x-copilot.host` in `factory.yaml`.
+**`validate`, `plan`, `apply` and `delete` take their target only from that
+file.** Keep a separate factory folder per repository. The CLI rejects a
+lockfile for another host or repository.
+
+## Move a factory from `.copilot-factory/`
+
+Remove the old generated prompts and move the entire factory, including its
+lockfile:
+
+```sh
+git rm -r .copilot-factory/prompts
+mkdir -p .github
+git mv .copilot-factory .github/factory
+```
+
+Update the Foreman worker and hook paths. If only paths changed,
+`gh factory plan` should show no live automation changes.
