@@ -556,7 +556,7 @@ blueprint:
 			t.Fatal(err)
 		}
 		from := ".copilot-factory"
-		for _, to := range []string{".github/factory", "examples/reference-factory"} {
+		for _, to := range []string{".github/factory", "examples/reference-factory", "examples/starter-factory"} {
 			git("mv", from, to)
 			git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--no-gpg-sign", "-qm", "Move factory")
 			for ref, dir := range map[string]string{"HEAD": to, "HEAD~1": from} {

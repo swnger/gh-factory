@@ -819,7 +819,7 @@ func TestDeleteReportsCheckpointFailure(t *testing.T) {
 
 func TestCompiledBlueprintPlan(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS("../../examples/reference-factory")); err != nil {
+	if err := os.CopyFS(dir, os.DirFS("../../examples/starter-factory")); err != nil {
 		t.Fatal(err)
 	}
 	f, err := ofs.Load(dir)

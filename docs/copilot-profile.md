@@ -116,7 +116,7 @@ and refuses ambiguous markers or a symbolic link.
 
 ## Connect events to stages
 
-The [reference factory](../examples/reference-factory/factory.yaml) is a
+The [starter factory](../examples/starter-factory/factory.yaml) is a
 complete Blueprint. Each automation starts an independent session. Blueprint
 transitions do not start sessions: configure the automations and handoffs you
 need. `validate`, `plan` and `apply` warn about missing stages or automations,
@@ -139,13 +139,13 @@ next stage. The compiler cannot verify that a handoff works.
 
 OFS gates describe intent; Copilot automations do not enforce them. Configure
 and verify approval separately.
-The reference factory uses a label event restricted to writers and excluding
+The starter factory uses a label event restricted to writers and excluding
 Copilot, and asks the next session to verify the proposal and its versions.
 Keep required reviews and CI checks in GitHub branch protection.
 
 ### Ask a question
 
-The reference triage and spec sessions set a waiting label, then ask. An
+The starter's triage and spec sessions set a waiting label, then ask. An
 `issue_comment` trigger with the filter `is:open label:"factory:triage-input"`
 or `is:open label:"factory:spec-input"` starts the next session. GitHub
 excludes Copilot replies and requires write access. Any comment that matches
@@ -154,7 +154,7 @@ question.
 
 ### Publish to an existing PR
 
-The reference factory uses a `review` worker on PR open or synchronize events
+The starter factory uses a `review` worker on PR open or synchronize events
 to request an `implement` worker on a label of the same PR. It configures
 writer-only actors, trigger scope and these tools:
 
@@ -167,14 +167,14 @@ writer-only actors, trigger scope and these tools:
 
 The compiler does not enforce this workflow. The workers check the event, scope,
 verdicts and history at run time with
-[one shared procedure](../examples/reference-factory/stages/pr.md). They find
+[one shared procedure](../examples/starter-factory/stages/pr.md). They find
 the issue through the `Factory implementation` comment, because
 [Copilot can replace the PR description](https://github.blog/changelog/2025-11-05-copilot-coding-agent-now-supports-pull-request-templates/).
-The [implementation procedure](../examples/reference-factory/stages/implement.md)
+The [implementation procedure](../examples/starter-factory/stages/implement.md)
 puts `Factory issue: #N` and `Closes #N` in the draft body. Check the
 [issue link](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)
 before merge. GitHub does not enforce the
-[round limit](../examples/reference-factory/README.md#request-or-check-a-revision)
+[round limit](../examples/starter-factory/README.md#request-or-check-a-revision)
 or guarantee a single writer.
 
 ### Filter Copilot PRs

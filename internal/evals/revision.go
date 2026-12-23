@@ -14,8 +14,9 @@ import (
 
 const (
 	// Commits from before the move to ofs.DefaultDir keep their factory here.
-	legacyDir    = ".copilot-factory"
-	referenceDir = "examples/reference-factory"
+	legacyDir          = ".copilot-factory"
+	starterDir         = "examples/starter-factory"
+	legacyReferenceDir = "examples/reference-factory"
 )
 
 type toolSettings struct {
@@ -114,7 +115,7 @@ func revision(ctx context.Context, ref, dir string) (Revision, error) {
 	}
 	r.Summary = strings.TrimSpace(string(b))
 	// Resolve each commit independently so comparisons can span a directory move.
-	dirs := []string{ofs.DefaultDir, legacyDir, ".", referenceDir}
+	dirs := []string{ofs.DefaultDir, legacyDir, ".", starterDir, legacyReferenceDir}
 	if dir != "" {
 		dir = path.Clean(dir)
 		if !fs.ValidPath(dir) {

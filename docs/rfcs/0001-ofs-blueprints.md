@@ -3,7 +3,7 @@
 The [Copilot profile](../copilot-profile.md) describes what the compiler
 supports today. The [original proposal and test matrix](https://github.com/swnger/gh-factory/blob/289fd67a89fda0d92628f7bea998ffbb2408d6d9/docs/rfcs/0001-ofs-blueprints.md)
 and [handwritten Foreman](https://github.com/swnger/gh-factory/tree/289fd67a89fda0d92628f7bea998ffbb2408d6d9/docs/handwritten-foreman)
-describe earlier designs. Use the [reference factory](../../examples/reference-factory/)
+describe earlier designs. Use the [starter factory](../../examples/starter-factory/)
 for the workflow that `init` installs.
 
 ## Decision
@@ -22,10 +22,9 @@ OFS lets a Foreman run stages inline or as child runs. GitHub starts a fresh
 session for each event. The sessions share no conversation. GitHub offers no
 parent session, no agent that waits for a reply and no atomic handoff.
 
-The profile therefore spreads the Blueprint across sessions. Each session
-reads its input from the issue or PR, writes its result there and requests
-the next stage with a label. This is an execution profile for OFS. It does
-not claim full OFS runtime conformance.
+The profile maps automations to separate sessions. The starter factory passes
+context through issues and PRs and requests the next stage with a label. This
+execution profile does not claim full OFS runtime conformance.
 
 ## Rules for the compiler
 
@@ -51,12 +50,12 @@ can create the downstream automation. Keep local names in source and IDs in
 the [lockfile](../operations.md#keep-the-automation-ids). `import` can recover
 the final settings and prompts, but cannot reconstruct the Blueprint.
 
-## Choices in the reference workflow
+## Choices in the starter workflow
 
 **The gate belongs to the stage that writes the proposal.** A gate at the end
 of implementation would allow code changes too early. GitHub checks who adds
 the approval label and excludes Copilot, so the label event is the approval.
-The [issue handoff](../../examples/reference-factory/stages/implement.md)
+The [issue handoff](../../examples/starter-factory/stages/implement.md)
 links the approved proposal to the PR, branch and commit. It survives label
 removal and a rewritten PR description.
 

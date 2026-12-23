@@ -67,7 +67,7 @@ and verify any required approval separately.
   files that it generates and changes only those.
 - **Skills:** Copilot decides when to load a skill. Put mandatory rules in
   the worker or stage. For a reusable example, see
-  [technical writing](../examples/reference-factory/skills/technical-writing/SKILL.md).
+  [technical writing](../examples/starter-factory/skills/technical-writing/SKILL.md).
   The generator manages only marked folders. A conflicting handwritten skill
   or a symlink in a generated skill blocks the update before any files change.
 - **Hooks:** Copilot loads hooks only from the default branch. It runs them
@@ -146,7 +146,7 @@ update the tool in all checkouts and CI jobs together.
 automations with the same name.
 
 If an older lockfile contains `verify`, read the
-[upgrade instructions](../examples/reference-factory/README.md#upgrading-an-existing-factory)
+[upgrade instructions](../examples/starter-factory/README.md#upgrading-an-existing-factory)
 before you run `apply`.
 
 ## Repair the saved IDs

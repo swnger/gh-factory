@@ -191,7 +191,7 @@ func targetManifest(data []byte, repo githubapi.Repo) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Init installs the reference factory and its repository skills. Unlike
+// Init installs the starter factory and its repository skills. Unlike
 // regeneration, initialization must never replace or prune existing skills.
 func Init(dir string, repo githubapi.Repo, template fs.FS) (*Factory, error) {
 	var f *Factory
@@ -219,7 +219,7 @@ func Init(dir string, repo githubapi.Repo, template fs.FS) (*Factory, error) {
 		})
 	}, func(compiled *Factory) error {
 		if compiled.Repo != repo || compiled.Type != "shared" || len(compiled.Automations) != 7 || compiled.source.Blueprint == nil {
-			return fmt.Errorf("incomplete reference template for %s", repo)
+			return fmt.Errorf("incomplete starter template for %s", repo)
 		}
 		f = compiled
 		if f.otherProvider() != "" {

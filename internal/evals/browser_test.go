@@ -68,7 +68,7 @@ func TestBrowser(t *testing.T) {
 	}
 	git := gitCheckout(t)
 	var revs []Revision
-	for _, example := range []string{"reference-factory", "repo-triage"} {
+	for _, example := range []string{"starter-factory", "repo-triage"} {
 		if err := os.CopyFS(example, os.DirFS(filepath.Join(here, "../../examples", example))); err != nil {
 			t.Fatal(err)
 		}
@@ -90,7 +90,7 @@ func TestBrowser(t *testing.T) {
 		}
 		revs = append(revs, rev)
 	}
-	if err := os.WriteFile("reference-factory/.copilot-factory.lock.json", []byte(`{"version":1,"repository":"a/b","automations":{"issue-triage":"alpha","verify":"gamma"}}`), 0600); err != nil {
+	if err := os.WriteFile("starter-factory/.copilot-factory.lock.json", []byte(`{"version":1,"repository":"a/b","automations":{"issue-triage":"alpha","verify":"gamma"}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")

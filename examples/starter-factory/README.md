@@ -1,4 +1,4 @@
-# Use the reference factory
+# Use the starter factory
 
 The factory takes an issue to a reviewed draft pull request (PR). It keeps
 decisions on the issue and evidence about a commit on the PR. Each event

@@ -475,7 +475,7 @@ func TestApplyConfirmation(t *testing.T) {
 
 func TestOfflineInit(t *testing.T) {
 	t.Setenv("GH_HOST", "")
-	guide, err := os.ReadFile("examples/reference-factory/README.md")
+	guide, err := os.ReadFile("examples/starter-factory/README.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -516,7 +516,7 @@ func TestOfflineInit(t *testing.T) {
 				t.Fatal(err)
 			}
 			if string(installed) != string(guide) {
-				t.Fatal("installed guide differs from the reference factory")
+				t.Fatal("installed guide differs from the starter factory")
 			}
 			for _, path := range []string{
 				"factory-orchestration/SKILL.md", "github-issue-artifacts/SKILL.md", "github-issue-artifacts/LICENSE",

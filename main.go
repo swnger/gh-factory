@@ -23,13 +23,13 @@ import (
 	"github.com/swnger/gh-factory/internal/reconcile"
 )
 
-//go:embed examples/reference-factory/factory.yaml examples/reference-factory/README.md
-//go:embed examples/reference-factory/workers/*/worker.md examples/reference-factory/automations/*/automation.md
-//go:embed examples/reference-factory/stages/*.md examples/reference-factory/skills
-var reference embed.FS
+//go:embed examples/starter-factory/factory.yaml examples/starter-factory/README.md
+//go:embed examples/starter-factory/workers/*/worker.md examples/starter-factory/automations/*/automation.md
+//go:embed examples/starter-factory/stages/*.md examples/starter-factory/skills
+var starter embed.FS
 
 func initFactory(dir string, repo githubapi.Repo) (*ofs.Factory, error) {
-	source, err := fs.Sub(reference, "examples/reference-factory")
+	source, err := fs.Sub(starter, "examples/starter-factory")
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +107,7 @@ func command() *cobra.Command {
 	var selection reconcile.ImportOptions
 	var live, groups bool
 	var confirmDelete bool
-	initCmd := &cobra.Command{Use: "init [dir]", Short: "Create a factory and install its skills, offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	initCmd := &cobra.Command{Use: "init [dir]", Short: "Create the starter factory and install its skills, offline", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		repo, err := target(initRepo)
 		if err != nil {
 			return err
@@ -123,7 +123,7 @@ func command() *cobra.Command {
 				enabled++
 			}
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "Initialized %s for %s (%s ownership, %d enabled automations). Applying shared automations can incur charges.\nRead the automations in %s and the installed skills in %s.\nNext commands\n  gh factory plan %q\n  gh factory validate %q\n", dir, repo, f.Type, enabled, f.AutomationsDir(), f.SkillsDir(), dir, dir)
+		fmt.Fprintf(cmd.OutOrStdout(), "Initialized starter factory %s for %s (%s ownership, %d enabled automations). Applying shared automations can incur charges.\nRead the automations in %s and the installed skills in %s. Adapt them or write your own factory; see https://github.com/swnger/gh-factory/blob/main/docs/copilot-profile.md.\nNext commands\n  gh factory plan %q\n  gh factory validate %q\n", dir, repo, f.Type, enabled, f.AutomationsDir(), f.SkillsDir(), dir, dir)
 		return nil
 	}}
 	initCmd.Flags().StringVarP(&initRepo, "repo", "R", "", "Target repository in the `[HOST/]OWNER/REPO` format")

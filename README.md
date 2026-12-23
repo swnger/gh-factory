@@ -4,8 +4,9 @@
 automations. You write the workflow in YAML and Markdown. Copilot does the
 work on GitHub. People approve the work and merge it.
 
-This repository includes a complete example, the **reference factory**. It
-takes an issue to a reviewed pull request (PR):
+This repository includes a complete example, the **starter factory**. Adapt
+it or build your own workflow. The starter takes an issue to a reviewed pull
+request (PR):
 
 1. **You** open an issue.
 2. **Copilot** proposes a change.
@@ -36,10 +37,10 @@ To update, run `git pull` and `go build .` in it.
 
 ## Try it without starting an agent
 
-Stay in the `gh-factory` folder. Check the reference factory:
+Stay in the `gh-factory` folder. Check the starter factory:
 
 ```sh
-gh factory validate examples/reference-factory
+gh factory validate examples/starter-factory
 ```
 
 You see this result:
@@ -52,21 +53,21 @@ Live availability — unchecked
 ```
 
 OFS gates describe approval but do not pause Copilot automations. Configure
-approval separately. The reference factory restricts its approval trigger to
+approval separately. The starter factory restricts its approval trigger to
 people with write access and asks the worker to check the proposal.
 
 The command changes no files and needs no GitHub login or Copilot plan. You
 have nothing to clean up. Now read what the factory contains:
 
-- [`factory.yaml`](examples/reference-factory/factory.yaml) defines the
+- [`factory.yaml`](examples/starter-factory/factory.yaml) defines the
   stages, the approvals and the AI model.
-- [`rendered/triage.md`](examples/reference-factory/rendered/triage.md) shows
+- [`rendered/triage.md`](examples/starter-factory/rendered/triage.md) shows
   the automation that starts when an issue opens: its model, tools and
   triggers, then the exact prompt. Each automation has one such file.
 - [`.github/skills/`](.github/skills/) contains instructions that Copilot
   loads when it needs them.
 
-## How the reference factory works
+## How the starter factory works
 
 Seven automations do the work. Each one starts a separate Copilot session,
 called a **run**. Runs share no memory. They read and write their decisions
@@ -155,7 +156,7 @@ For GitHub Enterprise Cloud with data residency, see
 
 ### Costs
 
-**Each run uses GitHub AI Credits and GitHub Actions minutes.** The reference
+**Each run uses GitHub AI Credits and GitHub Actions minutes.** The starter
 factory uses *shared* automations, so the repository owner pays for both.
 
 - A small change uses at least three runs: Triage, Implementation and Review.
@@ -163,7 +164,7 @@ factory uses *shared* automations, so the repository owner pays for both.
 - Review also starts for Copilot PRs that the factory did not create.
 
 One live test used 153 AI Credits for 14 runs at low reasoning effort. The
-reference factory uses high effort, so your cost can be different.
+starter factory uses high effort, so your cost can be different.
 
 `gh factory` cannot set a spending limit, because GitHub's API for automations
 has no field for it. Set
@@ -221,7 +222,7 @@ merge alone changes nothing there.
 ### 3. Prepare GitHub
 
 1. Create the labels with the commands in the
-   [setup guide](examples/reference-factory/README.md#prepare-the-repository).
+   [setup guide](examples/starter-factory/README.md#prepare-the-repository).
    `init` also puts this guide in `.github/factory/README.md`.
 2. Protect the default branch. Require reviews and CI checks.
 3. Commit `.github/factory/`, `.github/automations/` and `.github/skills/`.
@@ -249,14 +250,16 @@ the plan and changes nothing until you type `yes`.
 gh factory apply
 ```
 
-`apply` creates the automations on GitHub. It also updates two local files:
+`apply` creates the automations on GitHub. It also updates local files:
 
-- `AGENTS.md` explains the factory to Copilot. `apply` changes only its
-  marked section.
+- For a factory with a Blueprint, `plan` previews a factory map for the root
+  `AGENTS.md`. `apply` creates the file if needed or updates only its marked
+  section, preserving the rest. The map uses this factory's description, stages
+  and triggers. There is no opt-out; factories without a Blueprint skip it.
 - `.github/factory/.copilot-factory.lock.json` records the ID of each
   automation. **If you lose these IDs, the next `apply` creates duplicates.**
 
-Commit both files and merge them into the default branch. Then open
+Commit the changed files and merge them into the default branch. Then open
 **Agents → Automations** in the repository on GitHub. Set an AI credit limit
 for each automation.
 
@@ -297,7 +300,7 @@ of a prompt. See [Browse and evaluate factory runs](docs/evals.md).
 
 | Task | Document |
 | --- | --- |
-| Set up labels, handle a request or recover failed work | [Reference factory guide](examples/reference-factory/README.md) |
+| Set up labels, handle a request or recover failed work | [Starter factory guide](examples/starter-factory/README.md) |
 | Select a host, manage generated files or IDs, import automations | [Operate a factory](docs/operations.md) |
 | Write your own factory, or see what is not supported | [Copilot profile](docs/copilot-profile.md) |
 | Start from a smaller example | [Repo triage](examples/repo-triage) |
@@ -318,17 +321,17 @@ go vet ./...
 go test ./...
 node --test internal/evals/testdata/compare.test.cjs
 go build .
-gh factory validate examples/reference-factory
+gh factory validate examples/starter-factory
 gh factory validate examples/repo-triage
 ```
 
-The last command also prints a note, because the reference factory provides
+The last command also prints a note, because the starter factory provides
 the skills in this repository.
 
 After you edit an example, run `gh factory plan --offline` with its folder to
 update the generated files.
 
-`init` copies `examples/reference-factory`. Run `go build .` after you change
+`init` copies `examples/starter-factory`. Run `go build .` after you change
 that folder. Both examples target this repository, so tell the skill which
 folder to use.
 

@@ -222,7 +222,7 @@ func serve(ctx context.Context, out io.Writer, db *sql.DB, repo githubapi.Repo, 
 	auto := len(refs) == 0
 	if auto {
 		refs = []string{"HEAD"}
-		paths := []string{":/" + ofs.DefaultDir, ":/" + legacyDir, ":/" + referenceDir, ":/factory.yaml", ":/automations", ":/workers", ":/stages", ":/skills"}
+		paths := []string{":/" + ofs.DefaultDir, ":/" + legacyDir, ":/" + starterDir, ":/" + legacyReferenceDir, ":/factory.yaml", ":/automations", ":/workers", ":/stages", ":/skills"}
 		if factoryDir != "" {
 			paths = []string{":(top,literal)" + path.Clean(factoryDir)}
 			if path.Clean(factoryDir) == "." {

@@ -27,7 +27,8 @@ Open the local URL it prints. Stop the server with Ctrl+C.
 - **Map:** Mission Control reads committed files, never uncommitted edits.
   Give a folder, for example `gh factory control examples/repo-triage`, or
   let it look for `factory.yaml` in `.github/factory/`, `.copilot-factory/`,
-  the Git root and `examples/reference-factory/`, in that order.
+  the Git root and `examples/starter-factory/`, in that order. Older commits
+  may use `examples/reference-factory/`.
 - **Commits:** The first `--ref` supplies the map. Repeat `--ref` to choose
   commits to compare. Without it, the UI uses HEAD and recent factory changes.
 
@@ -68,7 +69,7 @@ ran consecutively in a recording. It does not prove a handoff.
 ## Grade recorded outputs
 
 This example checks that a review found a defect and the next review
-accepted the fix. It uses the reference factory's Review automation.
+accepted the fix. It uses the starter factory's Review automation.
 
 1. On **Overview**, open a run to see its timeline, trigger, GitHub history
    and any available result comment and session log. The session state says

@@ -10,7 +10,7 @@ import (
 	"github.com/swnger/gh-factory/internal/githubapi"
 )
 
-const referenceDir = "../../examples/reference-factory"
+const referenceDir = "../../examples/starter-factory"
 
 func loadReference(t *testing.T) *Factory {
 	t.Helper()
