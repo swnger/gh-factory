@@ -111,8 +111,9 @@ person with write access works even after the last automatic round. It
 neither uses nor resets a round.
 
 **From Review:** Review can add `factory:revise` after reporting a
-reproducible defect within scope. Implementation reserves a round before
-pushing. A failed push still spends the round.
+reproducible defect within scope. Implementation counts each automatic
+push attempt when it reserves the round. A push can reach GitHub even if
+the writer never gets confirmation, so a failed push doesn’t free the round.
 After two automatic rounds, remaining blockers or failed verification go to
 a person. Recurring defects and uncertain evidence also need a person.
 
