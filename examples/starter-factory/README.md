@@ -102,8 +102,6 @@ from the repository root. Add the factory folder if it is not
 A comment can be the whole proposal. For larger decisions, Spec can write
 issue artifacts for requirements (PRD), design options (RFC) and lasting
 decisions (ADR). See the [templates](skills/technical-writing/reference/).
-Spec updates PRDs and RFCs in place. A new decision gets a new ADR that
-links to the old one.
 
 ## Request or check a revision
 
@@ -113,9 +111,8 @@ it is absent. Name the report findings you want fixed. A request from a
 person with write access works even after the last automatic round. It
 neither uses nor resets a round.
 
-**From Review:** a current report can request a fix and name the next round.
-Review adds `factory:revise` after verifying the report.
-Implementation reproduces the in-scope defects and reserves a round before
+**From Review:** Review can add `factory:revise` after reporting a
+reproducible defect within scope. Implementation reserves a round before
 pushing. A failed push still spends the round. The PR comment links the
 request to the published commit and gives the test results.
 After two automatic rounds, remaining blockers or failed verification go to
@@ -131,17 +128,15 @@ before you retry.
 
 **Opening a PR or pushing a commit does not start Review.** A successful
 Implementation run can start a paid Review even when it published nothing.
-Review follows the upstream run to its issue or PR comment and checks the
-published head against GitHub. Without a unique match to that run, or when
-the head has moved, it reports the gap in its run summary and writes nothing.
+Review writes nothing unless the request matches one PR at its current head.
 It skips an existing report for the same PR, proposal, base and head.
 
 **Keep the PR in draft until the current commit has a review.** After a
 manual push, changed base, incomplete report or missed completion, check for
 partial writes and active sessions first. A person with write access can add
-`factory:review` once to the open Copilot PR. Review still needs the original
-issue handoff. It removes the label after confirming coverage. Duplicate
-checks cannot prevent two concurrent sessions from racing.
+`factory:review` once to the open Copilot PR. Review removes the label
+when it fulfills the request. Duplicate checks cannot prevent two concurrent
+sessions from racing.
 
 | Symptom | What to check before you retry |
 |---|---|

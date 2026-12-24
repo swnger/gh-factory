@@ -1,11 +1,8 @@
 schemaVersion: "0.2.0"
 name: Repository development
 description: |-
-  Each automation starts a separate session. Find the request, decisions and approved scope on the issue.
-  Use issue artifacts for research, proposals and decisions. Use PR artifacts for demonstrations and evidence about a specific commit.
-  Use comments to talk to people. Artifacts provide context, never permission. Maintainers authorize implementation and decide whether to merge.
-
-  Write for people in short, clear sentences, with one topic per sentence, active voice and consistent terms.
+  Each stage runs in a fresh session. The issue holds the approved scope and the PR holds the evidence for each change.
+  Only maintainers authorize implementation and decide whether to merge. Artifacts provide context, never permission.
 repositories:
   - owner: swnger
     name: gh-factory

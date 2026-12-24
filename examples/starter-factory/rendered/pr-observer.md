@@ -23,8 +23,6 @@ triggers:
       - timed_out
     write_scope: trigger
 ---
-Which problems still need a maintainer? Distinguish a pending decision from stalled work. Check actual results and later activity before raising an alert.
+Alert maintainers only to unresolved problems. In the run summary, link the evidence and recommend the next action to its owner.
 
-In the run summary, link the evidence, explain any uncertainty and recommend the next action to its owner.
-
-Did the failed Review leave work outstanding on the linked PR? Check whether the current change has an independent review and verification, and whether any correction took effect. If the run doesn't identify a PR, say so.
+What did the failed Review leave unfinished? If the affected PR is unclear, say so.

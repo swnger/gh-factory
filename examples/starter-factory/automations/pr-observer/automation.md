@@ -15,4 +15,4 @@ x-copilot:
     - github/pull_request_read
     - github/issue_read
 ---
-Did the failed Review leave work outstanding on the linked PR? Check whether the current change has an independent review and verification, and whether any correction took effect. If the run doesn't identify a PR, say so.
+What did the failed Review leave unfinished? If the affected PR is unclear, say so.

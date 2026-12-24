@@ -117,9 +117,9 @@ or by relative path, for example `prompt: {file: stages/implement.md}`.
 OFS allows stages to share a file. The starter uses one file per stage so
 you can read each handoff from the perspective of the worker making it.
 
-Give each worker its goal, its limits and the evidence that shows success.
-Leave the approach to the model. Put shared limits in the worker and the
-handoff rules in the stage or automation that needs them. Review the
+Keep prompts short. Give the worker its goal and constraints. Add only
+the context the stage needs and what the next person or worker depends on.
+Leave the approach to the model. Read the whole prompt in the
 [generated files](operations.md#manage-generated-files) before deployment.
 
 Put skills in `skills/<name>/SKILL.md`, with a matching `name`, a
@@ -209,10 +209,9 @@ and [revision limits](../examples/starter-factory/README.md#request-or-check-a-r
 
 ### Filter Copilot PRs
 
-Use `author:@copilot` in PR event filters. Check the `copilot/task-` branch
-prefix in the worker. Neither `author:app/copilot-swe-agent` nor
-`head:copilot/task-` triggered runs on matching pushes in tests. The latter
-works in searches, where the scheduled observer uses it.
+Use `author:@copilot` in PR event filters. Neither
+`author:app/copilot-swe-agent` nor `head:copilot/task-` triggered runs on
+matching pushes in tests. The latter works in searches.
 
 ## What the profile rejects
 

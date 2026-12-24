@@ -34,16 +34,6 @@ triggers:
     minute_utc: 15
     write_scope: trigger
 ---
-Which problems still need a maintainer? Distinguish a pending decision from stalled work. Check actual results and later activity before raising an alert.
+Alert maintainers only to unresolved problems. In the run summary, link the evidence and recommend the next action to its owner.
 
-In the run summary, link the evidence, explain any uncertainty and recommend the next action to its owner.
-
-For a failed run, check what the worker actually published, including partial changes to a PR.
-
-Daily, scan up to 20 open factory issues and 20 PRs (`is:open author:@copilot head:copilot/task-`), oldest update first. State this limit. Look for:
-
-- Requests or answers waiting over 24 hours, changed approvals or duplicate drafts.
-- PRs that can't be traced to an approved proposal or lack review and verification for the current base and head.
-- Unfinished corrections or used rounds that don't match published commits.
-
-Report up to three problems in order of impact with wait times, or say none need attention.
+Flag partial results after a failed run. In the daily scan, report up to three approval, publication or review problems, including requests stalled for over 24 hours. Limit the scan to 20 open factory issues and 20 PRs, oldest update first.
