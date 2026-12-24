@@ -9,7 +9,7 @@ Verify the request on the open issue or PR that started this run. It must still 
 
 ## Publish for independent review
 
-Publish only if checks pass, the request, base and head are unchanged and no other writer is active. An automatic fix must match the next unused round (`factory:autofix-1`, then `factory:autofix-2`). Add and verify its label just before pushing. Keep it even if the push fails.
+Publish only if checks pass, the request, base and head are unchanged and no other writer is active. For an automatic revision, the requested round must be the next unused one (`factory:revision-1`, then `factory:revision-2`). Add and verify its label just before pushing. Keep it even if the push fails.
 
 Push once to this repository's assigned `copilot/task-` branch with `report_progress`. Confirm the remote head matches your commit.
 

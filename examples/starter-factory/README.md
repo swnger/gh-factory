@@ -35,7 +35,7 @@ to retry.
 | Issue | `factory:ready` | A person with write access approves the latest proposal. |
 | PR | `factory:review` | A person requests review of the current factory PR after manual changes or a missed handoff. |
 | PR | `factory:revise` | Implementation checks for a correction request from a person or from Review. The label alone does not authorize a push. |
-| PR | `factory:autofix-1`, `factory:autofix-2` | Used automatic rounds. Never remove these. |
+| PR | `factory:revision-1`, `factory:revision-2` | Automatic revisions already used. Keep these labels on the PR. |
 | PR | `factory:needs-human` | Blockers or failed checks remain after both rounds. Remove the label after you fix the problem. |
 
 ```sh
@@ -46,8 +46,8 @@ gh label create factory:spec-input
 gh label create factory:ready
 gh label create factory:review
 gh label create factory:revise
-gh label create factory:autofix-1
-gh label create factory:autofix-2
+gh label create factory:revision-1
+gh label create factory:revision-2
 gh label create factory:needs-human
 ```
 
@@ -159,10 +159,18 @@ Autofix ID for Implementation.
 
 1. Pause deployments and new requests. Finish pending work, disable the old
    automations and confirm no writer is active. Save the current source and
-   `.copilot-factory.lock.json`. Reconcile existing PRs against revision
-   reports. Keep `factory:autofix-1`, `factory:autofix-2` and escalations.
-   Resolve old `factory:autofix` requests before switching. Create the two
-   new PR request labels if missing. Do not relabel pending items in bulk.
+   `.copilot-factory.lock.json`. Resolve pending `factory:autofix` requests.
+   **Rename existing round labels in place** so PRs keep their used rounds:
+
+   ```sh
+   gh label edit factory:autofix-1 --name factory:revision-1
+   gh label edit factory:autofix-2 --name factory:revision-2
+   ```
+
+   If both names exist for a round, reconcile the affected PRs against their
+   revision reports before proceeding. Verify that every used round still
+   counts and keep all `factory:needs-human` labels. Create any missing
+   [labels](#create-the-labels) without applying request labels to PRs.
 2. Merge the starter changes into your source, preserving repository settings,
    local policies, ownership type and slugs. Keep everything disabled. Update
    both observer definitions if managed. Remove references to retired stages
