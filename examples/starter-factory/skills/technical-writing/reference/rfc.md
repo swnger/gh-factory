@@ -6,15 +6,15 @@
 
 ## Motivation
 
-[Why change the current design? Give a new reader enough context and link the issue, PRD and relevant earlier decisions.]
+[Why change the current design? Which earlier decisions constrain us?]
 
 ## Proposed design
 
-[Show how the change works in this system. Give an example. Explain changes to interfaces or user workflows when they matter.]
+[Show how the change works with one example. What changes for users or callers?]
 
 ## Alternatives
 
-[Compare the strongest alternative with the proposal. When would it work better? Preserve important ideas abandoned during discussion and explain why.]
+[What’s the strongest alternative? When would it work better?]
 
 ## Tradeoffs and risks
 
@@ -22,7 +22,7 @@
 
 ## Verification
 
-[What check would expose a mistake? For example, insert a row between page reads and check for skipped or repeated rows.]
+[What check would expose a mistake?]
 
 ## Open questions
 

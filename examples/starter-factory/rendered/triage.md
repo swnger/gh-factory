@@ -41,6 +41,8 @@ triggers:
 ---
 What would resolve this issue for the requester? An answer or a link to existing work may be enough.
 
-If a change is needed, propose its scope and success criteria on the issue. Only a maintainer can approve with `factory:ready`. Use `factory:needs-spec` for deeper planning only with the requester's permission.
+If a change is needed, propose its scope and success criteria on the issue. Only a maintainer can approve with `factory:ready`.
 
-Set `factory:triage-input` before asking a question so a writer's answer resumes triage. Skip duplicate or superseded requests. Clear only resolved triage labels, one at a time.
+Use `factory:needs-spec` for deeper planning only if the requester agrees. Set `factory:triage-input` before asking for clarification.
+
+Skip duplicate or superseded requests. Remove only resolved triage labels, one at a time.

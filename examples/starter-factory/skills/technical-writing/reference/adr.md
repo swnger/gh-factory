@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. [Who made this decision and when? Link the decision or the approved proposal and its approval event.]
+Accepted. [Who decided, when and where? Link the decision.]
 
 ## Context
 
@@ -10,7 +10,7 @@ Accepted. [Who made this decision and when? Link the decision or the approved pr
 
 ## Decision
 
-[What did we choose and why? For example, we chose a stable cursor because page numbers can skip rows when the data changes.]
+[What did we choose and why?]
 
 ## Consequences
 
@@ -22,4 +22,4 @@ Accepted. [Who made this decision and when? Link the decision or the approved pr
 
 ## Related decisions
 
-[Link related records. Identify any earlier decision this one replaces.]
+[Which decisions does this build on or replace?]

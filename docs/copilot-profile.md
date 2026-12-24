@@ -44,8 +44,8 @@ explicit target.
 workerRole: foreman
 description: Summarizes new issues and finds related work. Use for issue intake.
 ---
-Summarize the request and its success criteria. Link related work when
-available. Identify the next decision and who can make it. Make no changes.
+Summarize what the requester needs and how they’ll know it works.
+Link related work and name the next decision and who can make it.
 ```
 
 **`.github/factory/automations/intake/automation.md`** binds the worker to
@@ -67,7 +67,7 @@ triggers:
 x-copilot:
   tools: [github/issue_read]
 ---
-Read the triggering issue. Put the result in the run summary.
+Put the result in the run summary.
 ```
 
 From the repository root, compile and check the result:

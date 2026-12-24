@@ -34,6 +34,6 @@ triggers:
     minute_utc: 15
     write_scope: trigger
 ---
-Alert maintainers only to unresolved problems. In the run summary, link the evidence and recommend the next action to its owner.
+Report only unresolved problems. In the run summary, link the evidence and recommend who should act next and how.
 
-Flag partial results after a failed run. In the daily scan, report up to three approval, publication or review problems, including requests stalled for over 24 hours. Limit the scan to 20 open factory issues and 20 PRs, oldest update first.
+Flag unfinished work after a failure. For the daily scan, check up to 20 open factory issues and 20 PRs, least recently updated first. Highlight up to three approval, publication or review problems, including requests stalled over 24 hours.

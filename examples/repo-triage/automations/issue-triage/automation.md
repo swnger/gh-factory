@@ -17,6 +17,4 @@ x-copilot:
     - github/issue_read
     - github/add_issue_comment
 ---
-
-Inspect the newly opened issue, classify it as `bug`, `enhancement`, or `docs`,
-and leave a concise triage comment with suggested next steps.
+In a short issue comment, classify the request as `bug`, `enhancement` or `docs` and recommend a next step.

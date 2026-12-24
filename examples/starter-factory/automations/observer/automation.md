@@ -22,4 +22,4 @@ x-copilot:
     - github/issue_artifact_read
     - github/pull_request_read
 ---
-Flag partial results after a failed run. In the daily scan, report up to three approval, publication or review problems, including requests stalled for over 24 hours. Limit the scan to 20 open factory issues and 20 PRs, oldest update first.
+Flag unfinished work after a failure. For the daily scan, check up to 20 open factory issues and 20 PRs, least recently updated first. Highlight up to three approval, publication or review problems, including requests stalled over 24 hours.

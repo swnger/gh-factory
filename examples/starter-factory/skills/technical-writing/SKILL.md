@@ -1,16 +1,16 @@
 ---
 name: technical-writing
-description: Chooses and writes factory specification documents. Use for a Problem Requirements Document (PRD), Request for Comment (RFC) or Architecture Decision Record (ADR).
+description: Helps choose and write a PRD, RFC or ADR for a product or engineering decision.
 ---
 
 # Write specification documents
 
-Choose a document only when it helps someone decide or remember. A comment may be enough:
+Use a comment if it gives the reader enough to decide. Otherwise, choose a template by the question it answers:
 
-- [Problem Requirements Document (PRD)](reference/prd.md): who has the problem and how to measure success.
-- [Request for Comment (RFC)](reference/rfc.md): designs with different costs or risks.
-- [Architecture Decision Record (ADR)](reference/adr.md): a lasting choice, why it was made and what it replaces.
+- [Problem Requirements Document (PRD)](reference/prd.md): Who needs what, and how will we know it works?
+- [Request for Comment (RFC)](reference/rfc.md): Which design should we choose and why?
+- [Architecture Decision Record (ADR)](reference/adr.md): What did a maintainer decide, and why does it matter for future work?
 
-Read the relevant template. Adapt it to the decision, link evidence and omit sections the reader does not need. A PRD defines the problem and requirements; an RFC proposes a solution. Record an ADR only for a decision a maintainer has made.
+Link the evidence and omit sections the reader doesn't need.
 
-HashiCorp's [PRD](https://www.hashicorp.com/en/how-hashicorp-works/articles/prd-template) and [RFC](https://www.hashicorp.com/en/how-hashicorp-works/articles/rfc-template) templates inform these guides. They do not define the factory's approval process.
+Based on HashiCorp's [PRD](https://www.hashicorp.com/en/how-hashicorp-works/articles/prd-template) and [RFC](https://www.hashicorp.com/en/how-hashicorp-works/articles/rfc-template) templates.

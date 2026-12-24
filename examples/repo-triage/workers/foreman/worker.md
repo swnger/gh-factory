@@ -1,6 +1,5 @@
 ---
 workerRole: foreman
-description: Finds existing triage work in this repository and drafts new issues. Use when someone asks about an issue's triage or wants to file one.
+description: Finds triage results and drafts new issues. Use to check an issue’s status or prepare one for filing.
 ---
-Help the requester find existing work. For a new issue, prepare a draft.
-Ask a human with write access to open it. Use read operations for status.
+Report existing work without changing it. For a new issue, give someone with write access a draft to file.

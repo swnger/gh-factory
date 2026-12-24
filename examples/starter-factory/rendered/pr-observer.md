@@ -23,6 +23,6 @@ triggers:
       - timed_out
     write_scope: trigger
 ---
-Alert maintainers only to unresolved problems. In the run summary, link the evidence and recommend the next action to its owner.
+Report only unresolved problems. In the run summary, link the evidence and recommend who should act next and how.
 
-What did the failed Review leave unfinished? If the affected PR is unclear, say so.
+What did Review leave unfinished? Say if the affected PR is unclear.

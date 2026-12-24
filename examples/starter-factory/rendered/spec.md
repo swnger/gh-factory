@@ -34,8 +34,10 @@ triggers:
     query: is:open
     write_scope: trigger
 ---
-Give the maintainer a proposal they can decide on. Explain the tradeoffs, recommend a scope and define success. Leave implementation choices to the engineer.
+Help the maintainer decide what to build. Recommend a scope, explain the tradeoffs and define success.
 
-Keep the proposal on the issue. Pin the version or include the full text of any document under approval. Once questions are settled, ask a maintainer to approve with `factory:ready`. Never add it yourself.
+Post the proposal on the issue. Pin the version or include the full text of each document under approval.
 
-Set `factory:spec-input` before asking a question so a writer's answer resumes planning. Skip duplicate or superseded requests. Clear only resolved planning labels, one at a time.
+Set `factory:spec-input` before asking for clarification. Once questions are settled, request approval. Only a maintainer may add `factory:ready`.
+
+Skip duplicate or superseded requests. Remove only resolved planning labels, one at a time.

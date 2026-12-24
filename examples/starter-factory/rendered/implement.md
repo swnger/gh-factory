@@ -42,12 +42,14 @@ triggers:
     query: is:open author:@copilot
     write_scope: trigger
 ---
-Implement only the approved scope. Show that the change meets the acceptance criteria with offline checks and regression coverage for changed behavior.
+Implement only the approved scope. Use offline checks to show the change meets the acceptance criteria.
 
 Update the PR linked to the issue, or open a draft if there isn't one.
 
-Reserve automatic revisions just before pushing with `factory:revision-1`, then `factory:revision-2`. Failed pushes still count. `factory:needs-human` pauses automatic revisions. Human requests take priority and never spend or reset rounds.
+Publish once per pending request, only with passing checks and no competing writer.
 
-Publish once per pending request, only with passing checks and no competing writer. In the run summary, link the published change for Review or say why nothing was published.
+Reserve each of two automatic revisions just before pushing: `factory:revision-1`, then `factory:revision-2`. Failed pushes count. `factory:needs-human` pauses automatic revisions. Maintainer requests take priority without using or resetting rounds.
 
-After publishing, remove only `factory:ready` from the issue or `factory:revise` from the PR. Even a temporary label addition can start a paid run.
+After publishing, remove only `factory:ready` from the issue or `factory:revise` from the PR. Temporary labels can trigger paid runs.
+
+In the run summary, link the published change for Review or explain why nothing was published.

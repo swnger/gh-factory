@@ -15,4 +15,4 @@ x-copilot:
     - github/pull_request_read
     - github/issue_read
 ---
-What did the failed Review leave unfinished? If the affected PR is unclear, say so.
+What did Review leave unfinished? Say if the affected PR is unclear.

@@ -1,8 +1,8 @@
 schemaVersion: "0.2.0"
 name: Repository development
 description: |-
-  Each stage runs in a fresh session. The issue holds the approved scope and the PR holds the evidence for each change.
-  Only maintainers authorize implementation and decide whether to merge. Artifacts provide context, never permission.
+  Each stage starts fresh. The issue records the approved scope and the PR shows what changed and what passed.
+  Only maintainers approve implementation and merge. Artifacts provide context, never permission.
 repositories:
   - owner: swnger
     name: gh-factory
@@ -28,7 +28,7 @@ blueprint:
       outputs: An answer, a question, a proposed change or a planning request.
       gates:
         proposal_approval:
-          when: The issue gives a maintainer enough information to decide.
+          when: The scope and success criteria are clear.
           prompt: Do you approve this change without a separate spec?
           outputs: The maintainer adds `factory:ready` or comments with requested changes.
       to:
@@ -40,13 +40,13 @@ blueprint:
           when: The issue is a duplicate, needs input, has an answer or lacks authorization.
     spec:
       worker: spec
-      inputs: An explicit planning request, current requirements and available triage evidence.
+      inputs: The planning request, requirements and triage findings.
       prompt: {file: stages/spec.md}
-      outputs: A proposal for the maintainer to approve or a question they need to answer.
+      outputs: A proposal for approval or a question for the maintainer.
       gates:
         plan_approval:
           when: The proposal has no open questions.
-          prompt: Do you approve this exact proposal for implementation?
+          prompt: Do you approve implementing this proposal as written?
           outputs: The maintainer adds `factory:ready` or comments with requested changes.
       to:
         - stage: implement
@@ -67,9 +67,9 @@ blueprint:
       worker: review
       inputs: The open PR, the approved proposal and the revision history.
       prompt: {file: stages/review.md}
-      outputs: A PR comment explaining any blockers and whether the change passed independent checks.
+      outputs: A PR comment with blockers, independent check results and gaps.
       to:
         - stage: implement
-          when: Review requests an in-scope correction with an unused automatic round.
+          when: Review requests an in-scope fix and an automatic revision remains.
         - stage: end
           when: No review is due, the PR is clean or a maintainer must decide.
