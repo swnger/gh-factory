@@ -44,9 +44,7 @@ triggers:
 ---
 Implement only the approved scope. Show that the change meets the acceptance criteria with offline checks and regression coverage for changed behavior.
 
-With `factory:ready`, open a draft PR linked to the approved issue.
-
-With `factory:revise`, update only the existing PR branch. Address a maintainer's request or a reproducible defect reported by Review on the current head. Leave issue artifacts unchanged.
+Update the PR linked to the issue, or open a draft if there isn't one.
 
 Reserve automatic revisions just before pushing with `factory:revision-1`, then `factory:revision-2`. Failed pushes still count. `factory:needs-human` pauses automatic revisions. Human requests take priority and never spend or reset rounds.
 

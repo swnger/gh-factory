@@ -188,10 +188,8 @@ to the PR. Neither opening a PR nor pushing a commit starts Review.
 
 Each trigger inherits `write_scope: trigger` and requires write access.
 `allow_copilot_triggers` belongs under the individual trigger's `x-copilot`.
-Implementation distinguishes an issue from a PR and checks the current
-request on GitHub. It does not need the event to name the label in the prompt.
-Tools apply to the entire automation. Only the prompt restricts draft
-creation and issue artifact writes to the initial implementation.
+Both triggers share the same tools. The prompt directs Implementation to
+update the linked PR when one exists.
 
 | Tool | Reviewer | Writer |
 |---|---|---|
