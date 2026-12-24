@@ -164,8 +164,8 @@ the prior decision. The compiler never grants a tool or widens write scope.
 
 OFS gates describe intent; Copilot automations do not enforce them. Configure
 and verify approval separately.
-The starter factory uses a label event restricted to writers and excluding
-Copilot, and asks the next session to verify the proposal and its versions.
+The starter factory treats `factory:ready` as approval of the issue proposal.
+GitHub requires write access and excludes Copilot from that trigger.
 Keep required reviews and CI checks in GitHub branch protection.
 
 ### Ask a question
@@ -200,10 +200,9 @@ creation and issue artifact writes to the initial implementation.
 | React to conversation or inline comments | No | Yes |
 | `report_progress`, `create_pull_request` and issue artifact writes | No | Yes |
 
-[Implementation](../examples/starter-factory/stages/implement.md) and
-[Review](../examples/starter-factory/stages/review.md) use an issue comment
-to link the approval, PR and commit because [Copilot can replace
-the PR description](https://github.blog/changelog/2025-11-05-copilot-coding-agent-now-supports-pull-request-templates/).
+[Implementation](../examples/starter-factory/stages/implement.md) links the
+published change in its run summary for [Review](../examples/starter-factory/stages/review.md).
+The summary matters because a successful run can finish without publishing.
 See the starter for [issue linking](../examples/starter-factory/README.md#check-publication)
 and [revision limits](../examples/starter-factory/README.md#request-or-check-a-revision).
 

@@ -1,6 +1,6 @@
-Leave GitHub unchanged if nothing was published or the request doesn't match exactly one open PR at its current head.
+Stop and explain why in the run summary if there's nothing to review, the request is ambiguous or the PR head has moved.
 
-Report blockers, test results and gaps in one PR comment. Identify the approved proposal and both base and head commits. Skip duplicate reviews unless a maintainer asks you to finish an incomplete one.
+In one PR comment, explain any blockers, what passed and what you couldn't verify. Skip duplicate reviews unless a maintainer asks you to finish an incomplete one.
 
 Use `factory:revise` only for reproducible, in-scope defects that block approval or fail verification. Leave disputed or recurring problems to a maintainer.
 

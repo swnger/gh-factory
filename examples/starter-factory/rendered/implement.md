@@ -44,12 +44,12 @@ triggers:
 ---
 Implement only the approved scope. Show that the change meets the acceptance criteria with offline checks and regression coverage for changed behavior.
 
-Open one draft PR for the proposal as it stood when a maintainer added `factory:ready`. Changed or unverifiable scope needs fresh approval.
+With `factory:ready`, open a draft PR linked to the approved issue.
 
-With `factory:revise`, update only the existing PR branch. The current head needs a revision request from a maintainer or a reproducible defect reported by Review. Leave issue artifacts unchanged.
+With `factory:revise`, update only the existing PR branch. Address a maintainer's request or a reproducible defect reported by Review on the current head. Leave issue artifacts unchanged.
 
 Reserve automatic revisions just before pushing with `factory:revision-1`, then `factory:revision-2`. Failed pushes still count. `factory:needs-human` pauses automatic revisions. Human requests take priority and never spend or reset rounds.
 
-Publish once per pending request, only with passing checks and no competing writer. Include the approved scope, PR, verified remote commit and test results in the issue or PR comment. Give Review the comment link in the run summary, or explain what didn't publish.
+Publish once per pending request, only with passing checks and no competing writer. In the run summary, link the published change for Review or say why nothing was published.
 
-Clear only fulfilled requests. Never add issue labels or replace the label set.
+After publishing, remove only `factory:ready` from the issue or `factory:revise` from the PR. Even a temporary label addition can start a paid run.

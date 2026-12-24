@@ -56,8 +56,8 @@ the final settings and prompts, but cannot reconstruct the Blueprint.
 of implementation would allow code changes too early. GitHub checks who adds
 the approval label and excludes Copilot, so the label event is the approval.
 The [issue handoff](../../examples/starter-factory/stages/implement.md)
-links the approved proposal to the PR and published commit. It survives label
-removal and a rewritten PR description.
+links the issue to the draft PR. Removing the label after publication
+doesn't erase the approval from the issue history.
 
 **The reviewer is a separate session from the writer.** Implementation
 handles both approved issues and revisions. Its completion wakes Review,

@@ -91,9 +91,8 @@ from the repository root. Add the factory folder if it is not
    scope in a comment, then add `factory:ready` once. For a different
    proposal, comment and request triage or planning again. A changed or
    unverifiable document needs a new proposal and approval.
-4. Look for the issue comment linking the approved scope, draft PR and
-   published commit. Implementation removes the approval label. Review and
-   in-scope corrections need no second approval.
+4. Open the draft PR from the issue. Implementation removes `factory:ready`
+   after publishing. Review and in-scope corrections need no second approval.
 5. **Only a person merges.** Check that one independent review covers the
    approved proposal and current base and head commits. It should explain
    why no blockers remain and show that verification passed. Check required
@@ -113,8 +112,7 @@ neither uses nor resets a round.
 
 **From Review:** Review can add `factory:revise` after reporting a
 reproducible defect within scope. Implementation reserves a round before
-pushing. A failed push still spends the round. The PR comment links the
-request to the published commit and gives the test results.
+pushing. A failed push still spends the round.
 After two automatic rounds, remaining blockers or failed verification go to
 a person. Recurring defects and uncertain evidence also need a person.
 
@@ -128,8 +126,8 @@ before you retry.
 
 **Opening a PR or pushing a commit does not start Review.** A successful
 Implementation run can start a paid Review even when it published nothing.
-Review writes nothing unless the request matches one PR at its current head.
-It skips an existing report for the same PR, proposal, base and head.
+If there's nothing to review, the target is unclear or the head has moved,
+Review explains why in the run summary instead of commenting on the PR.
 
 **Keep the PR in draft until the current commit has a review.** After a
 manual push, changed base, incomplete report or missed completion, check for
@@ -141,7 +139,7 @@ sessions from racing.
 | Symptom | What to check before you retry |
 |---|---|
 | Finished run, no draft PR | Read the run summary. Look for the pushed commit on the remote branch and for an existing PR. A local commit proves nothing. |
-| PR not linked to the issue | Copilot can replace `Closes #N` in the description. Link the issue under **Development** in the PR sidebar. The workers still need the issue comment linking approval to the PR and commit. |
+| PR not linked to the issue | Copilot can replace `Closes #N` in the description. Link the issue under **Development** in the PR sidebar. |
 | `factory:revise` or `factory:review` stays on the PR | Compare the remote head, requests, markers and reports before clearing a handled label. Reconcile any unmatched reservation with a maintainer. |
 | Work failed or stopped | Check the last confirmed write in the run summary and any enabled observer reports. |
 

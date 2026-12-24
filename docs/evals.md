@@ -62,8 +62,8 @@ Review reported about each commit:
 2. Select **Review**, check both sessions for the issue and choose **Create
    eval set**. From a session you can also choose **Add to eval set**.
 3. Name the set. Enter one case-sensitive substring per line. A leading `!`
-   requires absence. Include the reviewed commit URL and a phrase you
-   expect for each case. For example:
+   requires absence. Choose a phrase that distinguishes the expected
+   results. For example:
 
    | Case | Example substring |
    | --- | --- |
